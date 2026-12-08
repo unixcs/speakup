@@ -76,20 +76,23 @@ type round struct {
 	ErrorCode     string
 	AttemptCount  int
 	RefundedAt    string
+	Committed     bool
+	Source        string
 	CreatedAt     string
 	UpdatedAt     string
 }
 
 const roundColumns = `id, user_id, round_no, module, ref_id, topic_snapshot, status,
 	COALESCE(duration_sec,0), COALESCE(audio_files,''), COALESCE(transcript,''), COALESCE(invalid,0),
-	COALESCE(error_code,''), COALESCE(attempt_count,0), COALESCE(refunded_at,''), created_at, updated_at`
+	COALESCE(error_code,''), COALESCE(attempt_count,0), COALESCE(refunded_at,''), created_at, updated_at,
+	COALESCE(committed,0), COALESCE(source,'')`
 
 func scanRound(s interface{ Scan(...any) error }) (*round, error) {
 	var rd round
-	var invalid int
+	var invalid, committed int
 	err := s.Scan(&rd.ID, &rd.UserID, &rd.RoundNo, &rd.Module, &rd.RefID, &rd.TopicSnapshot, &rd.Status,
 		&rd.DurationSec, &rd.AudioFiles, &rd.Transcript, &invalid, &rd.ErrorCode, &rd.AttemptCount,
-		&rd.RefundedAt, &rd.CreatedAt, &rd.UpdatedAt)
+		&rd.RefundedAt, &rd.CreatedAt, &rd.UpdatedAt, &committed, &rd.Source)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, store.ErrNotFound
 	}
@@ -97,6 +100,7 @@ func scanRound(s interface{ Scan(...any) error }) (*round, error) {
 		return nil, err
 	}
 	rd.Invalid = invalid != 0
+	rd.Committed = committed != 0
 	return &rd, nil
 }
 
@@ -238,6 +242,8 @@ type createRoundReq struct {
 	RefID   int64  `json:"ref_id"`
 	Title   string `json:"title"`
 	Article string `json:"article"`
+	// 来源路由（PRD v2 §10）：今日推荐入口传 "daily"，题库/自选不传。白名单外的值一律丢弃。
+	Source string `json:"source"`
 }
 
 // 自选材料（复述自己的材料，2026-12-07 龙哥拍板，PRD §2.2 / SCHEMA 12-15 行）：
@@ -289,6 +295,14 @@ func buildCustomSnapshot(req createRoundReq) (*snapshot, string, string) {
 		ReadSeconds: 60,
 	}
 	return snap, "", ""
+}
+
+// roundSource 白名单化客户端传入的来源（PRD v2 §10）：只认今日推荐入口 daily，其余归空。
+func roundSource(raw string) string {
+	if strings.TrimSpace(raw) == "daily" {
+		return "daily"
+	}
+	return ""
 }
 
 func (s *Server) handleRoundCreate(w http.ResponseWriter, r *http.Request, u *store.User) {
@@ -398,8 +412,8 @@ func (s *Server) handleRoundCreate(w http.ResponseWriter, r *http.Request, u *st
 		s.writeErr(w, err)
 		return
 	}
-	res, err := tx.Exec(`INSERT INTO rounds (user_id, round_no, module, ref_id, topic_snapshot, status, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, 'recording', ?, ?)`, u.ID, roundNo, module, req.RefID, string(snapJSON), now, now)
+	res, err := tx.Exec(`INSERT INTO rounds (user_id, round_no, module, ref_id, topic_snapshot, status, source, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, 'recording', ?, ?, ?)`, u.ID, roundNo, module, req.RefID, string(snapJSON), roundSource(req.Source), now, now)
 	if err != nil {
 		// Lost a race against another create: return whatever is active now.
 		tx.Rollback()

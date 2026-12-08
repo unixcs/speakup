@@ -518,6 +518,11 @@ const api = {
       unwrap(res, 'topic')
     )
   },
+
+  // 换一题（PRD v2 §2）：服务端从专属题池换（排除当前题不紧邻重复），结果保持到再次换题或次日
+  swapDaily() {
+    return post('/v1/content/daily/swap', {}, SILENT).then((res) => unwrap(res, 'daily'))
+  },
   topic(id, opt) {
     return cachedGet('/v1/topics/' + id, null, TTL_CONTENT, opt).then((res) => unwrap(res, 'topic'))
   },
@@ -540,13 +545,15 @@ const api = {
   },
 
   // 自选材料（PRD §2.2）：refId<=0 时带 title/article（服务端校验 30–800 非空白字符）
-  createRound(module, refId, custom) {
+  createRound(module, refId, custom, src) {
     const body = { module: module, ref_id: Number(refId) }
     const c = custom || {}
     if (Number(refId) <= 0) {
       body.title = String(c.title || '')
       body.article = String(c.article || '')
     }
+    // 来源路由（PRD v2 §10）：今日推荐入口 src=daily，服务端白名单落 rounds.source
+    if (src === 'daily') body.source = 'daily'
     return post('/v1/practice/rounds', body, SILENT).then((res) => unwrap(res, 'round'))
   },
   abandonRound(roundId) {

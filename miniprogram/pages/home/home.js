@@ -150,24 +150,22 @@ Page({
     this.load(false, true)
   },
 
-  // 换一题：随机话题替换今日推荐（仅推荐卡本地换，不影响服务端排期）
+  // 换一题（PRD v2 §2）：服务端从今日推荐专属题池换，排除当前题不紧邻重复；
+  // 结果保持到再次换题或次日（重进首页不会变回原题）。
   swapDaily() {
     const that = this
     if (this.data.swapping) return
-    const cur = this.data.dailyTopic
     this.setData({ swapping: true })
     api
-      // 排除当前这一题，别换回同一道
-      .randomTopic(cur && cur.id ? cur.id : 0)
-      .then((topic) => {
-        // api.randomTopic 已经解包，拿到的就是 topic 本身
-        if (!topic || !topic.id) {
+      .swapDaily()
+      .then((daily) => {
+        if (!daily || !daily.id) {
           wx.showToast({ title: '没有更多题目了', icon: 'none' })
           return
         }
         that.setData({
-          dailyTopic: topicCard(topic),
-          dailyTags: tagsOf(topic) // 与首载同口径：脏数据（JSON 串/逗号串）不让 wx:for 逐字符渲染
+          dailyTopic: topicCard(daily),
+          dailyTags: tagsOf(daily) // 与首载同口径：脏数据（JSON 串/逗号串）不让 wx:for 逐字符渲染
         })
       })
       .catch(() => {
@@ -299,12 +297,12 @@ Page({
     }
     const module = daily.module || daily.key || 'topic'
     if (module === 'story') {
-      nav.push('/pages/story-detail/story-detail?id=' + daily.id)
+      nav.push('/pages/story-detail/story-detail?id=' + daily.id + '&src=daily')
     } else if (module === 'scene') {
       // 推荐的是具体某个场景：直达它的准备页，而不是只跳到分类题库
-      nav.push('/pages/prep/prep?module=scene&ref_id=' + daily.id)
+      nav.push('/pages/prep/prep?module=scene&ref_id=' + daily.id + '&src=daily')
     } else {
-      nav.push('/pages/topic-detail/topic-detail?id=' + daily.id)
+      nav.push('/pages/topic-detail/topic-detail?id=' + daily.id + '&src=daily')
     }
   },
 

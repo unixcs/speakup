@@ -39,6 +39,9 @@ curl -s -X PUT $BASE/admin/api/settings -H "X-Admin-Token: $AT" -H 'Content-Type
   -d '{"gate_enabled":false,"review_mode":false,"free_trial_total":1}' >/dev/null
 curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
   -d '{"title":"冒烟话题","body":"说说最近一件让你开心的小事","tags":"日常","hint":"从今天早上说起","ref_answer":"结论—原因—例子—回扣 的示范稿。","enabled":1}' >/dev/null
+# 第二条话题：批2 换一题用例需要池内至少两条，否则 swap 回落无题可换
+curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"冒烟话题乙","body":"说说你最近学会的一件小事","tags":"日常","hint":"从怎么学会说起","ref_answer":"事件—过程—感受—收尾 的示范稿。","enabled":1}' >/dev/null
 TID=$(curl -s $BASE/v1/topics/random -H "$A" | jget "['topic']['id']")
 ck topic-exists ok ok $([ -n "$TID" ] && [ "$TID" != "None" ] && echo ok || echo fail)
 
@@ -119,6 +122,26 @@ R1=$(curl -s -X POST $BASE/v1/practice/rounds/$RID/checkin -H "$A")
 R2=$(curl -s -X POST $BASE/v1/practice/rounds/$RID/checkin -H "$A")
 AL1=$(echo "$R1" | jget "['already']"); AL2=$(echo "$R2" | jget "['already']")
 ck checkin-idempotent False "$AL1"; ck checkin-twice True "$AL2"
+
+# 12.5 PRDv2 批2：未打卡报告不进历史（committed=0）；打卡后进入历史（committed=1）
+H1=$(curl -s $BASE/v1/growth/history -H "$A")
+IN1=$(echo "$H1" | python3 -c "import sys,json;d=json.load(sys.stdin);print('1' if any(str(r['id'])=='$RID3' for r in d.get('history',[])) else '0')")
+ck uncommitted-not-in-history 0 "$IN1"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/practice/rounds/$RID3/checkin -H "$A")
+ck checkin-member-round 200 "$C"
+H2=$(curl -s $BASE/v1/growth/history -H "$A")
+IN2=$(echo "$H2" | python3 -c "import sys,json;d=json.load(sys.stdin);print('1' if any(str(r['id'])=='$RID3' for r in d.get('history',[])) else '0')")
+ck committed-in-history 1 "$IN2"
+
+# 12.6 PRDv2 批2：今日推荐 per-user + 换一题保持到次日
+D0=$(curl -s $BASE/v1/home -H "$A" | jget "['daily_topic']['id']")
+D1=$(curl -s -X POST $BASE/v1/content/daily/swap -H "$A" | jget "['daily']['id']")
+ck daily-swap ok ok $(python3 -c "print('ok' if '$D1' not in ('None','','error') else 'fail')")
+ck daily-swap-diff False $([ "$D1" = "$D0" ] && echo True || echo False)
+D2=$(curl -s $BASE/v1/home -H "$A" | jget "['daily_topic']['id']")
+ck daily-swap-keeps ok $([ "$D2" = "$D1" ] && echo ok || echo fail)
+D3=$(curl -s -X POST $BASE/v1/content/daily/swap -H "$A" | jget "['daily']['id']")
+ck daily-swap-no-repeat False $([ "$D3" = "$D2" ] && echo True || echo False)
 
 # 13 成长/海报
 R=$(curl -s $BASE/v1/growth/summary -H "$A")

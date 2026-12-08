@@ -23,6 +23,10 @@ const (
 	// audioGrace keeps failed/void audio around briefly (support/debugging)
 	// before the periodic sweep removes it.
 	audioGrace = 24 * time.Hour
+	// pendingGrace 是「已出报告但未打卡」轮次的保留窗口（PRD v2 §6：未打卡报告只在当前
+	// 会话内可看，离开不可恢复）。窗口之后即作废 + 清音频/报告，避免数据残留。48h 足够
+	// 覆盖“推后台几小时后回来报告页还在栈里”的场景，同时不长期占用存储。
+	pendingGrace = 48 * time.Hour
 )
 
 // Start runs one sweep immediately and then every interval until ctx is done.
@@ -52,6 +56,11 @@ func StartWith(ctx context.Context, db *sql.DB, audioDir string, interval, stale
 			} else if removed > 0 {
 				log.Printf("janitor: removed audio of %d dead round(s)", removed)
 			}
+		}
+		if n2, perr := SweepPending(db, pendingGrace); perr != nil {
+			log.Printf("janitor: pending sweep: %v", perr)
+		} else if n2 > 0 {
+			log.Printf("janitor: voided %d uncommitted report round(s)", n2)
 		}
 	}
 	sweep()
@@ -149,6 +158,30 @@ func SweepAudio(db *sql.DB, audioDir string, grace time.Duration) (int, error) {
 		removed++
 	}
 	return removed, nil
+}
+
+// SweepPending voids rounds that produced a report but were never checked in
+// (PRD v2 批2：完成打卡才正式保存；未打卡报告离开会话后不可恢复)。After voiding,
+// the audio files are picked up by SweepAudio on a later pass (failed/void grace)
+// and the report row is deleted so the growth口径 stays consistent.
+func SweepPending(db *sql.DB, grace time.Duration) (int, error) {
+	threshold := store.FormatUTC(time.Now().Add(-grace))
+	res, err := db.Exec(`UPDATE rounds SET status='void', audio_files='', updated_at=?
+		WHERE status IN ('recorded','reviewed') AND committed=0 AND updated_at < ?`,
+		store.NowUTC(), threshold)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	if n > 0 {
+		// 报告与录音一并回收：audio_files 已清空（文件本体留给 SweepAudio 的失败/作废清理），
+		// 报告行直接删除，历史/统计接口本来就只认 committed=1。
+		if _, derr := db.Exec(`DELETE FROM reports WHERE round_id IN
+			(SELECT id FROM rounds WHERE status='void' AND committed=0 AND updated_at < ?)`, threshold); derr != nil {
+			return int(n), derr
+		}
+	}
+	return int(n), nil
 }
 
 func staleIDs(db *sql.DB, threshold string, limit int) ([]int64, error) {

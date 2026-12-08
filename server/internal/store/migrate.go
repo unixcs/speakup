@@ -206,6 +206,32 @@ var migrations = [][]string{
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('free_trial_total','1')`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('review_mode','false')`,
 	},
+	// v7: PRD v2 批2（2026-12-08）——① rounds.committed 打卡保存语义：只有「完成打卡」成功
+	// 才算正式练习，成长统计/历史列表/已练状态均只认 committed=1，未打卡报告由 janitor 超时清理；
+	// ② rounds.source 来源路由（今日推荐/题库/自选入口，打卡后返回来源用）；
+	// ③ user_daily 每用户每日独立抽题（PRD v2 §2：北京时间每天 00:00 独立抽取，换一题保持到次日）；
+	// ④ daily_pool 今日推荐专属题池（管理员维护，抽取/换题只在本池内，不跨九库）。
+	{
+		`ALTER TABLE rounds ADD COLUMN committed INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE rounds ADD COLUMN source TEXT NOT NULL DEFAULT ''`,
+		`CREATE TABLE user_daily (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  pick_date TEXT NOT NULL,
+  module TEXT NOT NULL CHECK(module IN ('topic','scene','story')),
+  ref_id INTEGER NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(user_id, pick_date)
+)`,
+		`CREATE TABLE daily_pool (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  module TEXT NOT NULL CHECK(module IN ('topic','scene','story')),
+  ref_id INTEGER NOT NULL,
+  note TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE(module, ref_id)
+)`,
+	},
 }
 
 // Migrate applies pending migrations transactionally, driven by PRAGMA user_version.

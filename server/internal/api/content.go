@@ -158,7 +158,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request, u *store.Use
 		s.writeErr(w, err)
 		return
 	}
-	topic, err := s.dailyContent()
+	topic, err := s.dailyContent(u)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -219,22 +219,31 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request, u *store.Use
 	})
 }
 
-// dailyContent 返回首页今日推荐：优先查 daily_picks 当日排期（第 9 独立模块，
-// 可指定话题/场景/故事，后台排期页维护），当日未配置或内容已下架时回落随机话题。
+// dailyContent 返回首页今日推荐（PRD v2 §2 per-user 口径，旧「全局排期」退位）：
+// ① user_daily 有当日记录且题目仍上架 → 原样返回（刷新/重进保持最后看到，含换一题结果）；
+// ② 无记录或当前题被下架 → 从 daily_pool 已上架题池随机抽一道落库（下架即时重抽，PRD §2）；
+// ③ 池空/全下架 → 回落随机话题（原 dailyTopic 年日轮换逻辑），回落题也落 user_daily，
+//    保证「换一题保持」语义一致。
 // 返回 shape 统一为 {module,id,title,desc,...}，兼容小程序 goDaily 的 module 分流。
-func (s *Server) dailyContent() (map[string]any, error) {
+func (s *Server) dailyContent(u *store.User) (map[string]any, error) {
 	today := store.Today()
 	var module string
 	var refID int64
-	err := s.db.QueryRow(`SELECT module, ref_id FROM daily_picks WHERE pick_date=?`, today).
-		Scan(&module, &refID)
+	err := s.db.QueryRow(`SELECT module, ref_id FROM user_daily WHERE user_id=? AND pick_date=?`,
+		u.ID, today).Scan(&module, &refID)
 	if err == nil {
-		view := s.pickView(module, refID)
-		if view != nil {
+		if view := s.pickView(module, refID); view != nil {
 			return view, nil
 		}
+		// 当前题被下架：清掉旧记录立即重抽（PRD v2 §2：不为只有一道题的情况单独设计）
+		_, _ = s.db.Exec(`DELETE FROM user_daily WHERE user_id=? AND pick_date=?`, u.ID, today)
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
+	}
+	if view, perr := s.pickFromDailyPool(u, today, 0); perr == nil && view != nil {
+		return view, nil
+	} else if perr != nil {
+		return nil, perr
 	}
 	// 回落：按年日轮换的随机话题（原 dailyTopic 逻辑）
 	t, err := s.dailyTopic()
@@ -242,10 +251,104 @@ func (s *Server) dailyContent() (map[string]any, error) {
 		return nil, err
 	}
 	t.RefAnswer = "" // don't leak reference answers on the home card
+	if uerr := s.upsertUserDaily(u.ID, today, "topic", t.ID); uerr != nil {
+		return nil, uerr
+	}
 	return map[string]any{
 		"module": "topic", "id": t.ID, "title": t.Title, "body": t.Body,
 		"tags": t.Tags, "hint": t.Hint, "icon": "💬",
 	}, nil
+}
+
+// pickFromDailyPool 从专属题池随机抽一道（excludeRef 用于换一题时排除当前题，0=不排除），
+// 抽中且仍上架则落 user_daily 并返回卡片视图；池空/候选全下架返回 (nil, nil)。
+func (s *Server) pickFromDailyPool(u *store.User, today string, excludeRef int64) (map[string]any, error) {
+	rows, err := s.db.Query(`SELECT module, ref_id FROM daily_pool ORDER BY RANDOM()`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var module string
+		var refID int64
+		if err := rows.Scan(&module, &refID); err != nil {
+			return nil, err
+		}
+		if excludeRef > 0 && refID == excludeRef {
+			continue // 换一题：不紧邻重复（PRD v2 §3）
+		}
+		view := s.pickView(module, refID)
+		if view == nil {
+			continue // 已下架的池项跳过
+		}
+		if uerr := s.upsertUserDaily(u.ID, today, module, refID); uerr != nil {
+			return nil, uerr
+		}
+		return view, nil
+	}
+	return nil, rows.Err()
+}
+
+// upsertUserDaily 落当日用户抽题记录（换一题/重抽共用）
+func (s *Server) upsertUserDaily(userID int64, date, module string, refID int64) error {
+	_, err := s.db.Exec(`INSERT INTO user_daily (user_id, pick_date, module, ref_id, updated_at)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(user_id, pick_date)
+		DO UPDATE SET module=excluded.module, ref_id=excluded.ref_id, updated_at=excluded.updated_at`,
+		userID, date, module, refID, store.NowUTC())
+	return err
+}
+
+// handleDailySwap 处理 POST /v1/content/daily/swap（PRD v2 §2「换一题」）：
+// 仅从今日推荐专属已上架题目中换（专属题池），排除当前题不紧邻重复；换完保持到再次换题或次日；
+// 换题不产生练习记录。池空/全下架时回落随机话题（仍排除当前题）。
+func (s *Server) handleDailySwap(w http.ResponseWriter, r *http.Request, u *store.User) {
+	today := store.Today()
+	var curModule string
+	var curRef int64
+	err := s.db.QueryRow(`SELECT module, ref_id FROM user_daily WHERE user_id=? AND pick_date=?`,
+		u.ID, today).Scan(&curModule, &curRef)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		s.writeErr(w, err)
+		return
+	}
+	if view, perr := s.pickFromDailyPool(u, today, curRef); perr != nil {
+		s.writeErr(w, perr)
+		return
+	} else if view != nil {
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"daily": view})
+		return
+	}
+	// 回落：随机话题排除当前题（当前题可能是话题/场景/故事，统一按 ref 排除在话题库内另抽）
+	query := `SELECT id, title, body, COALESCE(tags,''), COALESCE(hint,''), COALESCE(ref_answer,'')
+		FROM topics WHERE enabled=1`
+	args := []any{}
+	if curRef > 0 {
+		query += ` AND id<>?`
+		args = append(args, curRef)
+	}
+	var t topicView
+	var tags string
+	err = s.db.QueryRow(query+` ORDER BY RANDOM() LIMIT 1`, args...).
+		Scan(&t.ID, &t.Title, &t.Body, &tags, &t.Hint, &t.RefAnswer)
+	if errors.Is(err, store.ErrNotFound) {
+		httpx.Error(w, http.StatusNotFound, "topic_not_found", "暂时没有别的题目了，稍后再试")
+		return
+	}
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	t.Tags = listFromText(tags)
+	t.RefAnswer = ""
+	if uerr := s.upsertUserDaily(u.ID, today, "topic", t.ID); uerr != nil {
+		s.writeErr(w, uerr)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"daily": map[string]any{
+		"module": "topic", "id": t.ID, "title": t.Title, "body": t.Body,
+		"tags": t.Tags, "hint": t.Hint, "icon": "💬",
+	}})
 }
 
 // pickView 按模块取单条启用内容；不存在/已下架返回 nil（外层回落）。

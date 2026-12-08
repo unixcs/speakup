@@ -108,6 +108,8 @@ Page({
   onLoad(options) {
     const module = (options && options.module) || 'topic'
     const refId = Number((options && options.ref_id) || 0)
+    // 来源路由（PRD v2 §10）：今日推荐入口链路带 src=daily，建轮次时随请求上送
+    this._src = (options && options.src) === 'daily' ? 'daily' : ''
     const meta = copy.MODULE_META[module] || copy.MODULE_META.topic
     this._navigated = false
     this._unloaded = false
@@ -331,7 +333,7 @@ Page({
       // 先确保有登录态再建轮次：冷启动无 token 时省掉一轮「401 → 重登 → 重放」
       .ensureLogin()
       .catch(() => {})
-      .then(() => api.createRound(this.data.module, this.refId, custom))
+      .then(() => api.createRound(this.data.module, this.refId, custom, this._src))
       .then((round) => this.acceptRound(round, seq, false))
   },
 
@@ -355,7 +357,7 @@ Page({
       return api
         .abandonRound(round.id)
         .catch(() => {})
-        .then(() => api.createRound(this.data.module, this.refId))
+        .then(() => api.createRound(this.data.module, this.refId, null, this._src))
         .then((r2) => that.acceptRound(r2, seq, true))
     }
     if (this._unloaded) return Promise.reject(stale) // 页面已离开：孤儿轮次不在这里作废（避免误伤重进后复用的同一轮）
@@ -794,7 +796,7 @@ Page({
     const snap = this.data.snapshot
     const reqCustom = custom && snap ? { title: snap.title, article: snap.article } : null
     return api
-      .createRound(round.module || this.data.module, refId, reqCustom)
+      .createRound(round.module || this.data.module, refId, reqCustom, this._src)
       .then((fresh) => {
         if (!fresh || !fresh.id || Number(fresh.ref_id) !== refId) {
           throw { code: 'round_lost' }

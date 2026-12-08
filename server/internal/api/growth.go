@@ -100,6 +100,13 @@ func (s *Server) handleCheckin(w http.ResponseWriter, r *http.Request, u *store.
 		return
 	}
 	n, _ := res.RowsAffected()
+	// PRD v2 §6/§7：打卡成功 = 本轮正式保存（报告/录音/练习记录/已练状态从此刻起进入成长口径）。
+	// 幂等：重复打卡不重复置位也不报错（checkins UNIQUE(user_id,date) 已挡当日重复）。
+	if _, cerr := s.db.Exec(`UPDATE rounds SET committed=1 WHERE id=? AND user_id=? AND committed=0`,
+		rd.ID, u.ID); cerr != nil {
+		s.writeErr(w, cerr)
+		return
+	}
 	streak, totalDays, err := s.checkinStats(u.ID, today)
 	if err != nil {
 		s.writeErr(w, err)
@@ -155,13 +162,14 @@ func (s *Server) handleGrowthSummary(w http.ResponseWriter, r *http.Request, u *
 		return
 	}
 	var totalRounds int
-	if err := s.db.QueryRow(`SELECT COUNT(1) FROM rounds WHERE user_id=? AND status='reviewed'`, u.ID).Scan(&totalRounds); err != nil {
+	// PRD v2 §7：统计以「完成打卡」保存成功为触发点，只认 committed=1（打卡后由 handleCheckin 置位）
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM rounds WHERE user_id=? AND status='reviewed' AND committed=1`, u.ID).Scan(&totalRounds); err != nil {
 		s.writeErr(w, err)
 		return
 	}
 	var avg float64
 	if err := s.db.QueryRow(`SELECT COALESCE(AVG(rp.total),0) FROM reports rp
-		JOIN rounds rd ON rd.id=rp.round_id WHERE rd.user_id=?`, u.ID).Scan(&avg); err != nil {
+		JOIN rounds rd ON rd.id=rp.round_id WHERE rd.user_id=? AND rd.committed=1`, u.ID).Scan(&avg); err != nil {
 		s.writeErr(w, err)
 		return
 	}
@@ -250,14 +258,21 @@ func (s *Server) handleCheckins(w http.ResponseWriter, r *http.Request, u *store
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ref_ids": ids})
 }
 
-// handleGrowthHistory returns the user's reviewed rounds (latest first) to
-// power the growth page 近7天趋势 and module-filtered history list.
+// handleGrowthHistory returns the user's COMMITTED rounds (latest first) to
+// power the growth page module-filtered history list.
+// PRD v2 §6/§10：① 只列完成打卡的轮次（committed=1）；② 自选材料（ref_id=0）不在历史列表
+// 产生可打开条目；③ 普通题库题目被管理员下架后，旧历史报告不再从历史入口可查（EXISTS 过滤）。
 func (s *Server) handleGrowthHistory(w http.ResponseWriter, r *http.Request, u *store.User) {
 	module := strings.TrimSpace(r.URL.Query().Get("module"))
 	q := `SELECT rd.id, rd.module, rd.ref_id, rd.topic_snapshot, rd.created_at, COALESCE(rp.total,0)
 		FROM rounds rd
 		JOIN reports rp ON rp.round_id = rd.id
-		WHERE rd.user_id=? AND rd.status='reviewed'`
+		WHERE rd.user_id=? AND rd.status='reviewed' AND rd.committed=1 AND rd.ref_id > 0
+		AND (
+			(rd.module='topic' AND EXISTS(SELECT 1 FROM topics t WHERE t.id=rd.ref_id AND t.enabled=1))
+			OR (rd.module='scene' AND EXISTS(SELECT 1 FROM scenes sc WHERE sc.id=rd.ref_id AND sc.enabled=1))
+			OR (rd.module='story' AND EXISTS(SELECT 1 FROM stories st WHERE st.id=rd.ref_id AND st.enabled=1))
+		)`
 	args := []any{u.ID}
 	if module != "" && module != "all" {
 		q += ` AND rd.module=?`
@@ -327,14 +342,15 @@ func (s *Server) handlePoster(w http.ResponseWriter, r *http.Request, u *store.U
 		return
 	}
 	var totalRounds, totalSeconds int
+	// PRD v2 §7：只计完成打卡的轮次（未打卡报告不算正式练习，不计时长）
 	if err := s.db.QueryRow(`SELECT COUNT(1), COALESCE(SUM(duration_sec),0) FROM rounds
-		WHERE user_id=? AND status='reviewed'`, u.ID).Scan(&totalRounds, &totalSeconds); err != nil {
+		WHERE user_id=? AND status='reviewed' AND committed=1`, u.ID).Scan(&totalRounds, &totalSeconds); err != nil {
 		s.writeErr(w, err)
 		return
 	}
 	var avg float64
 	if err := s.db.QueryRow(`SELECT COALESCE(AVG(rp.total),0) FROM reports rp
-		JOIN rounds rd ON rd.id=rp.round_id WHERE rd.user_id=?`, u.ID).Scan(&avg); err != nil {
+		JOIN rounds rd ON rd.id=rp.round_id WHERE rd.user_id=? AND rd.committed=1`, u.ID).Scan(&avg); err != nil {
 		s.writeErr(w, err)
 		return
 	}

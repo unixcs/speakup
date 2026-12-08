@@ -76,6 +76,7 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 
 	// Content
 	mux.HandleFunc("GET /v1/home", s.withUser(s.withGate(s.handleHome)))
+	mux.HandleFunc("POST /v1/content/daily/swap", s.withUser(s.handleDailySwap))
 	mux.HandleFunc("GET /v1/topics", s.withUser(s.withGate(s.handleTopicsList)))
 	mux.HandleFunc("GET /v1/topics/random", s.withUser(s.withGate(s.handleTopicRandom)))
 	mux.HandleFunc("GET /v1/topics/{id}", s.withUser(s.withGate(s.handleTopicByID)))

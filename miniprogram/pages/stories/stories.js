@@ -13,13 +13,11 @@ const refUtil = require('../../utils/ref')
 const nav = require('../../utils/nav')
 
 /**
- * 「已练」集合：id 交卷即视为练过。
- * TODO(批2): 已练状态将由「完成打卡成功」的 committed 轮次接口下发
- * （PRD §2.2/§2.4：已练 = 完成打卡，不是 reviewd），届时改成 load 时拉取并重新 applyFilter。
- * 批1 数据源未接入，集合恒为空 → 「未练 / 已练」都退化为不过滤（仅保留交互与样式）。
+ * 「已练」集合：完成打卡成功的 story id（PRD §2.4：已练 = 完成打卡，不是 reviewed）。
+ * 批2：由 GET /v1/growth/checkins?module=story 的 ref_ids 支撑（load 时拉 + onShow 刷新），
+ * 集合空时未练/已练筛选退化为不过滤（等同全部），与场景库 scenes 同口径。
  */
 const practicedSet = new Set()
-const PRACTICE_READY = practicedSet.size > 0
 
 /** 题卡摘要：取正文首段做一行简述（服务端下发的 story 没有 summary 字段） */
 function briefOf(paragraphs) {
@@ -92,19 +90,48 @@ Page({
     this.load()
   },
 
+  /** 回页刷新已练集合（打卡后返回、别页练完回来都能看到最新状态，同 scenes） */
+  onShow() {
+    if (this._shownOnce && this.list) this.refreshDone()
+    this._shownOnce = true
+  },
+
+  refreshDone() {
+    const that = this
+    api
+      .growthCheckins('story', { fresh: true })
+      .then((res) => that.applyDone((res && res.ref_ids) || []))
+      .catch(() => {})
+  },
+
+  /** refIds = 打卡过的故事 id 集合（「已练」= 完成打卡）：据此标出练过的故事 */
+  applyDone(refIds) {
+    this._doneLoaded = true
+    practicedSet.clear()
+    for (let i = 0; i < refIds.length; i++) practicedSet.add(String(refIds[i]))
+    this.setData({ shown: this.filterRows(this.data.list || []) })
+  },
+
   onUnload() {
     this._unloaded = true
   },
 
   load() {
     const that = this
+    // 新实例/重试：先清掉上一份已练集合，等 checkins 回来再填（未回来前 status 过滤不过滤）
+    practicedSet.clear()
+    this._doneLoaded = false
     this.setData({ loading: true, failed: false })
     api
       // 先确保有登录态再发请求：冷启动无 token 时省掉一轮「401 → 重登 → 重放」
       .ensureLogin()
       .catch(() => {})
-      .then(() => api.stories())
-      .then((list) => {
+      .then(() =>
+        Promise.all([api.stories().catch(() => null), api.growthCheckins('story').catch(() => null)])
+      )
+      .then((res) => {
+        const list = (res && res[0]) || []
+        const refIds = (res && res[1] && res[1].ref_ids) || []
         const rows = (list || []).map((s) => {
           const paragraphs = refUtil.parseJsonArray(s.content)
           const plain = paragraphs.join('').replace(/<[^>]+>/g, '')
@@ -120,6 +147,9 @@ Page({
             readSeconds: s.read_seconds || 0
           }
         })
+        that._doneLoaded = true
+        practicedSet.clear()
+        for (let i = 0; i < refIds.length; i++) practicedSet.add(String(refIds[i]))
         that.setData({ loading: false, failed: false, list: rows, total: rows.length })
         that.applyFilter()
       })
@@ -127,10 +157,10 @@ Page({
   },
 
   /** 关键词 × 练习状态组合过滤（内存过滤：题库列表全量下发，无需再请求） */
-  applyFilter() {
+  filterRows(rows) {
     const kw = String(this.data.keyword || '').trim().toLowerCase()
     const status = this.data.status
-    let shown = this.data.list || []
+    let shown = rows || []
     if (kw) {
       shown = shown.filter(
         (s) =>
@@ -139,10 +169,15 @@ Page({
           (s.category || '').toLowerCase().indexOf(kw) >= 0
       )
     }
-    // 批1：practicedSet 恒为空（PRACTICE_READY=false）→ 未练/已练目前不过滤，行为等同「全部」
-    if (PRACTICE_READY && status === 'done') shown = shown.filter((s) => practicedSet.has(String(s.id)))
-    if (PRACTICE_READY && status === 'undone') shown = shown.filter((s) => !practicedSet.has(String(s.id)))
-    this.setData({ shown: shown })
+    // 已练数据回来后才按状态过滤；未回来前未练/已练退化为不过滤（等同全部）
+    const ready = !!this._doneLoaded
+    if (ready && status === 'done') shown = shown.filter((s) => practicedSet.has(String(s.id)))
+    if (ready && status === 'undone') shown = shown.filter((s) => !practicedSet.has(String(s.id)))
+    return shown
+  },
+
+  applyFilter() {
+    this.setData({ shown: this.filterRows(this.data.list || []) })
   },
 
   // 搜索实时过滤（输入即过滤）；不保存搜索历史
