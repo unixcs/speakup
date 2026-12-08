@@ -51,9 +51,9 @@ ck round-reuse "$RID" "$RID2"
 C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/practice/rounds/$RID/finish -H "$A" -F 'transcript=这是一段足够长的转写文本内容用于测试。')
 ck finish-noaudio 422 "$C"
 
-# 5 短音频 → 422 too_short（2026-12-03 拍板：下限 60s→30s，改用 20s 音频）
-python3 "$(dirname "$0")/gen_test_mp3.py" 20 "$T/short.mp3" 128 || true
-C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/practice/rounds/$RID/finish -H "$A" -F 'audio=@'$T'/short.mp3' -F 'transcript=这是一段足够长的转写文本内容用于测试。' -F 'client_duration_sec=20')
+# 5 短音频 → 422 too_short（2026-12-08 PRD v2：门槛 30s→10s，短音频改用 6s）
+python3 "$(dirname "$0")/gen_test_mp3.py" 6 "$T/short.mp3" 128 || true
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/practice/rounds/$RID/finish -H "$A" -F 'audio=@'$T'/short.mp3' -F 'transcript=这是一段足够长的转写文本内容用于测试。' -F 'client_duration_sec=6')
 ck finish-short 422 "$C"
 
 # 6 时长虚报 → 422 duration_mismatch

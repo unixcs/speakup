@@ -1,35 +1,35 @@
 /**
- * pages/stories · 故事题库样式 · demo sp-story-page 1:1 复刻（2026-12-07）
- * 换算基准：390px 画板 ×1.846 → rpx。
- * demo 故事域：纸 #F3F2ED / 墨 #173E2F / 深绿钮 #205A47 / 卡底 #E2EFE3。
+ * pages/stories · 故事题库样式（批1 UI 改造，2026-12-08）
+ * 视觉：银灰底 var(--bg) + 白卡 var(--radius)；题卡左对齐，去掉难度标签与装饰方块。
+ * 配色一律走 app.wxss 的 token（--green/--green-deep/--card/--line/--muted）。
  */
 
 page {
-  background: #F3F2ED;
+  background: var(--bg);
 }
 
 .page {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 10rpx 37rpx 59rpx;
-  color: #173E2F;
+  padding: 10rpx 32rpx 59rpx;
+  color: var(--text);
 }
 
 .page-h2 {
   margin: 22rpx 0 26rpx; /* h2 margin 0 0 14px */
   font-size: 43rpx; /* clamp(23px,6vw,28px) @390≈23.4px */
   font-weight: 700;
-  color: #173E2F;
+  color: var(--text);
 }
 
-/* ---------- hero（demo sp-story-hero + ✳ 装饰） ---------- */
+/* ---------- hero（板块说明） ---------- */
 .hero {
   position: relative;
   isolation: isolate;
   margin-bottom: 26rpx; /* 14px */
   padding: 34rpx 38rpx; /* 18px 20px */
-  border-radius: 40rpx; /* 22px */
-  background: linear-gradient(105deg, #D8EDD9, #EDF4E4);
+  border-radius: var(--radius);
+  background: var(--mint);
 }
 
 .hero-deco {
@@ -40,13 +40,13 @@ page {
   transform: translateY(-50%);
   font-size: 100rpx;
   line-height: 1;
-  color: #638666;
-  opacity: 0.22;
+  color: var(--green);
+  opacity: 0.18;
 }
 
 .hero-overline {
   font-size: 24rpx;
-  color: #466655;
+  color: var(--green-deep);
 }
 
 .hero-title {
@@ -54,127 +54,179 @@ page {
   font-size: 40rpx;
   font-weight: 700;
   line-height: 1.35;
-  color: #173E2F;
+  color: var(--text);
 }
 
 .hero-sub {
   margin: 0;
   font-size: 30rpx;
-  color: #466655;
+  color: var(--muted);
 }
 
-/* ---------- 搜索（demo sp-story-search-form） ---------- */
-.search-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16rpx; /* 8px */
+/* ---------- 筛选条（全部 / 未练 / 已练，单行胶囊） ---------- */
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx; /* 7px */
+  margin-bottom: 20rpx;
+}
+
+.filter-chip {
+  flex: 0 0 auto;
+  min-height: 60rpx;
+  padding: 0 30rpx;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 999rpx;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 25rpx;
+}
+
+.filter-chip-on {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green);
+  font-weight: 700;
+}
+
+/* ---------- 搜索（输入即过滤 + 清空） ---------- */
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 20rpx;
 }
 
 .search-input {
   width: 100%;
-  min-height: 94rpx; /* 51px */
+  min-height: 88rpx; /* 48px */
   box-sizing: border-box;
-  padding: 18rpx 28rpx;
-  border: 1px solid #DEDFD6;
-  border-radius: 28rpx; /* 15px */
-  background: #FFFFFF;
-  color: #173E2F;
+  padding: 16rpx 76rpx 16rpx 28rpx;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--text);
   font-size: 30rpx;
 }
 
-.search-btn {
-  min-width: 122rpx; /* 66px */
-  box-sizing: border-box;
+.search-clear {
+  position: absolute;
+  right: 10rpx;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 60rpx;
+  height: 60rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 26rpx; /* 14px */
-  background: #205A47;
-  color: #FFFFFF;
-  font-weight: 700;
+  border-radius: 999rpx;
+  color: var(--muted);
   font-size: 26rpx;
 }
 
-/* ---------- summary（demo sp-story-summary） ---------- */
+.search-clear-press {
+  background: var(--green-soft);
+}
+
+/* ---------- 结果计数（仅筛选/搜索生效时出现） ---------- */
 .list-summary {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 8rpx 16rpx;
-  margin: 30rpx 0 16rpx; /* margin-top 16px */
-}
-
-.list-h3 {
-  font-size: 34rpx; /* h3 18px */
-  font-weight: 700;
-  color: #173E2F;
+  margin: 24rpx 0 14rpx;
 }
 
 .list-count {
-  font-size: 24rpx; /* small */
-  color: #52655E;
+  font-size: 24rpx;
+  color: var(--muted);
 }
 
-/* ---------- 故事卡（demo sp-story-card） ---------- */
+/* ---------- 故事卡（左对齐白卡：标题 + 一行简述 + 字数/类目） ---------- */
+.story-list {
+  margin-top: 4rpx;
+}
+
 .story-card {
-  display: grid;
+  display: flex;
   align-items: center;
-  grid-template-columns: 82rpx minmax(0, 1fr) 24rpx; /* 44px 1fr 12px */
-  gap: 22rpx; /* 12px */
-  min-height: 140rpx; /* 76px */
+  gap: 16rpx;
   box-sizing: border-box;
-  margin-bottom: 18rpx; /* 10px */
-  padding: 22rpx 26rpx; /* 12px 14px */
-  border-radius: 30rpx; /* 16px */
-  background: #E2EFE3;
+  margin-bottom: 16rpx; /* 9px */
+  padding: 26rpx 28rpx;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
   line-height: 1.4;
 }
 
-.story-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 82rpx; /* 44px */
-  height: 82rpx;
-  border-radius: 20rpx; /* 11px */
-  background: #FFFFFF;
-  font-size: 40rpx; /* 22px */
+.story-main {
+  flex: 1;
+  min-width: 0;
 }
 
 .story-title {
-  font-size: 30rpx; /* strong 16px */
+  font-size: 30rpx;
   font-weight: 700;
-  color: #173E2F;
+  color: var(--text);
+}
+
+.story-brief {
+  margin-top: 8rpx;
+  font-size: 25rpx;
+  line-height: 1.5;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .story-meta {
-  margin-top: 4rpx;
-  font-size: 24rpx; /* small */
-  color: #4C6455;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  color: var(--muted);
+}
+
+.story-cat {
+  padding: 2rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 22rpx;
 }
 
 .story-chevron {
-  text-align: center;
-  color: #788982;
+  flex: 0 0 auto;
+  color: var(--green);
+  opacity: 0.45;
   font-size: 30rpx;
 }
 
 .bank-empty {
-  margin-top: 22rpx;
+  margin-top: 40rpx;
+  text-align: center;
   font-size: 26rpx;
-  color: #61716A;
+  color: var(--muted);
 }
 
-/* ---------- 自选材料入口（demo sp-import-entry） ---------- */
+/* ---------- 自选材料入口 ---------- */
 .import-entry {
   display: flex;
   align-items: center;
   gap: 20rpx;
-  margin-bottom: 26rpx; /* 14px */
-  padding: 26rpx 30rpx;
-  border-radius: 30rpx; /* 16px */
-  background: #E2EFE3;
+  margin-bottom: 22rpx;
+  padding: 24rpx 28rpx;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
 }
 
 .import-entry-main {
@@ -185,35 +237,35 @@ page {
 .import-entry-title {
   font-size: 30rpx;
   font-weight: 700;
-  color: #173E2F;
+  color: var(--text);
 }
 
 .import-entry-sub {
   margin-top: 4rpx;
   font-size: 24rpx;
-  color: #4C6455;
+  color: var(--muted);
 }
 
 .import-entry-btn {
   flex-shrink: 0;
-  min-height: 76rpx;
+  min-height: 72rpx;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 30rpx;
-  border-radius: 26rpx;
-  background: #205A47;
+  padding: 0 28rpx;
+  border-radius: 999rpx;
+  background: var(--green-deep);
   color: #FFFFFF;
   font-weight: 700;
-  font-size: 26rpx;
+  font-size: 25rpx;
 }
 
 /* ---------- 导入材料表单（demo sp-import-form / sp-inline-note / sp-import-error） ---------- */
 .import-note {
   margin-bottom: 26rpx;
   font-size: 25rpx;
-  color: #52655E;
+  color: var(--muted);
 }
 
 .import-form {
@@ -224,7 +276,7 @@ page {
   margin: 26rpx 0 12rpx;
   font-size: 27rpx;
   font-weight: 700;
-  color: #173E2F;
+  color: var(--text);
 }
 
 .import-input,
@@ -232,10 +284,10 @@ page {
   width: 100%;
   box-sizing: border-box;
   padding: 20rpx 28rpx;
-  border: 1px solid #DEDFD6;
-  border-radius: 24rpx;
-  background: #FFFFFF;
-  color: #173E2F;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--text);
   font-size: 29rpx;
 }
 
@@ -251,12 +303,12 @@ page {
 .import-meta {
   margin-top: 14rpx;
   font-size: 24rpx;
-  color: #52655E;
+  color: var(--muted);
 }
 
 .import-count {
   font-weight: 700;
-  color: #205A47;
+  color: var(--green);
 }
 
 .import-error {
@@ -270,17 +322,17 @@ page {
   width: 100%;
   min-height: 92rpx;
   box-sizing: border-box;
-  border-radius: 30rpx;
-  background: #205A47;
+  border-radius: 999rpx;
+  background: var(--green-deep);
   color: #FFFFFF;
   font-size: 30rpx;
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .import-submit[disabled] {
   opacity: 0.6;
   color: #FFFFFF;
-  background: #205A47;
+  background: var(--green-deep);
 }
 
 .import-cancel {
@@ -288,10 +340,10 @@ page {
   width: 100%;
   min-height: 88rpx;
   box-sizing: border-box;
-  border: 1px solid #ACC8B8;
-  border-radius: 28rpx;
+  border: 1px solid rgba(57, 125, 100, 0.32);
+  border-radius: 999rpx;
   background: transparent;
-  color: #205A47;
+  color: var(--green);
   font-size: 30rpx;
-  font-weight: 750;
+  font-weight: 700;
 }

@@ -251,3 +251,101 @@
 }
 
 .ref-text { flex: 1; }
+
+/* ---------- 自定义导航 + 退出确认弹窗（PRD v2，与录音页同款视觉） ---------- */
+.nav {
+  background: var(--bg);
+}
+
+.nav-bar {
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  padding: 0 12rpx;
+}
+
+.nav-back {
+  width: 72rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-back-hover {
+  opacity: 0.6;
+}
+
+.nav-chev {
+  width: 20rpx;
+  height: 20rpx;
+  border-left: 4rpx solid var(--text);
+  border-bottom: 4rpx solid var(--text);
+  transform: rotate(45deg);
+  margin-left: 8rpx;
+}
+
+.nav-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.nav-ph {
+  width: 72rpx;
+}
+
+.exit-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 64rpx;
+  background: rgba(23, 46, 37, 0.45);
+}
+
+.exit-card {
+  width: 100%;
+  padding: 44rpx 36rpx 36rpx;
+  border-radius: var(--radius);
+  background: #FFFFFF;
+}
+
+.exit-title {
+  font-size: 36rpx;
+  font-weight: 800;
+  color: var(--text);
+  text-align: center;
+}
+
+.exit-text {
+  margin-top: 14rpx;
+  font-size: 27rpx;
+  color: var(--muted);
+  text-align: center;
+}
+
+.exit-btns {
+  margin-top: 36rpx;
+  display: flex;
+  gap: 20rpx;
+}
+
+.exit-keep {
+  flex: 1;
+  background: var(--green-deep);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.exit-leave {
+  flex: 1;
+  background: #DCE5E1;
+  color: var(--green-deep);
+  font-weight: 600;
+}

@@ -1,4 +1,14 @@
 <view class="page page-with-cta">
+  <!-- 自定义导航（PRD v2：未打卡报告左上返回弹「退出报告？」；系统返回手势直接退出不弹窗） -->
+  <view class="nav" style="padding-top:{{statusBarH}}px">
+    <view class="nav-bar">
+      <view class="nav-back" hover-class="nav-back-hover" bindtap="onBackTap">
+        <view class="nav-chev"></view>
+      </view>
+      <view class="nav-title">AI 点评</view>
+      <view class="nav-ph"></view>
+    </view>
+  </view>
   <view class="page-head">
     <view class="head-left">AI 表达教练 · {{moduleLabel}}</view>
     <view class="pill">第 {{roundNo}} 轮</view>
@@ -108,17 +118,29 @@
       </view>
     </view>
 
-    <view class="foot-note">本轮时长 {{durationText}} · 记录已保存到成长</view>
+    <view class="foot-note">{{footNote}}</view>
   </block>
 
-  <!-- 底部操作只在报告真正加载出来后才显示：否则按钮拿到的是上一份报告的轮次 -->
+  <!-- 底部操作只在报告真正加载出来后才显示：否则按钮拿到的是上一份报告的轮次。
+       PRD v2：底部只有「再练一遍」「完成打卡」两个按钮，回到首页/独立打卡完成页已删 -->
   <view class="cta-bar report-cta" wx:if="{{!loading && !failed}}">
     <view class="cta-row">
-      <button class="btn btn-ghost btn-flex" bindtap="retrySame">按建议再练一次</button>
-      <button class="btn btn-primary btn-flex" bindtap="doCheckin" disabled="{{submitted}}">
+      <button class="btn btn-ghost btn-flex" bindtap="retrySame">再练一遍</button>
+      <button class="btn btn-primary btn-flex" bindtap="doCheckin" disabled="{{submitted || checkinDone}}">
         {{checkinDone ? '今日已打卡' : '完成打卡 →'}}
       </button>
     </view>
-    <button class="btn btn-ghost btn-block mt16" bindtap="goHome">回到首页</button>
+  </view>
+
+  <!-- 未打卡返回确认弹窗（PRD v2：同录音弹窗视觉，文案替换） -->
+  <view class="exit-mask" wx:if="{{exitAsk}}">
+    <view class="exit-card">
+      <view class="exit-title">退出报告？</view>
+      <view class="exit-text">退出后本次报告不会保存</view>
+      <view class="exit-btns">
+        <button class="btn exit-keep" bindtap="onExitContinue">继续查看</button>
+        <button class="btn exit-leave" bindtap="onExitConfirm">退出报告</button>
+      </view>
+    </view>
   </view>
 </view>

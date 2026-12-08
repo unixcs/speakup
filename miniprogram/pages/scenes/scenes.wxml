@@ -1,11 +1,5 @@
 <view class="page">
-  <!-- 计数行（demo sp-scene-count：左「{cat} · 共 N 题」右「已练 N」胶囊） -->
-  <view class="count-row">
-    <text class="count-label">{{catLabel}} · 共 {{total}} 题</text>
-    <view class="count-done">已练 {{doneCount}}</view>
-  </view>
-
-  <!-- 随机一题条（demo sp-scene-bank + sp-primary 胶囊） -->
+  <!-- 随机一题条：轻量白卡 + 主色胶囊 -->
   <view class="bank-split">
     <view class="bank-split-main">
       <text class="bank-split-title">不知道练哪一题？</text>
@@ -14,31 +8,34 @@
     <view class="btn-random" bindtap="tapRandom">随机一题</view>
   </view>
 
-  <!-- 练习状态 tabs（demo sp-bank-tabs） -->
-  <view class="bank-tabs">
-    <view class="bank-tab {{status === 'all' ? 'bank-tab-on' : ''}}" data-status="all" bindtap="tapStatus">全部</view>
-    <view class="bank-tab {{status === 'done' ? 'bank-tab-on' : ''}}" data-status="done" bindtap="tapStatus">已练</view>
+  <!-- 筛选条：全部 / 未练 / 已练（单行胶囊） -->
+  <view class="filter-row">
+    <view class="filter-chip {{status === 'all' ? 'filter-chip-on' : ''}}" data-status="all" bindtap="tapStatus">全部</view>
+    <view class="filter-chip {{status === 'undone' ? 'filter-chip-on' : ''}}" data-status="undone" bindtap="tapStatus">未练</view>
+    <view class="filter-chip {{status === 'done' ? 'filter-chip-on' : ''}}" data-status="done" bindtap="tapStatus">已练</view>
   </view>
 
-  <!-- 搜索（demo sp-story-search-form） -->
-  <view class="search-row">
-    <input class="search-input" value="{{query}}" placeholder="搜索题目关键字…" bindinput="onSearch" bindconfirm="onSearchTap" confirm-type="search"/>
-    <view class="search-btn" bindtap="onSearchTap">搜索</view>
+  <!-- 搜索：输入即过滤，可一键清空 -->
+  <view class="search-box">
+    <input class="search-input" value="{{query}}" placeholder="搜索题目关键字" bindinput="onSearch" bindconfirm="onSearchTap" confirm-type="search"/>
+    <view class="search-clear" wx:if="{{query}}" bindtap="onReset" hover-class="search-clear-press">✕</view>
   </view>
 
-  <!-- 结果 summary（demo sp-story-summary） -->
-  <view class="list-summary" wx:if="{{!loading && !failed}}">
+  <!-- 结果计数：只在筛选/搜索生效时显示（不再重复列总题数/已练数） -->
+  <view class="list-summary" wx:if="{{!loading && !failed && (query || status !== 'all')}}">
     <text class="list-count">共 {{shown.length}} 题</text>
-    <text class="list-reset" wx:if="{{query}}" bindtap="onReset">查看全部</text>
   </view>
 
-  <!-- 全宽题行列表（demo sp-scene-questions：序号方块 + 题干 + 预览 + ›） -->
+  <!-- 题卡列表：左对齐白卡（题干 + 简述 + 小类目/已练 tiny 标记） -->
   <view class="scene-list" wx:if="{{shown.length}}">
     <view class="scene-row" wx:for="{{shown}}" wx:key="id" data-id="{{item.id}}" bindtap="tapScene">
-      <view class="row-number">{{item.index}}</view>
       <view class="row-main">
         <view class="row-title">{{item.title}}</view>
         <view class="row-preview" wx:if="{{item.preview}}">{{item.preview}}</view>
+        <view class="row-meta" wx:if="{{item.category || item.done}}">
+          <text class="row-cat" wx:if="{{showCat && item.category}}">{{item.category}}</text>
+          <text class="row-done" wx:if="{{item.done}}">已练</text>
+        </view>
       </view>
       <view class="row-chevron">›</view>
     </view>
@@ -48,5 +45,11 @@
     <view>场景加载失败</view>
     <button class="btn btn-ghost btn-sm mt16" bindtap="onRetry">重新加载</button>
   </view>
-  <view class="bank-empty" wx:else>没有符合筛选条件的题目。</view>
+  <view class="bank-empty" wx:else>
+    <block wx:if="{{query || status !== 'all'}}">
+      <view>没有找到相关题目</view>
+      <button class="btn btn-ghost btn-sm mt16" bindtap="onClearFilter">清除筛选</button>
+    </block>
+    <view wx:else>题库暂无场景内容。</view>
+  </view>
 </view>

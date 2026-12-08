@@ -63,7 +63,7 @@
       <button class="btn btn-ghost btn-sm mt16 daily-retry" bindtap="onRetry">重新加载</button>
     </view>
 
-    <!-- 选择练习（demo 两列白卡：icon+标题同行 / 两行痛点文案在下） -->
+    <!-- 选择练习（demo 两列白卡：icon+标题同行 / 两行痛点文案在下）；批1 正本顺序：左「复述总结」右「随机话题」（顺序由 home.js MODULE_ORDER 统一排） -->
     <view class="sec-title">选择练习</view>
     <view class="mod-grid">
       <view class="mod-card" wx:for="{{modules}}" wx:key="key" data-key="{{item.key}}" bindtap="goModule">
@@ -75,7 +75,7 @@
       </view>
     </view>
 
-    <!-- 场景模拟（正本顺序：求职面试 C 位起；两行痛点文案在库） -->
+    <!-- 场景模拟（正本顺序：1求职面试 2职场沟通 3公开表达 4日常聊天 5商务对接 6冲突处理；两行痛点文案在库） -->
     <view class="sec-title">场景模拟</view>
     <view class="cat-grid" wx:if="{{sceneCats.length}}">
       <view class="cat-card" wx:for="{{sceneCats}}" wx:key="name" data-cat="{{item.name}}" bindtap="goSceneCat">

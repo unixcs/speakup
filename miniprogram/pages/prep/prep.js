@@ -76,9 +76,13 @@ Page({
   },
 
   onHide() {
-    // 切走时暂停倒计时，回来接着数（题目在后台看不见，不该偷偷耗掉准备时间）
+    // PRD v2 §5：准备倒计时中切后台/锁屏 → 取消本次流程，回题目/材料页；再进来从头计时。
+    // 主动跳录音页（leaving=true）不算：那是正常前进导航；不限时模块（场景）只暂停不取消。
     this._hidden = true
     this.clearTimer()
+    if (!this.data.leaving && this.data.limited && !this._unloaded) {
+      wx.navigateBack({ fail: () => {} })
+    }
   },
 
   onUnload() {

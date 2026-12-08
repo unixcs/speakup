@@ -711,7 +711,7 @@ test('M10', '全站导航入口连点 ×5：栈深只 +1、无跳转失败', asy
       await tapFirst('.story-card')
       // 2026-12-07 拍板：60s 倒计时直进录音，CTA 是 nav.redirect——栈深 2 而非 3
     }, '.cta-bar .btn-primary', 'pages/record/record', 2],
-    ['我的·输入激活码', () => root('/pages/me/me'), '.quota-actions .btn-primary', 'pages/member/member', 2]
+    // PRD v2 批1：me 页激活码入口已删（次数规则/页内重复入口一并删除），导航用例不再覆盖
   ]
   for (const [label, prepare, sel, wantTop, depth] of entries) {
     let r
@@ -1736,68 +1736,33 @@ test('M34', '试用态：有试用余量=内容放行+轻提示；「激活会�
   await mini.navigateBack().catch(() => {})
 })
 
-test('M35', '我的页四行改版：激活会员/我的收藏/历史记录/联系我们 + 门禁轻卡 + favorites 空态占位', async (t) => {
-  // 门禁开 + 试用尽：me 页出「内容已上锁」轻卡（me 接口无 403 风险，仅提示）
+test('M35', '我的页 PRD v2 删改：激活/收藏/历史/联系/次数规则入口不存在；保留项齐全', async (t) => {
+  // 门禁开 + 试用尽：me 页只剩轻提示卡（PRD v2：无任何激活入口，额度用尽只显示剩余次数）
   await t.faults([{ match: '/v1/gate', mode: 'status', status: 200, body: GATE_LOCKED }])
   const d = await t.open('/pages/me/me')
   t.ok(d.gate && d.gate.locked === true, 'me 页门禁态下发 locked=true')
-  t.ok(!!d.user, 'me 页用户数据照常（gate 不拦 /v1/me）')
   await t.shot('m35-me-locked')
 
-  // 四行入口逐个点：落点页对了才算（栈内路径无前导斜杠）
-  const entries = [
-    ['.gate-soft-btn', 'pages/member/member', '门禁轻卡「激活会员」跳 member 页'],
-    ['.set-item', 'pages/member/member', '四行·激活会员跳 member 页']
-  ]
-  for (const [sel, want, label] of entries) {
-    await t.invalidate()
-    await mini.navigateBack().catch(() => {})
-    await sleep(400)
-    await t.open('/pages/me/me')
-    const p = await t.page()
-    const el = await p.$(sel)
-    if (!el) { t.ok(false, label + '——没找到 ' + sel); continue }
-    const r = await burst(t, sel, 1, want)
-    t.ok(r.stack[r.stack.length - 1] === want, label + '（实际 ' + r.stack[r.stack.length - 1] + '）')
+  const page = await t.page()
+  // 残留元素级检查：四行入口容器 / 次数规则列表 / 门禁态激活按钮都必须不存在
+  t.ok(!(await page.$('.card-flat')), 'me 页无四行入口容器（激活/收藏/历史/联系已删）')
+  t.ok(!(await page.$('.rules')), 'me 页无「次数规则」列表')
+  t.ok(!(await page.$('.quota-actions')), 'me 页无页内重复激活入口')
+  t.ok(!(await page.$('.gate-soft-btn')), '门禁轻卡无激活按钮（额度用尽只显示文案）')
+
+  // 保留项：设置区 .set-item 文本里应能找到意见反馈 / 关于九言 / 隐私 / 清理
+  const items = await page.$$('.set-item')
+  const texts = []
+  for (const el of items) texts.push(await el.text())
+  const joined = texts.join('\n')
+  const keep = ['意见反馈', '关于九言', '隐私', '清理']
+  for (const word of keep) {
+    t.ok(joined.indexOf(word) >= 0, 'me 页保留项仍在：' + word)
   }
-
-  // 我的收藏 → favorites 空态占位。
-  // automator 选择器引擎不认 :nth-child 伪类（会静默退化命中第一个 .set-item），
-  // 必须用 $$ 拿全列表再按索引点第 2 行（四行同在 .card-flat 父容器下）
-  await t.invalidate()
-  await mini.navigateBack().catch(() => {})
-  await sleep(400)
-  await t.open('/pages/me/me')
-  const items = await (await t.page()).$$('.set-item')
-  // 页面共 9 个 .set-item：wxml 顺序前 4 个=四行入口（激活会员/我的收藏/历史记录/联系我们），后 5 个=设置区。
-  // automator 后代选择器不生效（.card-flat .set-item 仍全局匹配 9 个），所以按文档流顺序 + 文本双重定位
-  t.ok(items.length === 9, '四行入口 + 设置区五行共 9 个（实际 ' + items.length + ' 个）')
-  const favTxt = await items[1].text()
-  const histTxt = await items[2].text()
-  t.ok(favTxt.indexOf('我的收藏') >= 0, '第 2 行是「我的收藏」（实际 ' + favTxt.slice(0, 12) + '）')
-  t.ok(histTxt.indexOf('历史记录') >= 0, '第 3 行是「历史记录」（实际 ' + histTxt.slice(0, 12) + '）')
-  r = await tapAt(t, items, 1, 1, 'pages/favorites/favorites')
-  t.ok(r.stack[r.stack.length - 1] === 'pages/favorites/favorites', '四行·我的收藏跳 favorites 页（实际 ' + r.stack[r.stack.length - 1] + '）')
-  const fd = await t.data()
-  t.ok(fd && fd.empty === true, 'favorites 空态占位渲染')
-  await t.shot('m35-favorites')
-
-  // 历史记录 → growth tab（第 3 行）
-  await mini.navigateBack().catch(() => {})
-  await sleep(400)
-  await t.open('/pages/me/me')
-  const items2 = await (await t.page()).$$('.set-item')
-  r = await tapAt(t, items2, 2, 1, 'pages/growth/growth')
-  t.ok(r.stack[r.stack.length - 1] === 'pages/growth/growth', '四行·历史记录跳 growth 页（实际 ' + r.stack[r.stack.length - 1] + '）')
-
-  // 联系我们：弹确认框（去反馈→打开官方意见反馈），不真跳页面
-  await mini.switchTab('/pages/me/me')
-  await t.waitIdle(300, 6000)
-  await t.clearStat()
-  await t.call('showContact')
-  await sleep(400)
-  const st = await t.stat()
-  t.ok(st.modals.length >= 1 && String(st.modals[0].title || '').indexOf('联系我们') >= 0, '联系我们弹出渠道说明（小红书获取激活码 + 反馈入口）')
+  const gone = ['激活会员', '我的收藏', '历史记录', '联系我们', '次数规则']
+  for (const word of gone) {
+    t.ok(joined.indexOf(word) < 0, 'me 页已删除「' + word + '」入口（PRD v2 §8）')
+  }
   await t.faults([])
 })
 

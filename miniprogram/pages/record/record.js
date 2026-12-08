@@ -5,8 +5,14 @@
  * 识别在服务端完成。2026-12-07 拍板：独立试听页退役——停止后本页直接走提交链路
  * finish → review → redirectTo report-load（提交链路自愈逻辑自 listen 页迁入）。
  * 状态机（拍板补齐）：即将开始录音 → 正在连接麦克风 → 录音中 → 正在处理录音 → 报告。
- * 自动开录：进页约 1.5 秒后静默预检权限与轮次，都就绪才自动开录；前置失败停手动态，
+ * 自动开录：2026-12-08 PRD v2——进页约 0.5 秒自动开录（旧 1.5s 口径作废）；权限/隐私预检失败停手动态，
  * 由用户点麦克风走手动授权流程。
+ * 提交门槛（PRD v2）：10s 为可提交硬门槛（建议表达 30–180s 只是文案口径）；未满 10s 点「结束并提交」
+ * 不停止录音，只提示「录制时间太短，建议十秒以上」；满 10s 停录即上传进报告；3 分钟自动停止但
+ * 不自动提交，等用户手动点「结束并提交」。
+ * 离开语义（PRD v2）：录音中切后台/锁屏/来电 → 立即取消并丢弃本次录音，回题目/材料页重新开始；
+ * 上传/生成中切走任务继续，回来接着等同一份报告；左上角返回弹确认弹窗（继续录音/退出录音），
+ * 系统返回手势/物理返回键直接退出并丢弃不弹窗。麦克风圆形只是装饰，不是暂停/结束按钮。
  * 轮次纪律：录音必须挂在「本题」的轮次上——没有轮次先补建，建好才开录；拿到别的题目的
  * 残留轮次一律作废重建（否则音频会提交到旧题上、按旧题点评并扣额度）。
  * 提交链路自愈：轮次被迟到的 abandon 作废、或 review 响应丢失时，先探测轮次真实状态，
@@ -27,10 +33,10 @@ const DOTS = 16
 const MAX_SEC = 180
 // 可提交的最短时长：与服务端 too_short 阈值同源（config.MIN_DURATION_SEC）
 const MIN_MS = config.MIN_DURATION_SEC * 1000
-// 服务端按 mp3 帧算时长，可能比客户端记录的少几十毫秒：卡线停止（不足 30.2s）不自动提交
+// 服务端按 mp3 帧算时长，可能比客户端记录的少几十毫秒：卡线停止（不足 10.2s）不自动提交
 const TOO_SHORT_MS = MIN_MS + 200
-const AUTO_START_MS = 1500 // 2026-12-07 拍板：进录音页约 1.5 秒自动开录
-const LEAVE_MSG = '录音还没提交，离开后这段录音会作废。确定离开吗？'
+const AUTO_START_MS = 500 // 2026-12-08 PRD v2：进录音页约 0.5 秒自动开录（旧 1.5s 口径作废）
+const SUGGEST_TEXT = '建议表达 30–180 秒' // PRD v2：固定建议文案（30s 旧倒计时口径已删）
 
 // 题目卡上那句「卡住了怎么办」：按模块给，话题向的提示对故事 / 场景并不准确
 const STUCK_HINTS = {
@@ -43,11 +49,6 @@ function buildDots() {
   const arr = []
   for (let i = 0; i < DOTS; i++) arr.push(i)
   return arr
-}
-
-function setLeaveAlert(on) {
-  if (on && wx.enableAlertBeforeUnload) wx.enableAlertBeforeUnload({ message: LEAVE_MSG })
-  if (!on && wx.disableAlertBeforeUnload) wx.disableAlertBeforeUnload()
 }
 
 /** 原生录音错误 → 用户能看懂的一句话 */
@@ -91,10 +92,14 @@ Page({
     minSec: config.MIN_DURATION_SEC,
     enough: false,
     remainText: '',
-    ctaText: '结束并提交点评 →',
+    ctaText: '结束并提交',
     stuckHint: STUCK_HINTS.topic,
     // 平台隐私授权弹层（见 handlePrivacyNeed）
     privacyAsk: false,
+    // 左上角返回确认弹窗（PRD v2：录音中/待提交时返回弹「退出录音？」；系统返回手势不弹窗直接丢弃）
+    exitAsk: false,
+    // 自定义导航（navigationStyle: custom）需状态栏高度让出顶部
+    statusBarH: 20,
     submitting: false,
     loading: true,
     failed: false
@@ -114,13 +119,15 @@ Page({
     this._submitted = false // 提交链路已成功走完：本地文件已在 onSubmitted 清掉
     this._tooShort = false // 本地已判定卡线不足：CTA 再点不白跑一趟服务端
     this.refId = refId
+    const win = wx.getWindowInfo ? wx.getWindowInfo() : {}
     this.setData({
       module: module,
       moduleLabel: meta.label,
       hero: copy.HERO_COPY[module] || copy.HERO_COPY.topic,
       canSwitchTopic: module === 'topic',
       stuckHint: STUCK_HINTS[module] || STUCK_HINTS.topic,
-      remainText: this.hintText(false, false, 0)
+      remainText: SUGGEST_TEXT,
+      statusBarH: (win && win.statusBarHeight) || 20
     })
     this.bindRecorder()
     this.hydrate()
@@ -139,14 +146,16 @@ Page({
   },
 
   onHide() {
-    // 页面被切走（来电/切后台）时不要再占麦克风。
-    // 先置 _navigated：onEnd 只保存结果、不在隐藏状态下自动提交；用户回来点「提交 AI 点评」即可。
-    // stop 已发出但还在等 onEnd（落盘 ≤2s）也算在录：同样拦住，否则迟到回调会在后台提交。
-    if (recorder.isRecording() || !this._stopAsked) {
-      this._navigated = true
-      recorder.stop()
+    // PRD v2：录音中切其他 App/锁屏/来电中断麦克风 → 立即取消并丢弃本次录音，
+    // 回题目/材料页重新开始（navigateBack 后 onUnload 负责清理草稿/文件/作废轮次）。
+    // 提交链路（上传/生成报告）中切走不算：任务继续，回来接着等同一份报告。
+    if (this.data.recording && !this.data.submitting && !this._submitted && !this._unloaded) {
+      this.setData({ recording: false, wavePos: -1 })
+      recorder.cancel()
+      wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/home' }) })
+      return
     }
-    this.setData({ recording: false, wavePos: -1, statusText: this.data.hasRecord ? '可以提交' : '点击开始' })
+    // 已停止待提交（3min 自动停）时切走：录音保留，回来后停在「可以提交」由用户决定
   },
 
   onUnload() {
@@ -388,16 +397,10 @@ Page({
 
   /* ---------------- 录音 ---------------- */
 
-  /** 计时下方的一句进度提示 */
+  /** 计时下方的进度提示（PRD v2：删「说满 X 秒才能提交」倒计时口径，固定建议文案） */
   hintText(recording, hasAudio, elapsedMs) {
-    const minSec = config.MIN_DURATION_SEC
-    if (!recording && !hasAudio) return '说满 ' + minSec + ' 秒才能提交 AI 点评'
-    if (elapsedMs >= MIN_MS) {
-      return recording ? '已满 ' + minSec + ' 秒，随时可以结束' : '已满 ' + minSec + ' 秒，可以提交点评'
-    }
-    return recording
-      ? '距可提交还差 ' + Math.ceil((MIN_MS - elapsedMs) / 1000) + ' 秒'
-      : '只录了 ' + Math.round(elapsedMs / 1000) + ' 秒，不够 ' + minSec + ' 秒，点麦克风重录'
+    if (!recording && hasAudio) return '已停止录音，点「结束并提交」生成 AI 点评'
+    return SUGGEST_TEXT
   },
 
   applyRecorderUpdate(text, info) {
@@ -424,12 +427,10 @@ Page({
       wx.showToast({ title: '题目还没加载好，请先重新加载', icon: 'none' })
       return
     }
-    if (this.data.recording) {
-      this.requestStop()
-      return
-    }
+    // PRD v2：录音中麦克风只是装饰，不是暂停/结束按钮——点了不响应（提交走底部「结束并提交」）
+    if (this.data.recording) return
     if (this.data.hasRecord) {
-      // 已有一段录音：麦克风是页面上最大的点击目标，误触不该直接覆盖
+      // 已有一段录音：误触不该直接覆盖
       wx.showModal({
         title: '重新录制',
         content: '重录会覆盖刚才的录音，确定吗？',
@@ -489,7 +490,6 @@ Page({
     // 上一段没提交的录音不再需要：连同本地文件一起清掉
     recorder.removeFiles(draftFiles())
     session.clearDraft()
-    setLeaveAlert(true)
     this._tooShort = false
     this.setData({
       hasRecord: false,
@@ -502,38 +502,26 @@ Page({
       segmentCount: 0,
       wavePos: -1,
       enough: false,
-      ctaText: '结束并提交点评 →',
-      remainText: this.hintText(true, false, 0)
+      ctaText: '结束并提交',
+      remainText: SUGGEST_TEXT
     })
     recorder.start()
   },
 
-  /** 录音中点麦克风 / 底部按钮：不满最短时长先确认（录短了既不能提交也不能续录，只能重来） */
+  /**
+   * 录音中点「结束并提交」（PRD v2）：未满 10s → 不停止录音，只提示；满 10s → 停录即上传进报告。
+   * 旧「重新开始」确认弹窗随 30s 口径一并删除。
+   */
   requestStop() {
     if (this._stopAsked) return
-    const remainMs = MIN_MS - recorder.getElapsedMs()
-    if (remainMs <= 0) {
-      this.stopRecording()
+    if (recorder.getElapsedMs() < MIN_MS) {
+      wx.showToast({ title: '录制时间太短，建议十秒以上', icon: 'none' })
       return
     }
-    const that = this
-    this._stopAsked = true
-    wx.showModal({
-      title: '还差 ' + Math.ceil(remainMs / 1000) + ' 秒',
-      content:
-        '说满 ' + config.MIN_DURATION_SEC + ' 秒才能提交 AI 点评，中途停下就不能接着录了。可以继续说完，或者重新开始。',
-      confirmText: '重新开始',
-      cancelText: '继续录制',
-      success: (res) => {
-        if (res.confirm) that.restartRecord()
-      },
-      complete: () => {
-        that._stopAsked = false
-      }
-    })
+    this.stopRecording()
   },
 
-  /** 作废当前录音并立刻重开 */
+  /** 作废当前录音并立刻重开（保留给麦克风重录路径） */
   restartRecord() {
     const that = this
     // 等原生 onStop 回来再开新录音，否则迟到的 onStop 会被当成新一段的停止
@@ -553,7 +541,7 @@ Page({
     recorder.stop()
   },
 
-  /** 底部主按钮：录音中 = 结束（时长不够先确认）；已有一段录音 = 提交点评 */
+  /** 底部主按钮：录音中 = 结束并提交（不足 10s 只提示不停）；已停录 = 提交点评 */
   onSubmitTap() {
     if (this.data.recording) {
       this.requestStop()
@@ -573,29 +561,30 @@ Page({
     if (this._unloaded) return
     this._stopAsked = false // 收尾完成：解除 stopRecording 的防重入闩锁（下次开录后还能停）
     const hasAudio = !!result.hasAudio
-    // 草稿一定先落 session 再谈提交：onHide 触发的收尾不自动提交，但用户回来点按钮要用它
+    // 草稿一定先落 session 再谈提交：收尾结果无论何时回来，用户回来点按钮要用它
     if (hasAudio) session.setDraft(result)
     else session.clearDraft()
     const tooShort = hasAudio && Number(result.durationMs || 0) < TOO_SHORT_MS
     this._tooShort = tooShort
+    // PRD v2：3 分钟自动停止 = 保留已录内容、显示可提交状态，等用户手动点「结束并提交」
+    const maxStop = reason === 'max'
     this.setData({
       recording: false,
       hasRecord: hasAudio,
-      statusText: !hasAudio ? '点击开始' : this._navigated ? '可以提交' : '正在处理录音',
-      ctaText: hasAudio ? '提交 AI 点评' : '结束并提交点评 →'
+      statusText: !hasAudio ? '点击开始' : this._navigated || maxStop ? '可以提交' : '正在处理录音',
+      ctaText: '结束并提交'
     })
     if (!hasAudio) {
       // 没有音频（权限 / 系统异常）：不提交，提示重录（刚弹过出错原因就不再叠一句）
-      setLeaveAlert(false)
       this.setData({ started: false })
       if (Date.now() - (this._errToastAt || 0) > 2500) {
         wx.showToast({ title: '没有录到音频，请再试一次', icon: 'none' })
       }
       return
     }
-    // 2026-12-07 拍板：无试听页，录完直接提交。隐藏态（来电/切后台）触发的收尾不自动提交，
-    // 回来后停在「可以提交」由用户点按钮；卡线不足 30.2s 也不自动提交（服务端实测可能 <30s）。
-    if (this._navigated) return
+    // 提交时机（PRD v2）：只有用户主动点「结束并提交」（满 10s）才上传进报告。
+    // 3 分钟自动停、隐藏态（来电/切后台）收尾都不自动提交，等用户点按钮。
+    if (this._navigated || maxStop) return
     if (tooShort) {
       this.askTooShort(Math.round(Number(result.durationMs || 0) / 1000))
       return
@@ -603,10 +592,9 @@ Page({
     this.afterRecordEnd()
   },
 
-  /** 卡线停止（客户端时长不足 30.2s）：不发起提交，引导重录 */
+  /** 卡线停止（客户端时长不足 10.2s，服务端实测可能 <10s）：不发起提交，引导重录 */
   askTooShort(sec) {
     const that = this
-    setLeaveAlert(false)
     const minSec = config.MIN_DURATION_SEC
     wx.showModal({
       title: '录音不足 ' + minSec + ' 秒',
@@ -731,7 +719,6 @@ Page({
   onSubmitted(round) {
     wx.hideLoading()
     this._submitted = true
-    setLeaveAlert(false)
     session.clearDraft()
     // 音频已上传，本地文件不再需要
     recorder.removeFiles(draftFiles())
@@ -883,12 +870,43 @@ Page({
     wx.showToast({ title: (err && err.message) || '提交失败，请重试', icon: 'none', duration: 2400 })
   },
 
+  /* ---------------- 左上角返回（PRD v2：录音中/待提交弹确认；系统返回手势直接丢弃） ---------------- */
+
+  /** 自定义导航左上角返回：提交中=允许取消本次提交直接退出；录音中/待提交=弹确认弹窗 */
+  onBackTap() {
+    if (this.data.submitting || this._submitted) {
+      this.exitNow()
+      return
+    }
+    if (this.data.recording || this.data.hasRecord) {
+      this.setData({ exitAsk: true })
+      return
+    }
+    this.exitNow()
+  },
+
+  /** 「继续录音」：只关弹窗，录音和计时不停（弹窗期间本来就没停） */
+  onExitContinue() {
+    this.setData({ exitAsk: false })
+  },
+
+  /** 「退出录音」：丢弃本次录音并返回题目/材料页 */
+  onExitConfirm() {
+    this.exitNow()
+  },
+
+  exitNow() {
+    this.setData({ exitAsk: false })
+    wx.navigateBack({
+      fail: () => wx.switchTab({ url: '/pages/home/home' })
+    })
+  },
+
   /* ---------------- 重置 ---------------- */
 
   resetForRetry() {
     this._navigated = false
     this._tooShort = false
-    setLeaveAlert(false)
     this.setData({
       started: false,
       recording: false,
@@ -900,8 +918,8 @@ Page({
       hasRecord: false,
       enough: false,
       submitting: false,
-      ctaText: '结束并提交点评 →',
-      remainText: this.hintText(false, false, 0),
+      ctaText: '结束并提交',
+      remainText: SUGGEST_TEXT,
       statusText: '点击开始'
     })
     // 被作废的那段录音，本地文件也要一起清掉

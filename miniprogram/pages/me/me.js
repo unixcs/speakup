@@ -1,13 +1,13 @@
 /**
  * pages/me · 我的 Tab
  * 数据：GET /v1/me、GET /v1/quota、GET /v1/growth/summary（三指标）
- * 计费规则文案见 PRD §4（utils/copy.js · QUOTA_RULES）
+ * 批1（PRD v2）：删「激活会员 / 输入激活码 / 我的收藏 / 历史记录 / 联系我们 / 次数规则」入口与文案；
+ * 门禁态只说明「剩余 0 次」，不提供激活入口；保留免费体验剩余次数 / 意见反馈 / 账号 ID / 关于 / 隐私 / 清理缓存。
  */
 const api = require('../../utils/api')
 const copy = require('../../utils/copy')
 const fmt = require('../../utils/format')
 const config = require('../../utils/config')
-const nav = require('../../utils/nav')
 
 const REMIND_KEY = 'su_remind_on'
 
@@ -60,8 +60,6 @@ Page({
     remindOn: false,
     remindTime: '20:00',
     remindReady: !!config.REMIND_READY,
-    rules: copy.QUOTA_RULES,
-    quotaShort: copy.QUOTA_SHORT,
     remindTip: copy.REMIND_TIP,
     accountId: '',
     version: realVersion(),
@@ -193,27 +191,6 @@ Page({
 
   /* ---------- 帮助与设置 ---------- */
 
-  goMember() {
-    nav.push('/pages/member/member')
-  },
-
-  goFavorites() {
-    nav.push('/pages/favorites/favorites')
-  },
-
-  showContact() {
-    wx.showModal({
-      title: '联系我们',
-      content: '反馈问题：点下方「意见反馈」直接发给我们，附截图更快定位；获取激活码：在小红书找到本服务的店铺，下单后客服会发你激活码，回来点「激活会员」输入即可。',
-      confirmText: '去反馈',
-      cancelText: '知道了',
-      success: (res) => {
-        // 官方反馈页支持文字+截图，比自建表单省一条合规审查线
-        if (res.confirm) this.feedback()
-      }
-    })
-  },
-
   /* ---------- 训练提醒（一次性订阅消息） ---------- */
 
   onRemindChange(e) {
@@ -257,15 +234,6 @@ Page({
 
   /* ---------- 帮助与设置 ---------- */
 
-  showRules() {
-    wx.showModal({
-      title: '次数怎么算',
-      content: copy.QUOTA_SHORT,
-      showCancel: false,
-      confirmText: '知道了'
-    })
-  },
-
   showPrivacy() {
     wx.showModal({
       title: '隐私说明',
@@ -283,15 +251,6 @@ Page({
         config.ABOUT_TEXT +
         (config.MODEL_FILING_NO ? '\n所用模型：' + config.MODEL_NAME + '\n算法备案号：' + config.MODEL_FILING_NO : '') +
         '\n版本 ' + this.data.version,
-      showCancel: false,
-      confirmText: '知道了'
-    })
-  },
-
-  feedback() {
-    wx.showModal({
-      title: '意见反馈',
-      content: '请把问题描述和账号 ID 一并发给服务方，附上截图会更快定位。账号 ID 见下方，长按即可选中。',
       showCancel: false,
       confirmText: '知道了'
     })
@@ -330,10 +289,6 @@ Page({
         })
       }
     })
-  },
-
-  goHistory() {
-    wx.switchTab({ url: '/pages/growth/growth' })
   },
 
   onShareAppMessage() {

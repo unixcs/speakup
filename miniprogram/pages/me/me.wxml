@@ -25,13 +25,12 @@
     </view>
   </view>
 
-  <!-- 门禁态（批次E 并入）：未激活且试用用尽时给激活引导；接口无 403 风险，仅轻提示 -->
+  <!-- 门禁态（批1）：未激活且试用用尽时只说明「剩余 0 次」，不再提供任何激活入口 -->
   <view class="card gate-soft" wx:if="{{gate && gate.locked}}">
     <view class="gate-soft-main">
-      <view class="gate-soft-title">🔒 内容已上锁</view>
-      <view class="gate-soft-desc">免费试用已用完，激活会员解锁全部练习与 AI 点评</view>
+      <view class="gate-soft-title">🔒 免费体验剩余 0 次</view>
+      <view class="gate-soft-desc">免费体验次数已用完，练习与 AI 点评暂不可用</view>
     </view>
-    <button class="btn btn-primary btn-sm gate-soft-btn" bindtap="goMember">激活会员</button>
   </view>
 
   <!-- 额度卡 -->
@@ -46,16 +45,11 @@
       <view class="bar-fill bar-fill-green" style="width: {{quotaPercent}}%"></view>
     </view>
     <view class="quota-note">{{quotaFailed ? '暂时拿不到次数信息，请稍后重试' : (isMember ? '会员有效期至 ' + memberUntil + '，每天 10 次' : '免费次数只有 1 次，用完即止，卸载重装也不会重置')}}</view>
-    <view class="quota-actions">
-      <button class="btn btn-ghost btn-flex btn-sm" bindtap="showRules">次数怎么算</button>
-      <button class="btn btn-primary btn-flex btn-sm" bindtap="goMember">输入激活码</button>
-    </view>
   </view>
 
   <!-- 我的训练数据 -->
   <view class="sec">
     <view class="sec-title">我的练习数据</view>
-    <view class="sec-more" bindtap="goHistory">练习记录 ›</view>
   </view>
   <view class="card metrics">
     <view class="metric">
@@ -71,53 +65,6 @@
     <view class="metric">
       <view class="metric-num metric-orange">{{avgScore}}</view>
       <view class="metric-label">平均分</view>
-    </view>
-  </view>
-
-  <!-- 我的入口（批次E 四行改版 D7）：激活会员 → member；收藏 → favorites 占位；历史记录 → growth；联系我们 → 反馈渠道说明 -->
-  <view class="card card-flat">
-    <view class="set-item" bindtap="goMember" hover-class="set-press">
-      <view class="set-icon">👑</view>
-      <view class="set-main">
-        <view class="set-title">激活会员</view>
-        <view class="set-desc">权益说明与激活码输入</view>
-      </view>
-      <view class="set-arrow">›</view>
-    </view>
-    <view class="set-item" bindtap="goFavorites" hover-class="set-press">
-      <view class="set-icon">⭐</view>
-      <view class="set-main">
-        <view class="set-title">我的收藏</view>
-        <view class="set-desc">想再练的题目与场景都在这里</view>
-      </view>
-      <view class="set-arrow">›</view>
-    </view>
-    <view class="set-item" bindtap="goHistory" hover-class="set-press">
-      <view class="set-icon">📈</view>
-      <view class="set-main">
-        <view class="set-title">历史记录</view>
-        <view class="set-desc">练习记录与打卡日历</view>
-      </view>
-      <view class="set-arrow">›</view>
-    </view>
-    <view class="set-item" bindtap="showContact" hover-class="set-press">
-      <view class="set-icon">📮</view>
-      <view class="set-main">
-        <view class="set-title">联系我们</view>
-        <view class="set-desc">反馈问题、获取激活码</view>
-      </view>
-      <view class="set-arrow">›</view>
-    </view>
-  </view>
-
-  <!-- 计费规则（PRD §4） -->
-  <view class="sec">
-    <view class="sec-title">次数规则</view>
-  </view>
-  <view class="card">
-    <view class="rule-row" wx:for="{{rules}}" wx:key="*this">
-      <text class="rule-dot">·</text>
-      <text class="rule-text">{{item}}</text>
     </view>
   </view>
 
@@ -141,7 +88,7 @@
   </view>
   </block>
 
-  <!-- 帮助与设置 -->
+  <!-- 帮助与设置（批1）：仅留意见反馈 / 账号 ID / 关于 / 隐私 / 清理缓存 -->
   <view class="sec">
     <view class="sec-title">帮助与设置</view>
   </view>

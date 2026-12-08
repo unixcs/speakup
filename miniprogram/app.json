@@ -8,12 +8,10 @@
     "pages/record/record",
     "pages/report-load/report-load",
     "pages/report/report",
-    "pages/checkin/checkin",
     "pages/stories/stories",
     "pages/story-detail/story-detail",
     "pages/scenes/scenes",
-    "pages/member/member",
-    "pages/favorites/favorites"
+    "pages/member/member"
   ],
   "window": {
     "navigationBarBackgroundColor": "#F2F6F3",

@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "录音",
+  "navigationStyle": "custom",
   "disableScroll": false,
   "usingComponents": {}
 }

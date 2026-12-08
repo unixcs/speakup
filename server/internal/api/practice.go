@@ -30,9 +30,9 @@ const (
 	maxUploadBytes = 20 << 20
 	maxTranscript  = 8000
 	minTranscript  = 10
-	// minDurationSec：2026-12-03 拍板——建议 30–90s，下限统一 30s（聊天 30s 也算数）；
-	// 复述总结模块作答仍由前端 60s 硬倒计时控制，服务端不单独收紧。
-	minDurationSec = 30
+	// minDurationSec：2026-12-08 PRD v2 拍板——旧 2026-12-03「下限 30s」口径作废，可提交门槛统一下调至 10s
+	// （建议表达 30–180s 仅为文案口径，服务端只卡 10s 硬门槛）；上限 3min 由客户端自动停止。
+	minDurationSec = 10
 	// maxEstimatedSeconds caps the 48 kbps fallback estimate: a payload whose
 	// duration can only be guessed must not be allowed to claim an arbitrary
 	// length (the estimate is bytes/bitrate, so it is trivially inflatable).

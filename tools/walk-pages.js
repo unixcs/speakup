@@ -15,7 +15,7 @@ const PAGES = [
   { url: '/pages/stories/stories' },
   { url: '/pages/prep/prep' },
   { url: '/pages/record/record' },
-  { url: '/pages/checkin/checkin' },
+  // PRD v2：独立打卡完成页已删（报告页内联打卡）
   { url: '/pages/topic-detail/topic-detail' },
   { url: '/pages/story-detail/story-detail' },
   { url: '/pages/report-load/report-load' },

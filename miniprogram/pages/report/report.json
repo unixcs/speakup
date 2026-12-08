@@ -1,4 +1,4 @@
 {
-  "navigationBarTitleText": "AI 点评",
+  "navigationStyle": "custom",
   "usingComponents": {}
 }

@@ -63,23 +63,6 @@
       </view>
     </view>
 
-    <!-- 近 7 天趋势 -->
-    <view class="sec">
-      <view class="sec-title">近 7 天得分趋势</view>
-      <view class="sec-more">每天一次，看得见的进步</view>
-    </view>
-    <view class="card trend-card" wx:if="{{hasTrend}}">
-      <view class="trend-row" wx:for="{{trend}}" wx:key="date">
-        <view class="trend-day {{item.isToday ? 'trend-day-today' : ''}}">{{item.label}}</view>
-        <view class="bar trend-bar">
-          <view class="bar-fill trend-fill" style="width: {{item.percent}}%"></view>
-        </view>
-        <view class="trend-score">{{item.score === null ? '·' : item.score}}</view>
-      </view>
-      <view class="trend-note">分数取当天最高一轮，空白表示当天没练</view>
-    </view>
-    <view class="card empty empty-sm" wx:elif="{{!loading && !failed}}">坚持两天就能看到趋势图，先去练一轮</view>
-
     <!-- 练习记录 -->
     <view class="sec">
       <view class="sec-title">练习记录</view>

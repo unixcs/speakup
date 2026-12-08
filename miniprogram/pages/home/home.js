@@ -2,7 +2,7 @@
  * pages/home · 首页 demo 复刻版（2026-12-07 需求方拍板：1:1 复刻 ChatGPT demo，替换 UIv2 正本呈现）
  * 数据来自 GET /v1/home（streak / daily_topic / modules / scenes / scene_categories）。
  * 额度信息在「我的」页（正本首页无额度位）。
- * 结构：顶行问候+打卡 → 今日推荐卡（题干+tag+双按钮 就它了/换一题）→ 选择练习 2 卡 → 场景模拟 6 卡。
+ * 结构：顶行问候+打卡 → 今日推荐卡（题干+tag+双按钮 就它了/换一题）→ 选择练习 2 卡（左「复述总结」右「随机话题」）→ 场景模拟 6 卡。
  * 铁律：线性图标走 utils/icons.js（demo path 内联 SVG）；正本顺序与痛点文案不可动。
  * 正常态的呈现与 demo 一致；骨架 / 失败态只在首次加载未完成或接口失败时出现。
  */
@@ -21,7 +21,10 @@ const CAT_META = {
   商务对接: { icon: 'handshake' },
   冲突处理: { icon: 'shield' }
 }
+// 首页两张主练习卡的正本顺序（批1：左「复述总结」、右「随机话题」）；服务端仍按 topic→story 下发，这里按 key 重排
+const MODULE_ORDER = ['story', 'topic', 'scene']
 // 正本场景顺序（求职面试 C 位起）；库里 sort 未按正本配置时兜底用
+// 批1 复核：1求职面试 2职场沟通 3公开表达 4日常聊天 5商务对接 6冲突处理（与本行一致，无需再改）
 const CAT_ORDER = ['求职面试', '职场沟通', '公开表达', '日常聊天', '商务对接', '冲突处理']
 const CAT_ICON_FALLBACK = ['briefcase', 'people-chat', 'mic', 'chat-double', 'handshake', 'shield']
 /** 推荐卡的标签：服务端给的是数组，脏数据可能是 JSON 串或逗号串（别让 wx:for 去遍历字符串） */
@@ -40,7 +43,7 @@ function greeting() {
 }
 
 function enrichModules(list) {
-  return (list || []).map((m) => {
+  const out = (list || []).map((m) => {
     const key = m.module || m.key || m.name || ''
     const meta = copy.MODULE_META[key] || {}
     return {
@@ -51,6 +54,15 @@ function enrichModules(list) {
       iconSvg: icons.ICONS[meta.icon || 'book'] || ''
     }
   })
+  // 按 MODULE_ORDER 重排（未列出的模块排在后面，且保持服务端原序）
+  const rank = (key) => {
+    const i = MODULE_ORDER.indexOf(key)
+    return i < 0 ? MODULE_ORDER.length : i
+  }
+  return out
+    .map((m, i) => ({ m: m, i: i }))
+    .sort((a, b) => rank(a.m.key) - rank(b.m.key) || a.i - b.i)
+    .map((x) => x.m)
 }
 
 function topicCard(t) {

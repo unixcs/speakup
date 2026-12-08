@@ -3,7 +3,7 @@
  * GET /v1/growth/summary?month=YYYY-MM ＋ GET /v1/growth/history
  * calendar 元素：{date, checked, is_today, in_plan, future}
  * 渲染规则（PRD §5）：checked=绿实心；in_plan && !checked=空心；is_today=橙色圆环叠加。
- * 减法拍板新增：近 7 天得分趋势 + 练习记录（模块筛选）；海报入口随海报页退役。
+ * 批1：删「近 7 天得分趋势」区块（含空态占位与 trend 计算）；练习记录/打卡日历/21 天计划保留。
  */
 const api = require('../../utils/api')
 const fmt = require('../../utils/format')
@@ -33,7 +33,6 @@ Page({
     weekHeads: ['日', '一', '二', '三', '四', '五', '六'],
     canNext: false,
     plan: { started: false, day: 0, totalDays: config.PLAN_TOTAL_DAYS, startDate: '', endDate: '' },
-    trend: [],
     shownHistory: [],
     historyFailed: false,
     histChips: [{ name: '全部' }],
@@ -91,7 +90,7 @@ Page({
           return
         }
         that.apply(res, gate)
-        that.loadTrend(opt)
+        that.loadHistory(opt)
       })
       .catch(() => {
         if (seq !== that._seq) {
@@ -122,8 +121,8 @@ Page({
     this.setData(patch)
   },
 
-  /** 近 7 天趋势 + 练习记录（一次拉全量记录，前端切窗；与月份无关，切月不重复请求） */
-  loadTrend(opt) {
+  /** 练习记录（一次拉全量记录，前端筛选；与月份无关，切月不重复请求） */
+  loadHistory(opt) {
     const that = this
     api
       .growthHistory(null, opt)
@@ -138,35 +137,10 @@ Page({
   },
 
   onRetryHistory() {
-    this.loadTrend({ fresh: true })
+    this.loadHistory({ fresh: true })
   },
 
   applyHistory(rows) {
-    // 近 7 天趋势：每天取当天最高分
-    const byDate = {}
-    for (let i = 0; i < rows.length; i++) {
-      const d = rows[i].date || (rows[i].created_at || '').slice(0, 10)
-      if (!d) continue
-      if (byDate[d] === undefined || rows[i].total > byDate[d]) byDate[d] = rows[i].total
-    }
-    const trend = []
-    for (let i = 6; i >= 0; i--) {
-      const t = new Date()
-      t.setDate(t.getDate() - i)
-      const key = fmt.todayStr(t)
-      const score = byDate[key]
-      trend.push({
-        date: key,
-        label: fmt.pad2(t.getMonth() + 1) + '/' + fmt.pad2(t.getDate()),
-        score: score === undefined ? null : score,
-        percent: score || 0,
-        isToday: i === 0
-      })
-    }
-    // 2026-12-07 拍板：至少练了两天（两天有分）才画趋势，一条看不出「趋势」
-    const scoredDays = trend.filter((t) => t.score !== null).length
-    const hasTrend = scoredDays >= 2
-
     // 练习记录（最新在前，最多展示 50 条）；源列表放页面实例上，只把筛选结果下发到视图
     const history = rows.slice(0, 50).map((r) => {
       const meta = copy.MODULE_META[r.module] || {}
@@ -188,7 +162,7 @@ Page({
       }
     }
     this._history = history
-    this.setData({ trend: trend, hasTrend: hasTrend, histChips: chips })
+    this.setData({ histChips: chips })
     this.filterHistory(this.data.activeHistChip)
   },
 

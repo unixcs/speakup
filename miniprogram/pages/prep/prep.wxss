@@ -99,3 +99,110 @@
 .scene-change-press {
   opacity: 0.85;
 }
+
+/* ==================== 场景题目详情「方案一」（批1，2026-12-08） ====================
+ * 紧凑白卡 + 银灰底：页面底 var(--bg)（app.wxss 的 .page 已给），卡片 var(--card) 白、圆角 var(--radius)；
+ * 提问卡浅绿底 #D8E7DF（深绿字 var(--green-deep)）；「开始回应」主按钮深绿 var(--green-deep) 白字。
+ * 只作用于 .page-scene（module=scene），随机话题/故事形态不受影响。
+ */
+
+/* 页头：「返回题库」文字链（浅色小字）与「第 X / N」分置两端 */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 4rpx;
+  font-size: 25rpx;
+  color: var(--muted);
+  line-height: 1.2;
+}
+
+.back-link-press {
+  opacity: 0.6;
+}
+
+.pill-quiet {
+  background: rgba(23, 46, 37, 0.05);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* 场景形态整体收紧卡片间距与内边距（紧凑白卡） */
+.page-scene .card {
+  padding: 24rpx 26rpx;
+  margin-top: 18rpx;
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+/* 提问卡：浅绿底 + 深绿字 */
+.page-scene .topic-card-scene {
+  padding: 24rpx 26rpx 28rpx;
+  background: #D8E7DF;
+}
+
+.page-scene .topic-card-scene .topic-tag {
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--green-deep);
+}
+
+.page-scene .topic-card-scene .topic-title {
+  margin-top: 16rpx;
+  font-size: 32rpx;
+  line-height: 1.6;
+  font-weight: 600;
+  color: var(--green-deep);
+}
+
+/* 对方开场卡：白卡内浅绿引文块 */
+.page-scene .quote-box {
+  margin-top: 4rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 16rpx;
+  background: var(--green-soft);
+  color: var(--green-deep);
+  font-size: 28rpx;
+  line-height: 1.8;
+}
+
+.page-scene .card-title {
+  font-size: 28rpx;
+  color: var(--green-deep);
+  margin-bottom: 12rpx;
+}
+
+/* 准备状态卡（场景不限时）：字号收一档，别把首屏挤走 */
+.page-scene .count-card {
+  padding: 26rpx 26rpx 30rpx;
+  text-align: left;
+}
+
+.page-scene .count-unlimited {
+  font-size: 40rpx;
+  letter-spacing: 0;
+}
+
+.page-scene .count-note {
+  margin: 10rpx 0 0;
+  max-width: none;
+  font-size: 25rpx;
+  line-height: 1.6;
+}
+
+/* 「换一题」：白底描边，和主按钮明确分层 */
+.page-scene .scene-change {
+  min-height: 84rpx;
+  margin-top: 18rpx;
+  border: 1px solid rgba(57, 125, 100, 0.32);
+  border-radius: 999rpx;
+  color: var(--green);
+  font-size: 28rpx;
+  font-weight: 700;
+  background: var(--card);
+}
+
+/* 「开始回应」主按钮：深绿白字 */
+.page-scene .cta-bar .btn-primary {
+  background: var(--green-deep);
+  color: #FFFFFF;
+}

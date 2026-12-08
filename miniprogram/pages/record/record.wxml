@@ -1,26 +1,29 @@
 <view class="page page-with-cta">
+  <!-- 自定义导航（PRD v2：左上角返回要弹「退出录音？」确认；系统返回手势不弹窗直接丢弃） -->
+  <view class="nav" style="padding-top:{{statusBarH}}px">
+    <view class="nav-bar">
+      <view class="nav-back" hover-class="nav-back-hover" bindtap="onBackTap">
+        <view class="nav-chev"></view>
+      </view>
+      <view class="nav-title">录音</view>
+      <view class="nav-ph"></view>
+    </view>
+  </view>
+
   <view class="page-head">
     <view class="head-left">{{moduleLabel}} · 第 {{roundNo}} 轮</view>
     <view class="pill {{recording ? 'pill-live' : ''}}">{{statusText}}</view>
   </view>
 
-  <view class="hero">
-    <view class="astro">
-      <view class="ar ar1"></view><view class="ar ar2"></view><view class="ar ar3"></view><view class="ar ar4"></view>
-    </view>
-    <view class="hero-overline">{{hero.overline}}</view>
-    <view class="hero-title">{{hero.title}}</view>
-    <view class="hero-sub">{{hero.sub}}</view>
-  </view>
-
-  <!-- 题目卡：录音时可一直看到 -->
+  <!-- 题目卡：紧凑题卡（PRD v2）。复述总结录音页掩藏原文正文——只留标题，复述才有意义 -->
   <view class="card topic-card" wx:if="{{snapshot}}">
     <view class="topic-head">
       <text class="topic-tag">{{module === 'scene' ? '场景' : (module === 'story' ? '故事' : '话题')}}</text>
       <text class="topic-switch" wx:if="{{canSwitchTopic}}" bindtap="onChangeTopic">换一题</text>
     </view>
-    <view class="topic-title">{{snapshot.body || snapshot.title}}</view>
-    <view class="topic-hint" wx:if="{{snapshot.opener}}">对方开场：{{snapshot.opener}}</view>
+    <view class="topic-title" wx:if="{{module === 'story'}}">{{snapshot.title}}（正文已隐藏，凭记忆复述）</view>
+    <view class="topic-title" wx:else>{{snapshot.body || snapshot.title}}</view>
+    <view class="topic-hint" wx:if="{{module === 'scene' && snapshot.opener}}">对方开场：{{snapshot.opener}}</view>
     <view class="topic-hint">{{stuckHint}}</view>
   </view>
   <view class="card empty empty-sm" wx:elif="{{loading}}">题目加载中…</view>
@@ -43,31 +46,45 @@
     <text class="timer-cur">{{elapsedText}}</text>
     <text class="timer-max">/ {{maxText}}</text>
   </view>
-  <!-- 距可提交还差几秒：实时提示，避免录短了到试听页才发现不能提交 -->
-  <view class="rec-hint {{enough ? 'rec-hint-ok' : ''}}">{{remainText}}</view>
+  <!-- PRD v2：固定建议文案（旧「距可提交还差 X 秒」倒计时口径已删） -->
+  <view class="rec-hint">{{remainText}}</view>
 
+  <!-- 装饰麦克风（PRD v2：圆形麦克风只是装饰，不是暂停/结束按钮；录音中点击不响应） -->
   <view class="mic-wrap">
     <view class="mic {{recording ? 'mic-on' : ''}}" bindtap="onTapMic">
       <view class="mic-ico">🎙</view>
       <view class="mic-ring" wx:if="{{recording}}"></view>
     </view>
-    <view class="mic-tip">{{recording ? '再点一次结束录音' : (hasRecord ? '点麦克风重录，或点下方按钮提交点评' : '点击麦克风开始录音')}}</view>
+    <view class="mic-tip">{{recording ? '正在录音，点「结束并提交」收尾' : (hasRecord ? '录音已就绪，点下方按钮提交' : '即将自动开始录音')}}</view>
   </view>
 
   <!-- 录音说明：原生录音不实时出字，转写在提交后由服务端完成 -->
   <view class="card transcript-card">
     <view class="card-title">录音说明</view>
     <view class="prose transcript" wx:if="{{transcript}}">{{transcript}}</view>
-    <view class="transcript-empty" wx:else>录音时不会显示文字。说满 {{minSec}} 秒后结束并提交，系统会把录音整理成文字，再生成 AI 点评。</view>
+    <view class="transcript-empty" wx:else>录音时不会显示文字。结束后系统会把录音整理成文字，再生成 AI 点评。</view>
   </view>
 
   <view class="tip">
     <text>💡</text>
-    <text>单次最长 3 分钟。录音停止后直接提交 AI 点评，想调整就重录一轮。</text>
+    <text>单次最长 3 分钟，到时会自动停止并保留录音，等你点「结束并提交」。</text>
   </view>
 
   <view class="cta-bar" wx:if="{{recording || (hasRecord && !submitting)}}">
     <button class="btn btn-primary btn-block" bindtap="onSubmitTap" loading="{{submitting}}">{{ctaText}}</button>
+  </view>
+
+  <!-- 左上角返回确认弹窗（PRD v2 附录 I：左深绿「继续录音」主按钮，右浅灰绿「退出录音」次按钮；
+       弹窗显示期间录音和计时继续；点继续只关弹窗；点退出才丢弃并返回题目/材料页） -->
+  <view class="exit-mask" wx:if="{{exitAsk}}">
+    <view class="exit-card">
+      <view class="exit-title">退出录音？</view>
+      <view class="exit-text">退出将丢失本次录音</view>
+      <view class="exit-btns">
+        <button class="btn exit-keep" bindtap="onExitContinue">继续录音</button>
+        <button class="btn exit-leave" bindtap="onExitConfirm">退出录音</button>
+      </view>
+    </view>
   </view>
 
   <!-- 平台隐私授权弹层：同意按钮必须是 open-type="agreePrivacyAuthorization"（官方流程） -->

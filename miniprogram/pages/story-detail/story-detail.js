@@ -82,9 +82,13 @@ Page({
   },
 
   onHide() {
-    // 切走时暂停倒计时，回来接着数（故事在后台看不见，不该偷偷耗掉阅读时间）
+    // PRD v2 §5：阅读倒计时中切后台/锁屏 → 取消本次流程，回故事题库；再进来从头计时。
+    // 主动跳录音页（leaving=true）不算：那是正常前进导航。
     this._hidden = true
     this.clearTimer()
+    if (!this.data.leaving && this.data.countdown > 0 && !this._unloaded) {
+      wx.navigateBack({ fail: () => {} })
+    }
   },
 
   onUnload() {

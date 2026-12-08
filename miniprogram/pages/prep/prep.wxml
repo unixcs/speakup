@@ -1,7 +1,9 @@
-<view class="page page-with-cta">
+<view class="page page-with-cta {{module === 'scene' ? 'page-scene' : ''}}">
+  <!-- 页头：场景形态「返回题库」左侧文字链 + 「第 X / N 题」右侧，分两端不挤在一排 -->
   <view class="page-head">
-    <view class="head-left">{{moduleLabel}}</view>
-    <view class="pill" wx:if="{{module === 'scene'}}">{{sceneIndex > 0 ? '第 ' + sceneIndex + ' / ' + sceneTotal + ' 题' : '准备好就开口'}}</view>
+    <navigator class="back-link" wx:if="{{module === 'scene'}}" open-type="navigateBack" hover-class="back-link-press">‹ 返回题库</navigator>
+    <view class="head-left" wx:else>{{moduleLabel}}</view>
+    <view class="pill pill-quiet" wx:if="{{module === 'scene'}}">{{sceneIndex > 0 ? '第 ' + sceneIndex + ' / ' + sceneTotal + ' 题' : '准备好就开口'}}</view>
     <view class="pill" wx:else>{{limited ? '准备中' : '准备好就开口'}}</view>
   </view>
 
@@ -14,8 +16,8 @@
     <view class="hero-sub">{{hero.sub}}</view>
   </view>
 
-  <!-- 题目卡：与录音页同款，题干不再挤在页首的小字里 -->
-  <view class="card topic-card" wx:if="{{snapshot}}">
+  <!-- 题目卡：与录音页同款，题干不再挤在页首的小字里；场景形态用浅绿提问卡 -->
+  <view class="card topic-card {{module === 'scene' ? 'topic-card-scene' : ''}}" wx:if="{{snapshot}}">
     <text class="topic-tag">{{module === 'scene' ? '场景' : '话题'}}</text>
     <view class="topic-title">{{snapshot.body || snapshot.title}}</view>
   </view>

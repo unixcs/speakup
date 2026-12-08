@@ -18,7 +18,8 @@ module.exports = {
 
   // 可提交 AI 点评的最短录音（秒）。与服务端 minDurationSec
   // （server/internal/api/practice.go）必须一致，改一处要同步另一处。
-  MIN_DURATION_SEC: 30,
+  // 2026-12-08 PRD v2：门槛 10s；建议表达 30–180s 只是文案口径（SUGGESTED_*）。
+  MIN_DURATION_SEC: 10,
 
   // 会员时长（运营配置，接口未提供 → 先放前端常量）。
   // 合规口径：小程序内不出现价格、支付引导、「套餐」等交易字样，这里只展示权益与时长，

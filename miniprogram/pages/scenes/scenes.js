@@ -1,16 +1,25 @@
 /**
- * pages/scenes · 场景题库（demo scene-bank-page 1:1 复刻，2026-12-07）
+ * pages/scenes · 场景题库（批1 UI 改造，2026-12-08 PRD v2）
  * 数据：GET /v1/scenes → [{id,title,description,opener,tips[],category}]
  *       GET /v1/growth/checkins?module=scene → ref_ids（已练判定 = 完成打卡，2026-12-07 拍板；
  *       reviewd 未打卡不算，见 growth/history 并存口径）
+ * 版式（批1）：去掉重复计数行（总题数 / 已练 n），筛选条改三档「全部/未练/已练」单行盟片，
+ * 搜索框输入即过滤可清空，题卡左对齐、无序号方块，跨大类时附小类目盟片。
  * 入口：首页场景卡 ?cat=大类名（demo 对应单场景题库）；无参兜底全量。
  * 点行 → prep 页（PRD 2.4 详情页：第 X/总题数、对方开场绿卡、换一题、开始回应）。
- * 主题：demo 场景域换米色纸 --paper:#F3F2ED / --ink:#17382E / muted #61716A。
  */
 const api = require('../../utils/api')
 const session = require('../../utils/session')
 const refUtil = require('../../utils/ref')
 const nav = require('../../utils/nav')
+
+/**
+ * 「已练」集合（完成打卡口径）。
+ * TODO(批2): 已练状态将由「完成打卡成功」的 committed 轮次接口下发；
+ * 批1 先由 /v1/growth/checkins?module=scene 的 ref_ids 支撑（load / onShow 刷新）。
+ * 未拿到数据时（_doneLoaded=false）「未练 / 已练」退化为不过滤，避免把空集合当成「一题没练」。
+ */
+const practicedSet = new Set()
 
 Page({
   data: {
@@ -20,8 +29,9 @@ Page({
     randomSub: '抽一个场景，练习如何回应',
     total: 0,
     doneCount: 0,
-    status: 'all', // all | done
+    status: 'all', // all | undone | done
     query: '',
+    showCat: false, // 未按大类进来（全量列表）时，题卡上附小类目盟片
     list: [],
     shown: []
   },
@@ -37,6 +47,7 @@ Page({
     const catLabel = cat || '场景模拟'
     this.setData({
       catLabel: catLabel,
+      showCat: !cat,
       randomSub: catLabel === '公开表达' ? '抽一个发言场合，练习当众表达' : '抽一个场景，练习如何回应'
     })
     wx.setNavigationBarTitle({ title: cat ? catLabel + ' · 题库' : '场景模拟' })
@@ -60,15 +71,19 @@ Page({
 
   /** refIds = 打卡过的场景 id 集合（「已练」= 完成打卡）：据此标出练过的场景 */
   applyDone(refIds) {
-    const doneSet = {}
-    for (let i = 0; i < refIds.length; i++) doneSet[refIds[i]] = true
-    this.all = (this.all || []).map((s) => Object.assign({}, s, { done: Boolean(doneSet[s.id]) }))
+    this._doneLoaded = true
+    practicedSet.clear()
+    for (let i = 0; i < refIds.length; i++) practicedSet.add(String(refIds[i]))
+    this.all = (this.all || []).map((s) => Object.assign({}, s, { done: practicedSet.has(String(s.id)) }))
     this.setData({ doneCount: this.all.filter((x) => x.done).length })
     this.apply()
   },
 
   load() {
     const that = this
+    // 新实例/重试：先清掉上一份已练集合，等 checkins 回来再填（未回来前 status 过滤不过滤）
+    practicedSet.clear()
+    this._doneLoaded = false
     this.setData({ loading: true, failed: false })
     api
       // 先确保有登录态再发请求：冷启动无 token 时省掉一轮「401 → 重登 → 重放」
@@ -98,8 +113,8 @@ Page({
           id: s.id,
           title: s.title || '',
           preview: preview,
-          done: false,
-          index: i + 1
+          category: s.category || '',
+          done: false
         })
       }
       that.rawById = rawById
@@ -109,27 +124,41 @@ Page({
     }).catch(() => that.setData({ loading: false, failed: true }))
   },
 
+  /** 状态 × 关键词组合过滤（内存过滤：场景/题池本来就是全量下发） */
   apply() {
     const status = this.data.status
     const query = (this.data.query || '').trim().toLowerCase()
-    let shown = (this.all || [])
-    if (status === 'done') shown = shown.filter((s) => s.done)
+    const doneReady = Boolean(this._doneLoaded)
+    let shown = this.all || []
+    // 未练/已练依赖已练集合：集合还没下发（_doneLoaded=false）时不过滤，行为等同「全部」
+    if (doneReady && status === 'done') shown = shown.filter((s) => practicedSet.has(String(s.id)))
+    if (doneReady && status === 'undone') shown = shown.filter((s) => !practicedSet.has(String(s.id)))
     if (query) {
-      shown = shown.filter((s) =>
-        (s.title || '').toLowerCase().indexOf(query) >= 0 ||
-        (s.preview || '').toLowerCase().indexOf(query) >= 0)
+      shown = shown.filter(
+        (s) =>
+          (s.title || '').toLowerCase().indexOf(query) >= 0 ||
+          (s.preview || '').toLowerCase().indexOf(query) >= 0 ||
+          (s.category || '').toLowerCase().indexOf(query) >= 0
+      )
     }
-    // 序号随当前筛选重排（demo item.index 语义）
-    shown = shown.map((s, i) => ({ index: i + 1, id: s.id, title: s.title, preview: s.preview, done: s.done }))
-    this.setData({ shown: shown })
+    this.setData({
+      shown: shown.map((s) => ({
+        id: s.id,
+        title: s.title,
+        preview: s.preview,
+        category: s.category,
+        done: s.done
+      }))
+    })
   },
 
   tapStatus(e) {
-    this.setData({ status: e.currentTarget.dataset.status || 'all' })
-    this.apply()
+    const status = e.currentTarget.dataset.status || 'all'
+    if (status === this.data.status) return
+    this.setData({ status: status }, () => this.apply())
   },
 
-  // 搜索实时过滤（对齐 demo onChange）
+  // 搜索实时过滤（输入即过滤）；不保存搜索历史
   onSearch(e) {
     this.setData({ query: e.detail.value || '' }, () => this.apply())
   },
@@ -138,9 +167,14 @@ Page({
     this.apply()
   },
 
+  // 清空搜索框 → 回原列表（筛选状态保留）
   onReset() {
-    this.setData({ query: '' })
-    this.apply()
+    this.setData({ query: '' }, () => this.apply())
+  },
+
+  // 无结果页的「清除筛选」：关键词与状态一起清
+  onClearFilter() {
+    this.setData({ query: '', status: 'all' }, () => this.apply())
   },
 
   goScene(id) {

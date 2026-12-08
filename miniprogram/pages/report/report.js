@@ -104,6 +104,12 @@ Page({
     refOpen: false,
     submitted: false,
     checkinDone: false,
+    // PRD v2：打卡后才正式保存（批2 落库），页脚文案随打卡状态切换
+    footNote: '',
+    // 左上角返回确认弹窗（PRD v2：未打卡报告返回弹「退出报告？」；系统返回手势直接退出不弹窗）
+    exitAsk: false,
+    // 自定义导航（navigationStyle: custom）需状态栏高度让出顶部
+    statusBarH: 20,
     // 回听 + 完整文字稿（2026-12-07 拍板⑥）：reviewed 轮次才有
     hasAudio: false,
     audioSegments: 0,
@@ -116,6 +122,11 @@ Page({
   onLoad(options) {
     this.roundId = Number((options && options.round_id) || 0)
     this._unloaded = false
+    const win = wx.getWindowInfo ? wx.getWindowInfo() : {}
+    this.setData({
+      statusBarH: (win && win.statusBarHeight) || 20,
+      footNote: '完成打卡后，本轮成绩和录音才会正式保存'
+    })
     this.load()
   },
 
@@ -385,7 +396,7 @@ Page({
       })
   },
 
-  /** 按建议再练一次：同题新建一轮。页面栈快满时自动改为替换当前页（见 utils/nav.js） */
+  /** 再练一遍（PRD v2）：保持原题直接进入准备阶段；复述总结不再重新阅读，直达录音 */
   retrySame() {
     if (this._navigating) return
     const round = this.round || session.getRound() || {}
@@ -394,7 +405,12 @@ Page({
       return
     }
     this._navigating = true
-    nav.push('/pages/record/record?module=' + (round.module || 'topic') + '&ref_id=' + round.ref_id, () => {
+    const mod = round.module || 'topic'
+    const url =
+      mod === 'story'
+        ? '/pages/record/record?module=story&ref_id=' + round.ref_id
+        : '/pages/prep/prep?module=' + mod + '&ref_id=' + round.ref_id
+    nav.push(url, () => {
       this._navigating = false
     })
   },
@@ -415,39 +431,62 @@ Page({
       .then((res) => {
         wx.hideLoading()
         if (that._unloaded) return
-        const round = that.round || session.getRound() || {}
-        const meta = copy.MODULE_META[round.module] || copy.MODULE_META.topic
-        session.setCheckin({
-          roundId: that.roundId,
-          streak: (res && res.streak) || 0,
-          totalDays: (res && res.total_days) || 0,
-          already: !!(res && res.already),
-          moduleLabel: meta.label,
-          durationText: that.data.durationText,
-          durationSec: round.duration_sec || 0
+        that.setData({
+          submitted: false,
+          checkinDone: true,
+          // PRD v2：打卡成功页已删除，页脚文案切为已保存口径
+          footNote: '本轮时长 ' + that.data.durationText + ' · 已保存到成长'
         })
-        that.setData({ checkinDone: true })
         // 自选材料（PRD §2.2）：正文仅本次练习内存使用——完成打卡即清空（内存快照 + 题库缓存两处）
         const practice = session.getPractice()
         if (practice && practice.custom) {
           session.clearPractice()
           session.clearCachedRef('story:0')
         }
-        nav.push('/pages/checkin/checkin', () => {
-          // 没跳过去（极少见）：允许再点
-          if (!that._unloaded) that.setData({ submitted: false })
-        })
+        wx.showToast({ title: (res && res.already) ? '今天已打过卡' : '打卡成功', icon: 'success' })
+        // PRD v2：打卡后返回来源（今日推荐→首页；各库→来源题库；自选→来源入口）；首页/题库都在页面栈里
+        setTimeout(() => {
+          if (that._unloaded) return
+          wx.navigateBack({
+            fail: () => wx.switchTab({ url: '/pages/home/home' })
+          })
+        }, 900)
       })
       .catch((err) => {
         wx.hideLoading()
         if (that._unloaded) return
+        // PRD v2：保存失败留在报告页，保留报告和录音提示重试
         that.setData({ submitted: false })
         wx.showToast({ title: (err && err.message) || '打卡失败，请重试', icon: 'none' })
       })
   },
 
-  goHome() {
-    wx.switchTab({ url: '/pages/home/home' })
+  /* ---------------- 左上角返回（PRD v2：未打卡弹「退出报告？」；系统返回手势直接退出） ---------------- */
+
+  /** 自定义导航左上角返回：已打卡/已提交 → 直接退；未打卡 → 弹确认弹窗 */
+  onBackTap() {
+    if (this.data.checkinDone || this.data.submitted) {
+      this.exitNow()
+      return
+    }
+    this.setData({ exitAsk: true })
+  },
+
+  /** 「继续查看」：只关弹窗，报告保留 */
+  onExitContinue() {
+    this.setData({ exitAsk: false })
+  },
+
+  /** 「退出报告」：退出并丢弃（未打卡报告不会保存，批2 落库后由 janitor 清理） */
+  onExitConfirm() {
+    this.exitNow()
+  },
+
+  exitNow() {
+    this.setData({ exitAsk: false })
+    wx.navigateBack({
+      fail: () => wx.switchTab({ url: '/pages/home/home' })
+    })
   },
 
   onRetry() {

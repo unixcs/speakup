@@ -1,8 +1,8 @@
 /**
- * pages/stories · 故事题库（demo sp-story-page 1:1 复刻，2026-12-07）
+ * pages/stories · 故事题库（批1 UI 改造，2026-12-08 PRD v2）
  * GET /v1/stories → [{id,title,level,read_seconds,content,...}]
- * demo 形态：h2 + hero + 搜索 + 「推荐故事/搜索结果」summary + 浅绿底卡列表
- * （等级筛选 chips 为旧 UI，demo 无，已移除）
+ * 版式：板块名 + hero + 自选材料入口 + 筛选条（全部/未练/已练）+ 搜索 + 左对齐题卡列表。
+ * 难度（level）、emoji 方块等冗余装饰已按批1 要求移除；不再有「推荐故事」独立小标题。
  * 自选材料（PRD §2.2，2026-12-07 拍板）：页内「导入材料」表单 → 标题（选填 ≤80 字）+
  * 正文（30–800 非空白字符）→ 组 story 快照（refId=0）走 阅读页 → 录音 → 报告 同链路。
  * 正文仅本次练习内存使用（session），不入公共题库；完成打卡后由报告页清空。
@@ -11,6 +11,24 @@ const api = require('../../utils/api')
 const session = require('../../utils/session')
 const refUtil = require('../../utils/ref')
 const nav = require('../../utils/nav')
+
+/**
+ * 「已练」集合：id 交卷即视为练过。
+ * TODO(批2): 已练状态将由「完成打卡成功」的 committed 轮次接口下发
+ * （PRD §2.2/§2.4：已练 = 完成打卡，不是 reviewd），届时改成 load 时拉取并重新 applyFilter。
+ * 批1 数据源未接入，集合恒为空 → 「未练 / 已练」都退化为不过滤（仅保留交互与样式）。
+ */
+const practicedSet = new Set()
+const PRACTICE_READY = practicedSet.size > 0
+
+/** 题卡摘要：取正文首段做一行简述（服务端下发的 story 没有 summary 字段） */
+function briefOf(paragraphs) {
+  for (let i = 0; i < paragraphs.length; i++) {
+    const p = String(paragraphs[i] || '').replace(/<[^>]+>/g, '').trim()
+    if (p) return p
+  }
+  return ''
+}
 
 // demo DEFAULT_RETELL_SETTINGS 1:1（min/max/reading/preparation/recording 与导入校验文案）
 const RETELL = {
@@ -56,6 +74,7 @@ Page({
     loading: true,
     failed: false,
     keyword: '',
+    status: 'all', // all | undone | done（未练/已练：等批2 接口下发后生效）
     list: [],
     shown: [],
     total: 0,
@@ -88,13 +107,16 @@ Page({
       .then((list) => {
         const rows = (list || []).map((s) => {
           const paragraphs = refUtil.parseJsonArray(s.content)
-          const chars = paragraphs.join('').replace(/<[^>]+>/g, '').length
+          const plain = paragraphs.join('').replace(/<[^>]+>/g, '')
           return {
             id: s.id,
             title: s.title || '',
+            // 难度（level）为旧 UI 标签，批1 移除；字段留着不渲染，方便后续想加筛选时复用
             level: s.level || '入门',
-            chars: chars,
-            summary: s.summary || s.desc || s.moral || '',
+            chars: plain.length,
+            brief: briefOf(paragraphs),
+            // 小类目胶囊：仅当数据里真有 category/topic 字段时透出（故事库当前无此字段）
+            category: s.category || s.topic || '',
             readSeconds: s.read_seconds || 0
           }
         })
@@ -104,14 +126,26 @@ Page({
       .catch(() => that.setData({ loading: false, failed: true }))
   },
 
+  /** 关键词 × 练习状态组合过滤（内存过滤：题库列表全量下发，无需再请求） */
   applyFilter() {
-    const kw = String(this.data.keyword || '').trim()
-    let shown = this.data.list
-    if (kw) shown = shown.filter((s) => s.title.indexOf(kw) >= 0)
+    const kw = String(this.data.keyword || '').trim().toLowerCase()
+    const status = this.data.status
+    let shown = this.data.list || []
+    if (kw) {
+      shown = shown.filter(
+        (s) =>
+          (s.title || '').toLowerCase().indexOf(kw) >= 0 ||
+          (s.brief || '').toLowerCase().indexOf(kw) >= 0 ||
+          (s.category || '').toLowerCase().indexOf(kw) >= 0
+      )
+    }
+    // 批1：practicedSet 恒为空（PRACTICE_READY=false）→ 未练/已练目前不过滤，行为等同「全部」
+    if (PRACTICE_READY && status === 'done') shown = shown.filter((s) => practicedSet.has(String(s.id)))
+    if (PRACTICE_READY && status === 'undone') shown = shown.filter((s) => !practicedSet.has(String(s.id)))
     this.setData({ shown: shown })
   },
 
-  // 搜索实时过滤（对齐 demo onChange）；搜索钮/确认键走这里避免 tap 事件无 detail.value
+  // 搜索实时过滤（输入即过滤）；不保存搜索历史
   onSearch(e) {
     this.setData({ keyword: e.detail.value || '' }, () => this.applyFilter())
   },
@@ -120,8 +154,20 @@ Page({
     this.applyFilter()
   },
 
+  // 清空搜索框 → 回原列表（筛选状态保留，两者可组合）
   onReset() {
     this.setData({ keyword: '' }, () => this.applyFilter())
+  },
+
+  tapStatus(e) {
+    const status = e.currentTarget.dataset.status || 'all'
+    if (status === this.data.status) return
+    this.setData({ status: status }, () => this.applyFilter())
+  },
+
+  // 无结果页的「清除筛选」：关键词与状态一起清
+  onClearFilter() {
+    this.setData({ keyword: '', status: 'all' }, () => this.applyFilter())
   },
 
   goDetail(e) {

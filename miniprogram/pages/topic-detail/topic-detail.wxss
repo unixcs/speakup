@@ -1,11 +1,11 @@
 /**
- * pages/topic-detail · 随机话题页样式 · demo sp-topic-page 1:1 复刻（2026-12-07）
- * 换算基准：390px 画板 ×1.846 → rpx。
- * demo 随机话题域：纸 #F3F2ED / 墨 #173E2F / 深绿钮 #205A47 / hero 绿渐变。
+ * pages/topic-detail · 随机话题页样式（批1 视觉对齐，2026-12-08）
+ * 本页是单题详情页（随机话题卡），不承担题库列表职责 → 不加搜索/筛选条，只统一视觉：
+ * 银灰底 var(--bg) + 白卡 var(--radius) + token 配色（--green-deep / --line / --muted）。
  */
 
 page {
-  background: #F3F2ED;
+  background: var(--bg);
 }
 
 .page {
@@ -13,25 +13,25 @@ page {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 10rpx 37rpx 59rpx;
-  color: #173E2F;
+  padding: 10rpx 32rpx 59rpx;
+  color: var(--text);
 }
 
 .page-h2 {
   margin: 22rpx 0 26rpx; /* h2 margin 0 0 14px */
   font-size: 43rpx; /* clamp(23px,6vw,28px) @390≈23.4px */
   font-weight: 700;
-  color: #173E2F;
+  color: var(--text);
 }
 
-/* ---------- hero（demo sp-story-hero + ✳ 装饰） ---------- */
+/* ---------- hero（浅绿板块头） ---------- */
 .hero {
   position: relative;
   isolation: isolate;
   margin-bottom: 26rpx; /* 14px */
   padding: 34rpx 38rpx; /* 18px 20px */
-  border-radius: 40rpx; /* 22px */
-  background: linear-gradient(105deg, #D8EDD9, #EDF4E4);
+  border-radius: var(--radius);
+  background: var(--mint);
 }
 
 .hero-deco {
@@ -42,13 +42,13 @@ page {
   transform: translateY(-50%);
   font-size: 100rpx; /* clamp(44px,14vw,84px) @390≈54.6px */
   line-height: 1;
-  color: #638666;
-  opacity: 0.22;
+  color: var(--green);
+  opacity: 0.18;
 }
 
 .hero-overline {
   font-size: 24rpx;
-  color: #466655;
+  color: var(--green-deep);
 }
 
 .hero-title {
@@ -56,22 +56,22 @@ page {
   font-size: 40rpx; /* clamp(22px,5vw,28px) @390→22px */
   font-weight: 700;
   line-height: 1.35;
-  color: #173E2F;
+  color: var(--text);
 }
 
 .hero-sub {
   margin: 0;
   font-size: 30rpx; /* p 16px */
-  color: #466655;
+  color: var(--muted);
 }
 
-/* ---------- 规则两行（demo sp-topic-facts） ---------- */
+/* ---------- 规则两行 ---------- */
 .facts {
-  margin-bottom: 32rpx; /* 17px */
-  padding: 16rpx 34rpx; /* 8px 18px */
-  border: 1px solid #E3E4DB;
-  border-radius: 34rpx; /* 18px */
-  background: #FFFFFF;
+  margin-bottom: 26rpx;
+  padding: 12rpx 28rpx;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
 }
 
 .fact-row {
@@ -79,30 +79,30 @@ page {
   align-items: baseline;
   justify-content: space-between;
   gap: 18rpx;
-  padding: 20rpx 0; /* 11px 0 */
-  font-size: 30rpx;
+  padding: 18rpx 0;
+  font-size: 28rpx;
 }
 
 .fact-row + .fact-row {
-  border-top: 1px solid #EAEBE4;
+  border-top: 1px solid var(--line);
 }
 
 .fact-dt {
-  color: #50675B;
+  color: var(--muted);
 }
 
 .fact-dd {
-  font-weight: 750;
+  font-weight: 700;
   text-align: right;
-  color: #173E2F;
+  color: var(--text);
 }
 
-/* ---------- 题卡（demo section h3 + sp-topic-question） ---------- */
+/* ---------- 题卡 ---------- */
 .sec-h3 {
   margin: 0 0 18rpx; /* 0 0 10px */
   font-size: 34rpx; /* 18px */
   font-weight: 700;
-  color: #173E2F;
+  color: var(--text);
 }
 
 .topic-card {
@@ -110,20 +110,20 @@ page {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 238rpx; /* 128px */
+  min-height: 220rpx;
   box-sizing: border-box;
-  margin-bottom: 24rpx; /* 13px */
-  padding: 34rpx; /* 18px */
-  border: 1px solid #E3E4DB;
-  border-radius: 34rpx; /* 18px */
-  background: #FFFFFF;
+  margin-bottom: 24rpx;
+  padding: 34rpx;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
   text-align: center;
 }
 
 .topic-body {
-  font-size: 30rpx; /* h4 clamp(16px,4.2vw,21px) @390≈16.4px */
-  line-height: 1.45;
-  color: #173E2F;
+  font-size: 30rpx;
+  line-height: 1.55;
+  color: var(--text);
 }
 
 .tag-row {
@@ -137,46 +137,45 @@ page {
 .tag {
   padding: 4rpx 18rpx;
   border-radius: 999rpx;
-  background: #DDEFE4;
-  font-size: 24rpx;
-  font-weight: 650;
-  color: #000000;
+  background: var(--green-soft);
+  font-size: 23rpx;
+  color: var(--green);
 }
 
-/* ---------- 换一道题（demo sp-topic-change） ---------- */
+/* ---------- 换一道题 ---------- */
 .topic-change {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 88rpx; /* 48px */
+  min-height: 88rpx;
   box-sizing: border-box;
-  border: 1px solid #ACC8B8;
-  border-radius: 28rpx; /* 15px */
+  border: 1px solid rgba(57, 125, 100, 0.32);
+  border-radius: 999rpx;
   background: transparent;
-  color: #205A47;
+  color: var(--green);
   font-size: 30rpx;
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .topic-change-press {
   opacity: 0.85;
 }
 
-/* ---------- 提示（demo sp-topic-tip） ---------- */
+/* ---------- 提示 ---------- */
 .topic-tip {
-  margin: 22rpx 0 0; /* 12px 0 0 */
-  padding: 16rpx 22rpx; /* 9px 12px */
-  border-radius: 22rpx; /* 12px */
-  background: #FAF1DC;
-  color: #6D603C;
-  font-size: 24rpx; /* 13px */
+  margin: 22rpx 0 0;
+  padding: 18rpx 24rpx;
+  border-radius: var(--radius);
+  background: var(--tan);
+  color: var(--orange-deep);
+  font-size: 24rpx;
   line-height: 1.6;
 }
 
-/* ---------- 开始准备（demo sp-topic-actions + sp-full） ---------- */
+/* ---------- 开始准备 ---------- */
 .topic-actions {
-  margin-top: 44rpx; /* 24px */
+  margin-top: 40rpx;
 }
 
 .btn-start {
@@ -184,13 +183,13 @@ page {
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 88rpx; /* 48px */
+  min-height: 96rpx;
   box-sizing: border-box;
-  border-radius: 28rpx; /* 15px */
-  background: #205A47;
+  border-radius: 999rpx;
+  background: var(--green-deep);
   color: #FFFFFF;
   font-size: 30rpx;
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .btn-start:active {
