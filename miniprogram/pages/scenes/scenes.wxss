@@ -225,3 +225,33 @@ page {
   font-size: 26rpx;
   color: var(--muted);
 }
+
+/* 批4 两级类目盟片：横向滚动，样式与 stories 页一致 */
+.cat-row {
+  white-space: nowrap;
+  margin-bottom: 16rpx;
+}
+.cat-row-sub {
+  margin-top: -6rpx;
+}
+.cat-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 0 4rpx;
+}
+.cat-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 10rpx 26rpx;
+  border-radius: 999rpx;
+  background: #f2f3f7;
+  color: #5a6072;
+  font-size: 26rpx;
+  line-height: 1.2;
+}
+.cat-pill-on {
+  background: #2f6bff;
+  color: #fff;
+}

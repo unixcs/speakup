@@ -32,6 +32,11 @@ Page({
     status: 'all', // all | undone | done
     query: '',
     showCat: false, // 未按大类进来（全量列表）时，题卡上附小类目盟片
+    // 批4 两级小类目：大类盟片（全量入口）/ 子类目盟片（选中大类后出现）；服务端已滤空类目
+    rootCats: [],
+    rootId: 0, // 0=全部大类
+    subCats: [],
+    subId: 0, // 0=全部小类目
     list: [],
     shown: []
   },
@@ -90,7 +95,11 @@ Page({
       .ensureLogin()
       .catch(() => {})
       .then(() =>
-        Promise.all([api.scenes().catch(() => null), api.growthCheckins('scene').catch(() => null)])
+        Promise.all([
+          api.scenes().catch(() => null),
+          api.growthCheckins('scene').catch(() => null),
+          api.categories('scene').catch(() => null)
+        ])
       )
       .then((res) => {
       const raw = res[0]
@@ -99,6 +108,13 @@ Page({
         return
       }
       const cat = that.data.catLabel
+      const rootCats = (res[2] && res[2].categories) || []
+      // 入口大类：带参进来时按名称选中（找到 id 才拉子类目）；全量入口默认「全部」
+      let rootId = 0
+      if (cat !== '场景模拟') {
+        const hit = rootCats.find((c) => c.name === cat)
+        if (hit) rootId = hit.id
+      }
       const pool = cat === '场景模拟' ? raw : raw.filter((s) => (s.category || '') === cat)
       // 后端 handleCheckins 返回 key 为 ref_ids（打卡口径，非 history 的 reviewed 记录）
       const records = (res[1] && res[1].ref_ids) || []
@@ -114,14 +130,48 @@ Page({
           title: s.title || '',
           preview: preview,
           category: s.category || '',
+          categoryId: s.category_id || 0,
+          subCategoryId: s.sub_category_id || 0,
           done: false
         })
       }
       that.rawById = rawById
       that.all = list
-      that.setData({ loading: false, failed: false, total: list.length })
+      that.setData({ loading: false, failed: false, total: list.length, rootCats: rootCats, rootId: rootId })
+      if (rootId) that.loadSubCats(rootId)
       that.applyDone(records)
     }).catch(() => that.setData({ loading: false, failed: true }))
+  },
+
+  /** 拉某大类下的二级小类目（服务端已滤空类目；没有二级的大类返回空 → 盟片行隐藏） */
+  loadSubCats(rootId) {
+    const that = this
+    api
+      .categories('scene', rootId)
+      .then((res) => {
+        // 选中大类被删/清空后回「全部」；下架重抽后 rootId 可能已不属于当前列表
+        if (String(that.data.rootId) !== String(rootId)) return
+        that.setData({ subCats: (res && res.categories) || [], subId: 0 })
+      })
+      .catch(() => that.setData({ subCats: [], subId: 0 }))
+  },
+
+  /** 点大类盟片：全量入口切换大类；带参入口（catLabel 已定）忽略 */
+  tapRootCat(e) {
+    if (!this.data.showCat) return
+    const id = Number(e.currentTarget.dataset.id) || 0
+    if (id === this.data.rootId) return
+    this.setData({ rootId: id, subCats: [], subId: 0 }, () => {
+      if (id) this.loadSubCats(id)
+      this.apply()
+    })
+  },
+
+  /** 点子类目盟片：切换小类目过滤 */
+  tapSubCat(e) {
+    const id = Number(e.currentTarget.dataset.id) || 0
+    if (id === this.data.subId) return
+    this.setData({ subId: id }, () => this.apply())
   },
 
   /** 状态 × 关键词组合过滤（内存过滤：场景/题池本来就是全量下发） */
@@ -129,10 +179,14 @@ Page({
     const status = this.data.status
     const query = (this.data.query || '').trim().toLowerCase()
     const doneReady = Boolean(this._doneLoaded)
+    const rootId = this.data.rootId
+    const subId = this.data.subId
     let shown = this.all || []
     // 未练/已练依赖已练集合：集合还没下发（_doneLoaded=false）时不过滤，行为等同「全部」
     if (doneReady && status === 'done') shown = shown.filter((s) => practicedSet.has(String(s.id)))
     if (doneReady && status === 'undone') shown = shown.filter((s) => !practicedSet.has(String(s.id)))
+    if (rootId) shown = shown.filter((s) => String(s.categoryId) === String(rootId))
+    if (subId) shown = shown.filter((s) => String(s.subCategoryId) === String(subId))
     if (query) {
       shown = shown.filter(
         (s) =>

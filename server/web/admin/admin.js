@@ -225,6 +225,7 @@
           }
         },
         { label: '大类', cls: 'nowrap', render: function (it) { return '<span class="muted">' + esc(it.category || '—') + '</span>'; } },
+        { label: '小类目', cls: 'nowrap', render: function (it) { return '<span class="muted">' + (it.sub_category_id ? '#' + esc(it.sub_category_id) : '—') + '</span>'; } },
         { label: '开场白', render: function (it) { return '<span class="muted">' + esc(truncate(it.opener, 30) || '—') + '</span>'; } },
         { label: '要点数', cls: 'nowrap', render: function (it) { return esc(asArray(it.tips).length); } },
         { label: '排序', cls: 'nowrap', render: function (it) { return esc(it.sort || 0); } },
@@ -233,11 +234,41 @@
       fields: [
         { name: 'title', label: '标题', type: 'text', required: true, full: true, placeholder: '例如：向上汇报进展' },
         { name: 'category', label: '所属大类（需与「场景大类」名称一致）', type: 'text', full: true, placeholder: '例如：职场沟通' },
+        { name: 'sub_category_id', label: '所属小类目 ID（0=不挂）', type: 'number', default: 0, hint: '选填；大类下已划分小类目时必填，且必须是该大类下的二级小类目 ID（ID 见「小类目」页层级列）' },
         { name: 'description', label: '场景描述', type: 'textarea', rows: 3, required: true, full: true },
         { name: 'opener', label: '开场白', type: 'textarea', rows: 2, full: true, placeholder: '对方说的第一句话' },
         { name: 'tips', label: '提示要点（JSON 字符串数组）', type: 'json', rows: 4, full: true, placeholder: '["先回应对方", "给具体数字"]' },
         { name: 'sort', label: '排序', type: 'number', default: 0 },
         { name: 'enabled', label: '启用', type: 'checkbox', default: 1 }
+      ]
+    },
+    daily_pool: {
+      name: '推荐题池',
+      api: '/admin/api/daily-pool',
+      listKey: 'items',
+      desc: '今日推荐专属题池（PRD §9）：首页今日推荐/换一题只从池内抽，不与随机话题串题；出池即生效。删除直接物理删除（池是配置不是内容）。',
+      columns: [
+        {
+          label: '题目',
+          render: function (it) {
+            var names = { topic: '话题', story: '故事', scene: '场景' };
+            return '<b>' + esc(truncate(it.title, 40) || '已失效 #' + it.ref_id) + '</b><div class="cell-sub">' + esc(names[it.module] || it.module) + ' · ref ' + esc(it.ref_id) + (it.note ? ' · ' + esc(it.note) : '') + '</div>';
+          }
+        },
+        {
+          label: '状态',
+          cls: 'nowrap',
+          render: function (it) {
+            return it.enabled === 0 || it.enabled === '0'
+              ? '<span class="muted">题目已下架（抽题时自动跳过）</span>'
+              : '<span class="muted">在池</span>';
+          }
+        },
+        { label: '入池时间', cls: 'nowrap muted', render: function (it) { return esc(fmtTime(it.created_at)); } }
+      ],
+      fields: [
+        { name: 'module', label: '内容库', type: 'select', options: ['topic', 'story', 'scene'], default: 'topic', hint: '题目所在库' },
+        { name: 'ref_id', label: '题目 ID', type: 'number', required: true, hint: '内容页列表里的 ID；必须是已上架题目，重复入池会被拒绝' }
       ]
     },
     scene_categories: {
@@ -284,6 +315,16 @@
             return '<span class="muted">' + esc(names[it.module] || it.module || '—') + '</span>';
           }
         },
+        {
+          label: '层级',
+          cls: 'nowrap',
+          render: function (it) {
+            var pv = it.parent_id || 0;
+            return pv > 0
+              ? '<span class="muted">二级 · 父#' + esc(pv) + '</span>'
+              : '<span class="muted">库级' + (it.module === 'scene' ? '（大类）' : '') + '</span>';
+          }
+        },
         { label: '排序', cls: 'nowrap', render: function (it) { return esc(it.sort || 0); } },
         { label: '启用', cls: 'nowrap', render: function (it) { return esc(it.enabled === 0 ? 0 : (it.enabled || 1)); } },
         { label: '创建时间', cls: 'nowrap muted', render: function (it) { return esc(fmtTime(it.created_at)); } }
@@ -291,6 +332,7 @@
       fields: [
         { name: 'module', label: '所属库', type: 'select', options: ['topic', 'story', 'scene'], default: 'topic', hint: 'topic=话题库，story=故事库，scene=场景库；创建后不可变更' },
         { name: 'name', label: '类目名称', type: 'text', required: true, placeholder: '例如：职场沟通' },
+        { name: 'parent_id', label: '父级类目 ID（0=库级）', type: 'number', default: 0, hint: '两级封顶：填某库级类目 ID 则为二级小类目（场景库六大类内的小类目用这个）；填 0 则是库级类目' },
         { name: 'emoji', label: 'emoji 图标', type: 'text', placeholder: '例如：🏢' },
         { name: 'description', label: '类目描述', type: 'textarea', rows: 2, full: true, placeholder: '类目用途说明（后台备注用）' },
         { name: 'sort', label: '排序', type: 'number', default: 0 },
@@ -333,6 +375,7 @@
     { key: 'scenes', label: '场景', ico: '景', title: '场景管理', crumb: '内容 / 场景模拟' },
     { key: 'scene_categories', label: '场景大类', ico: '类', title: '场景大类管理', crumb: '内容 / 场景宫格大类' },
     { key: 'categories', label: '小类目', ico: '目', title: '小类目管理', crumb: '内容 / 三库小类目' },
+    { key: 'daily_pool', label: '推荐题池', ico: '池', title: '今日推荐题池', crumb: '内容 / 今日推荐专属题池' },
     { key: 'templates', label: '模板', ico: '模', title: '模板管理', crumb: '内容 / 结构表达模板' },
     { key: 'audit', label: '抽检台', ico: '检', title: 'AI 点评抽检台', crumb: '质量 / AI 点评巡检' },
     { key: 'codes', label: '兑换码', ico: '码', title: '兑换码', crumb: '运营 / 会员兑换码' },
@@ -1659,6 +1702,7 @@
     stories: function () { return viewResource('stories'); },
     scenes: function () { return viewResource('scenes'); },
     scene_categories: function () { return viewResource('scene_categories'); },
+    daily_pool: function () { return viewResource('daily_pool'); },
     categories: function () { return viewResource('categories'); },
     templates: function () { return viewResource('templates'); },
     codes: viewCodes,

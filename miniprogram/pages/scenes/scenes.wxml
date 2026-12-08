@@ -15,6 +15,32 @@
     <view class="filter-chip {{status === 'done' ? 'filter-chip-on' : ''}}" data-status="done" bindtap="tapStatus">已练</view>
   </view>
 
+  <!-- 批4 两级类目：大类盟片（全量入口）+ 小类目盟片（选中大类且有二级时） -->
+  <scroll-view wx:if="{{showCat && rootCats.length}}" scroll-x class="cat-row" enhanced show-scrollbar="{{false}}">
+    <view class="cat-track">
+      <view class="cat-pill {{rootId === 0 ? 'cat-pill-on' : ''}}" data-id="0" bindtap="tapRootCat">全部</view>
+      <view
+        wx:for="{{rootCats}}"
+        wx:key="id"
+        class="cat-pill {{rootId === item.id ? 'cat-pill-on' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="tapRootCat"
+      >{{item.name}}</view>
+    </view>
+  </scroll-view>
+  <scroll-view wx:if="{{subCats.length}}" scroll-x class="cat-row cat-row-sub" enhanced show-scrollbar="{{false}}">
+    <view class="cat-track">
+      <view class="cat-pill {{subId === 0 ? 'cat-pill-on' : ''}}" data-id="0" bindtap="tapSubCat">全部小类</view>
+      <view
+        wx:for="{{subCats}}"
+        wx:key="id"
+        class="cat-pill {{subId === item.id ? 'cat-pill-on' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="tapSubCat"
+      >{{item.name}}</view>
+    </view>
+  </scroll-view>
+
   <!-- 搜索：输入即过滤，可一键清空 -->
   <view class="search-box">
     <input class="search-input" value="{{query}}" placeholder="搜索题目关键字" bindinput="onSearch" bindconfirm="onSearchTap" confirm-type="search"/>

@@ -353,15 +353,17 @@ func (s *Server) adminList(w http.ResponseWriter, table string) {
 			FROM stories ORDER BY sort, id`
 	case "scenes":
 		query = `SELECT id, title, description, COALESCE(opener,'') AS opener, COALESCE(category,'') AS category, COALESCE(tips,'[]') AS tips,
-			COALESCE(ref_answer,'') AS ref_answer, COALESCE(category_id,0) AS category_id, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM scenes ORDER BY sort, id`
+			COALESCE(ref_answer,'') AS ref_answer, COALESCE(category_id,0) AS category_id, COALESCE(sub_category_id,0) AS sub_category_id,
+			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM scenes ORDER BY sort, id`
 	case "scene_categories":
 		// v8 后读 categories(module='scene')（旧表退位为兼容别名，批3）
 		query = `SELECT id, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
 			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM categories
-			WHERE module='scene' ORDER BY sort, id`
+			WHERE module='scene' AND parent_id=0 ORDER BY sort, id`
 	case "categories":
 		query = `SELECT id, module, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
-			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM categories ORDER BY module, sort, id`
+			COALESCE(parent_id,0) AS parent_id, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at
+			FROM categories ORDER BY module, parent_id, sort, id`
 	case "templates":
 		query = `SELECT id, name, formula, steps, COALESCE(enabled,1) AS enabled, created_at FROM templates ORDER BY id`
 	}
@@ -386,16 +388,17 @@ var crudColumns = map[string]map[string]string{
 	},
 	"scenes": {
 		"title": "title", "description": "description", "opener": "opener", "category": "category", "tips": "tips",
-		"ref_answer": "ref_answer", "category_id": "category_id", "enabled": "enabled", "sort": "sort",
+		"ref_answer": "ref_answer", "category_id": "category_id", "sub_category_id": "sub_category_id",
+		"enabled": "enabled", "sort": "sort",
 	},
 	"scene_categories": {
 		"name": "name", "emoji": "emoji", "description": "description",
 		"enabled": "enabled", "sort": "sort",
 	},
-	// PRD v2 批3：小类目通用表（三库各自 ≤10 个，稳定 ID，删前先迁移题目）
+	// PRD v2 批3/批4：小类目通用表（三库各自 ≤10 个，稳定 ID，删前先迁移题目；parent_id 两级化）
 	"categories": {
 		"module": "module", "name": "name", "emoji": "emoji", "description": "description",
-		"enabled": "enabled", "sort": "sort",
+		"parent_id": "parent_id", "enabled": "enabled", "sort": "sort",
 	},
 	"templates": {
 		"name": "name", "formula": "formula", "steps": "steps", "enabled": "enabled",
@@ -455,6 +458,34 @@ func (s *Server) resolveSceneCategoryID(m map[string]any) {
 	}
 }
 
+// validateSceneSub 批4：场景小类目（大类内二级）校验——
+// 大类下已启用二级小类目时，场景必须挂一个小类目（PRD §9 未归类不能上架的库内延伸）；
+// 挂了则必须属于该大类。
+func (s *Server) validateSceneSub(w http.ResponseWriter, catID, subID int) bool {
+	if catID <= 0 {
+		return false // 大类校验已由 rejectUncategorized 负责
+	}
+	var subs int
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM categories WHERE module='scene' AND parent_id=? AND enabled=1`,
+		catID).Scan(&subs); err != nil {
+		subs = 0
+	}
+	if subs == 0 {
+		return false // 该大类还没建二级小类目：不强制
+	}
+	if subID <= 0 {
+		httpx.Error(w, http.StatusBadRequest, "subcategory_required", "该大类下已划分小类目，请为场景选择所属小类目")
+		return true
+	}
+	var parent int64
+	if err := s.db.QueryRow(`SELECT COALESCE(parent_id,0) FROM categories WHERE id=? AND module='scene'`, subID).
+		Scan(&parent); err != nil || parent != int64(catID) {
+		httpx.Error(w, http.StatusBadRequest, "bad_subcategory", "小类目不存在或不属于所选大类")
+		return true
+	}
+	return false
+}
+
 func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, table string) {
 	switch r.Method {
 	case http.MethodGet:
@@ -480,7 +511,7 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 			return
 		}
 		// 批3 PRD §9：categories 的 module 不可变；题目表上架校验用「叠加后」的最终态判断
-		curEnabled, curCat := 1, 0
+		curEnabled, curCat, curSub := 1, 0, 0
 		if table == "categories" {
 			var rowModule string
 			if err := s.db.QueryRow(`SELECT COALESCE(enabled,1), module FROM categories WHERE id=?`, id).
@@ -493,8 +524,18 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 				return
 			}
 		} else if module := categoryModuleOf(table); module != "" {
-			if err := s.db.QueryRow(`SELECT COALESCE(enabled,1), COALESCE(category_id,0) FROM `+table+` WHERE id=?`,
-				id).Scan(&curEnabled, &curCat); err != nil {
+			curSub = 0
+			q := "SELECT COALESCE(enabled,1), COALESCE(category_id,0)"
+			if table == "scenes" {
+				q += ", COALESCE(sub_category_id,0)"
+			}
+			q += " FROM " + table + " WHERE id=?"
+			if table == "scenes" {
+				if err := s.db.QueryRow(q, id).Scan(&curEnabled, &curCat, &curSub); err != nil {
+					httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
+					return
+				}
+			} else if err := s.db.QueryRow(q, id).Scan(&curEnabled, &curCat); err != nil {
 				httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
 				return
 			}
@@ -515,7 +556,7 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 				args = append(args, v)
 				continue
 			}
-			if key == "enabled" || key == "sort" || key == "read_seconds" || key == "category_id" {
+			if key == "enabled" || key == "sort" || key == "read_seconds" || key == "category_id" || key == "parent_id" || key == "sub_category_id" {
 				v, valid := mapInt(m, key)
 				if !valid {
 					httpx.Error(w, http.StatusBadRequest, "bad_field", "字段 "+key+" 必须是数字")
@@ -547,6 +588,15 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 		}
 		if table != "categories" && s.rejectUncategorized(w, table, effCat, effEnabled) {
 			return
+		}
+		if table == "scenes" {
+			effSub := curSub
+			if v, ok := mapInt(m, "sub_category_id"); ok {
+				effSub = v
+			}
+			if s.validateSceneSub(w, effCat, effSub) {
+				return
+			}
 		}
 		args = append(args, id)
 		res, err := s.db.Exec("UPDATE "+table+" SET "+strings.Join(sets, ", ")+" WHERE id=?", args...)
@@ -584,7 +634,7 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 				return
 			}
 			val = v
-		case key == "enabled" || key == "sort" || key == "read_seconds" || key == "category_id":
+		case key == "enabled" || key == "sort" || key == "read_seconds" || key == "category_id" || key == "parent_id" || key == "sub_category_id":
 			v, valid := mapInt(m, key)
 			if !valid {
 				httpx.Error(w, http.StatusBadRequest, "bad_field", "字段 "+key+" 必须是数字")
@@ -661,6 +711,16 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 			httpx.Error(w, http.StatusConflict, "category_limit", "每个板块最多 10 个小类目（PRD v2 §3）")
 			return
 		}
+		// 批4 两级化：parent_id>0 → 父类目必须同库且是库级（只允许两级）
+		if pv, ok := mapInt(m, "parent_id"); ok && pv > 0 {
+			var pm string
+			var pp int64
+			if err := s.db.QueryRow(`SELECT module, COALESCE(parent_id,0) FROM categories WHERE id=?`, pv).
+				Scan(&pm, &pp); err != nil || pm != mod || pp != 0 {
+				httpx.Error(w, http.StatusBadRequest, "bad_parent", "父级类目不存在、不同库或不是库级类目")
+				return
+			}
+		}
 	case "templates":
 		if name, _ := mapString(m, "name"); name == "" {
 			httpx.Error(w, http.StatusBadRequest, "missing_name", "name 必填")
@@ -686,6 +746,15 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 		}
 		if s.rejectUncategorized(w, table, catID, enabled) {
 			return
+		}
+		if table == "scenes" {
+			subID := 0
+			if v, ok := mapInt(m, "sub_category_id"); ok {
+				subID = v
+			}
+			if s.validateSceneSub(w, catID, subID) {
+				return
+			}
 		}
 	}
 	res, err := s.db.Exec("INSERT INTO "+table+" ("+strings.Join(cols, ", ")+") VALUES ("+strings.Join(placeholders, ", ")+")", args...)
@@ -745,6 +814,83 @@ func (s *Server) handleAdminScenes(w http.ResponseWriter, r *http.Request) {
 	s.handleAdminContent(w, r, "scenes")
 }
 
+// handleAdminDailyPool 批4：今日推荐专属题池管理（PRD §9：题池由管理员管理；抽取/换题只在本池内）。
+// GET 列表（带内容标题回显）；POST {module, ref_id} 入池（内容必须存在且已上架）；DELETE /{id} 出池。
+func (s *Server) handleAdminDailyPool(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		items, err := s.adminListQuery(`SELECT p.id, p.module, p.ref_id, COALESCE(p.note,'') AS note, p.created_at,
+			COALESCE(tp.title, sp.title, stp.title, '') AS title,
+			COALESCE(tp.enabled, sp.enabled, stp.enabled, 0) AS enabled
+			FROM daily_pool p
+			LEFT JOIN topics tp ON p.module='topic' AND tp.id=p.ref_id
+			LEFT JOIN scenes sp ON p.module='scene' AND sp.id=p.ref_id
+			LEFT JOIN stories stp ON p.module='story' AND stp.id=p.ref_id
+			ORDER BY p.module, p.ref_id`)
+		s.adminWriteList(w, "daily_pool", items, err)
+		return
+	case http.MethodPost:
+		m, ok := decodeMap(w, r)
+		if !ok {
+			return
+		}
+		mod, _ := mapString(m, "module")
+		switch mod {
+		case "topic", "scene", "story":
+		default:
+			httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene")
+			return
+		}
+		refID, ok := mapInt(m, "ref_id")
+		if !ok || refID <= 0 {
+			httpx.Error(w, http.StatusBadRequest, "bad_ref", "ref_id 必填且为正数")
+			return
+		}
+		table := map[string]string{"topic": "topics", "scene": "scenes", "story": "stories"}[mod]
+		var enabled int
+		if err := s.db.QueryRow("SELECT COALESCE(enabled,1) FROM "+table+" WHERE id=?", refID).Scan(&enabled); err != nil {
+			httpx.Error(w, http.StatusNotFound, "content_not_found", "题目不存在")
+			return
+		}
+		if enabled != 1 {
+			httpx.Error(w, http.StatusBadRequest, "content_disabled", "题目未上架，不能入池")
+			return
+		}
+		res, err := s.db.Exec(`INSERT OR IGNORE INTO daily_pool (module, ref_id, created_at) VALUES (?, ?, ?)`,
+			mod, refID, store.NowUTC())
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			httpx.Error(w, http.StatusConflict, "in_pool", "该题目已在题池里")
+			return
+		}
+		id, _ := res.LastInsertId()
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+		return
+	case http.MethodDelete:
+		id, ok := pathID(r, "id")
+		if !ok {
+			httpx.Error(w, http.StatusBadRequest, "bad_id", "无效的 id")
+			return
+		}
+		res, err := s.db.Exec(`DELETE FROM daily_pool WHERE id=?`, id)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+		return
+	default:
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+	}
+}
+
 // handleAdminCategories 批3：小类目通用 CRUD（三库各自 ≤10，PRD §3/§9）。
 // GET 列表（可 ?module= 过滤）；POST/PUT 走通用校验（module 白名单 + 每库 ≤10 + module 不可变）。
 func (s *Server) handleAdminCategories(w http.ResponseWriter, r *http.Request) {
@@ -757,8 +903,8 @@ func (s *Server) handleAdminCategories(w http.ResponseWriter, r *http.Request) {
 			switch mod {
 			case "topic", "scene", "story":
 					items, lerr := s.adminListQuery(`SELECT id, module, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
-					COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM categories
-					WHERE module=? ORDER BY sort, id`, mod)
+					COALESCE(parent_id,0) AS parent_id, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM categories
+					WHERE module=? ORDER BY parent_id, sort, id`, mod)
 				s.adminWriteList(w, "categories", items, lerr)
 				return
 			default:
@@ -788,7 +934,14 @@ func (s *Server) handleAdminCategoryDelete(w http.ResponseWriter, r *http.Reques
 	}[module]
 	var n int
 	q := "SELECT COUNT(1) FROM " + inUse + " WHERE category_id=? AND COALESCE(enabled,1)=1"
-	if err := s.db.QueryRow(q, id).Scan(&n); err != nil {
+	args := []any{id}
+	if module == "scene" {
+		// 批4 两级化：场景库删类目还要查挂在它下面的二级小类目场景
+		q = "SELECT (SELECT COUNT(1) FROM scenes WHERE category_id=? AND COALESCE(enabled,1)=1)" +
+			" + (SELECT COUNT(1) FROM scenes WHERE sub_category_id=? AND COALESCE(enabled,1)=1)"
+		args = append(args, id)
+	}
+	if err := s.db.QueryRow(q, args...).Scan(&n); err != nil {
 		s.writeErr(w, err)
 		return
 	}
@@ -819,7 +972,7 @@ func (s *Server) handleAdminSceneCategories(w http.ResponseWriter, r *http.Reque
 	if r.Method == http.MethodGet {
 		items, lerr := s.adminListQuery(`SELECT id, name, COALESCE(emoji,'') AS emoji,
 			COALESCE(description,'') AS description, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at
-			FROM categories WHERE module='scene' ORDER BY sort, id`)
+			FROM categories WHERE module='scene' AND parent_id=0 ORDER BY sort, id`)
 		s.adminWriteList(w, "scene_categories", items, lerr)
 		return
 	}

@@ -136,6 +136,10 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 	mux.HandleFunc("POST /admin/api/categories", s.withAdmin(s.handleAdminCategories))
 	mux.HandleFunc("PUT /admin/api/categories/{id}", s.withAdmin(s.handleAdminCategories))
 	mux.HandleFunc("DELETE /admin/api/categories/{id}", s.withAdmin(s.handleAdminCategories))
+	// 批4 PRD §9：今日推荐专属题池管理
+	mux.HandleFunc("GET /admin/api/daily-pool", s.withAdmin(s.handleAdminDailyPool))
+	mux.HandleFunc("POST /admin/api/daily-pool", s.withAdmin(s.handleAdminDailyPool))
+	mux.HandleFunc("DELETE /admin/api/daily-pool/{id}", s.withAdmin(s.handleAdminDailyPool))
 	mux.HandleFunc("GET /admin/api/templates", s.withAdmin(s.handleAdminTemplates))
 	mux.HandleFunc("POST /admin/api/templates", s.withAdmin(s.handleAdminTemplates))
 	mux.HandleFunc("PUT /admin/api/templates/{id}", s.withAdmin(s.handleAdminTemplates))

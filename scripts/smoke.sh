@@ -211,6 +211,85 @@ ck scenes-category ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(
 R=$(curl -s $BASE/v1/home -H "$A")
 ck home-grid ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if d.get('scene_categories') and 'modules' in d and 'daily_topic' in d else 'bad')")"
 
+# 13.8 PRDv2 批4：题库换血配套 —— 专属题池管理 + 场景两级小类目
+# ① 题池：入池/重复/无效/下架题校验 + 列表回显 + 抽题不紧邻重复 + 出池
+PT2=$(curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"冒烟池题二","body":"第二道池题","tags":"池","hint":"提示","ref_answer":"示范","category_id":'$TCAT',"enabled":1}' | jget "['id']")
+DIS=$(curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"冒烟下架题","body":"下架的","tags":"池","hint":"","ref_answer":"","category_id":'$TCAT',"enabled":0}' | jget "['id']")
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/daily-pool -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"module":"topic","ref_id":'$TID'}')
+ck pool-add 200 "$C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/daily-pool -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"module":"topic","ref_id":'$TID'}')
+ck pool-duplicate 409 "$C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/daily-pool -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"module":"topic","ref_id":999999}')
+ck pool-invalid-ref 404 "$C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/daily-pool -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"module":"topic","ref_id":'$DIS'}')
+ck pool-disabled-reject 400 "$C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/daily-pool -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"module":"topic","ref_id":'$PT2'}')
+ck pool-add-second 200 "$C"
+R=$(curl -s $BASE/admin/api/daily-pool -H "X-Admin-Token: $AT")
+ck pool-list ok ok "$(echo "$R" | python3 -c "
+import sys,json
+items=json.load(sys.stdin)['items']
+t=[i for i in items if i.get('title')=='冒烟池题二']
+print('ok' if len(items)>=2 and t else 'bad')")"
+# 池内抽题：swap 结果必须落在池内（不再走话题库随机）
+POOLD=$(curl -s $BASE/admin/api/daily-pool -H "X-Admin-Token: $AT" | python3 -c "import sys,json;print(' '.join(str(i['ref_id']) for i in json.load(sys.stdin)['items'] if i['module']=='topic'))")
+SD1=$(curl -s -X POST $BASE/v1/content/daily/swap -H "$A" | jget "['daily']['id']")
+ck pool-swap-in-pool ok ok "$(python3 -c "print('ok' if '$SD1' in '$POOLD'.split() else 'bad')")"
+SD2=$(curl -s $BASE/v1/home -H "$A" | jget "['daily_topic']['id']")
+ck pool-swap-keeps ok $([ "$SD2" = "$SD1" ] && echo ok || echo fail)
+SD3=$(curl -s -X POST $BASE/v1/content/daily/swap -H "$A" | jget "['daily']['id']")
+ck pool-swap-no-repeat False $([ "$SD3" = "$SD2" ] && echo True || echo False)
+# 出池后池空 → 回落随机话题（仍 200）
+for pp in $(curl -s $BASE/admin/api/daily-pool -H "X-Admin-Token: $AT" | python3 -c "import sys,json;print(' '.join(str(i['id']) for i in json.load(sys.stdin)['items']))"); do
+  curl -s -X DELETE $BASE/admin/api/daily-pool/$pp -H "X-Admin-Token: $AT" >/dev/null
+done
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/content/daily/swap -H "$A")
+ck pool-empty-fallback 200 "$C"
+# ② 场景两级小类目：建子类目 → 必挂小类目 / 跨库拒绝 / 三级拒绝 / C 端可见 / 删前迁移
+SUBCAT=$(curl -s -X POST $BASE/admin/api/categories -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"module":"scene","name":"冒烟子类-'"$RANDOM"'","description":"两级测试","parent_id":'$SCID'}' | jget "['id']")
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/categories -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"module":"scene","name":"三级类目","description":"不许三级","parent_id":'$SUBCAT'}')
+ck subcategory-three-level 400 "$C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/scenes -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"冒烟缺子类场景","description":"必须挂小类目","opener":"你好","category":"冒烟大类","tips":[],"enabled":1}')
+ck subcategory-required 400 "$C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/scenes -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"冒烟跨库子类场景","description":"小类目属于别的库","opener":"你好","category":"冒烟大类","tips":[],"sub_category_id":'$TCAT',"enabled":1}')
+ck subcategory-bad-parent 400 "$C"
+NEWTITLE="冒烟子类场景-$(date +%s)"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/scenes -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"'$NEWTITLE'","description":"挂上小类目","opener":"你好","category":"冒烟大类","tips":[],"sub_category_id":'$SUBCAT',"enabled":1}')
+ck subcategory-scene-ok 200 "$C"
+R=$(curl -s $BASE/v1/scenes -H "$A")
+ck subcategory-c-end ok ok "$(echo "$R" | python3 -c "
+import sys,json
+ss=json.load(sys.stdin)['scenes']
+m=[s for s in ss if s.get('title')=='$NEWTITLE']
+print('ok' if m and m[0].get('sub_category_id')==$SUBCAT else 'bad')")"
+R=$(curl -s "$BASE/v1/categories?module=scene&parent=$SCID" -H "$A")
+ck subcategory-c-end-list ok ok "$(echo "$R" | python3 -c "
+import sys,json
+cs=json.load(sys.stdin)['categories']
+print('ok' if len(cs)==1 and cs[0].get('id')==$SUBCAT else 'bad')")"
+# 删挂题子类目 → 409；场景下架后再删 → 成功
+SUBSCENE_ID=$(curl -s $BASE/v1/scenes -H "$A" | python3 -c "
+import sys,json
+for s in json.load(sys.stdin)['scenes']:
+    if s.get('title')=='$NEWTITLE': print(s['id']); break")
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE $BASE/admin/api/categories/$SUBCAT -H "X-Admin-Token: $AT")
+ck subcategory-in-use 409 "$C"
+curl -s -X DELETE $BASE/admin/api/scenes/$SUBSCENE_ID -H "X-Admin-Token: $AT" >/dev/null
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE $BASE/admin/api/categories/$SUBCAT -H "X-Admin-Token: $AT")
+ck subcategory-delete-after-migrate 200 "$C"
+
 # 13.7 商家后台 P0 四件套：每日精选 / 抽检台 / 额度看板 / 用户下钻
 TODAY=$(date +%F)
 # ④ 每日精选：POST 排期（冒烟话题）→ 同日 upsert → C 端 /v1/home 跟随 → DELETE 回落

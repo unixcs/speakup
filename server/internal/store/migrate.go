@@ -257,6 +257,14 @@ var migrations = [][]string{
 		`ALTER TABLE topics ADD COLUMN category_id INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE stories ADD COLUMN category_id INTEGER NOT NULL DEFAULT 0`,
 	},
+	// v9: PRD v2 批4（2026-12-08，配合网站 811 题库导入）——小类目两级化：
+	// ① categories.parent_id（0=库级；场景库的六大类是库级，每个大类内部的小类目 parent_id 挂大类，
+	//    每个大类 ≤10 个，与网站题库结构一一对应）；
+	// ② scenes.sub_category_id（场景题挂小类目；未挂时按大类归档）。
+	{
+		`ALTER TABLE categories ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE scenes ADD COLUMN sub_category_id INTEGER NOT NULL DEFAULT 0`,
+	},
 }
 
 // Migrate applies pending migrations transactionally, driven by PRAGMA user_version.

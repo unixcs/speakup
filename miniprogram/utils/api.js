@@ -624,9 +624,13 @@ const api = {
   growthCheckins(module, opt) {
     return cachedGet('/v1/growth/checkins', module ? { module: module } : null, TTL_USER, opt)
   },
-  // 小类目（PRD v2 §3 批3）：服务端已滤空类目；module ∈ topic/story/scene
-  categories(module, opt) {
-    return cachedGet('/v1/categories', module ? { module: module } : null, TTL_CONTENT, opt)
+  // 小类目（PRD v2 §3 批3）：服务端已滤空类目；module ∈ topic/story/scene；
+  // 批4 场景库两级化：parent 传大类 ID 拉二级小类目
+  categories(module, parent, opt) {
+    const q = {}
+    if (module) q.module = module
+    if (parent) q.parent = String(parent)
+    return cachedGet('/v1/categories', Object.keys(q).length ? q : null, TTL_CONTENT, opt)
   },
   startPlan() {
     return post('/v1/growth/plan/start', {}, SILENT).then(after('/v1/growth'))

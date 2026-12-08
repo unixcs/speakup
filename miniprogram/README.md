@@ -52,6 +52,16 @@ pages/
 挂 category_id，未归类不能上架，删含题类目先迁移，空类目前台隐藏；scene_categories 退位为兼容别名；
 C 端 /v1/categories + stories 页小类目胶囊；admin 面板新增「小类目」页 + 话题/故事表单小类目 ID 字段）。
 
+2026-12-08 PRD v2 批4：题库换血（网站题库 811 题全量导入：自由论述 100 → 话题库「自由论述」类目、
+今日推荐 11 → 话题库「今日推荐」类目 + daily_pool 专属题池、复述 100 → 故事库 5 类目、场景 600 →
+场景库 6 大类 + 各自小类目；tools/import_bank.py --wipe 幂等重导，旧题 --deactivate-legacy 下架不删）。
+迁移 v9：categories.parent_id 两级化（库级/二级，三级拒绝）+ scenes.sub_category_id；大类下已划分
+小类目则场景必挂（subcategory_required），跨库/三级 parent 拒绝（bad_parent/bad_subcategory），
+删挂题子类目先迁移（category_in_use 扩到 sub_category_id）。「今日推荐」题库从随机抽题/话题列表
+排除（九库互不串题）；题池空回落随机话题。修死锁：pickFromDailyPool 游标未关就嵌套查库（单连接
+池自锁，批2 埋雷，真实题池才暴露），先读候选再逐个 pickView/upsert。C 端 scenes 页大类+小类目
+两级盟片；admin 面板新增「推荐题池」页 + 类目层级列 + 场景表单小类目 ID 字段。smoke 82 例全绿。
+
 ## 3. 录音与提交链路（红线，别改）
 
 1. 只用原生 `wx.getRecorderManager()`（全局单例），全系统绝不再造第二个录音实现。插件（微信同声传译）没有接入，也不需要。

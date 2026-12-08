@@ -36,13 +36,15 @@ type storyView struct {
 }
 
 type sceneView struct {
-	ID          int64           `json:"id"`
-	Title       string          `json:"title"`
-	Description string          `json:"description"`
-	Opener      string          `json:"opener,omitempty"`
-	RefAnswer   string          `json:"ref_answer,omitempty"`
-	Category    string          `json:"category,omitempty"`
-	Tips        json.RawMessage `json:"tips"`
+	ID           int64           `json:"id"`
+	Title        string          `json:"title"`
+	Description  string          `json:"description"`
+	Opener       string          `json:"opener,omitempty"`
+	RefAnswer    string          `json:"ref_answer,omitempty"`
+	Category     string          `json:"category,omitempty"`
+	CategoryID   int64           `json:"category_id"`         // 大类（库级小类目）
+	SubCategoryID int64          `json:"sub_category_id"`     // 小类目（大类内二级，批4）
+	Tips         json.RawMessage `json:"tips"`
 }
 
 // sceneCategoryView is one tile of the home scene grid; the pain-point copy
@@ -124,7 +126,8 @@ func scanStory(s interface{ Scan(...any) error }) (*storyView, error) {
 func scanScene(s interface{ Scan(...any) error }) (*sceneView, error) {
 	var sc sceneView
 	var tips string
-	if err := s.Scan(&sc.ID, &sc.Title, &sc.Description, &sc.Opener, &sc.Category, &tips, &sc.RefAnswer); err != nil {
+	if err := s.Scan(&sc.ID, &sc.Title, &sc.Description, &sc.Opener, &sc.Category, &tips, &sc.RefAnswer,
+		&sc.CategoryID, &sc.SubCategoryID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, store.ErrNotFound
 		}
@@ -264,30 +267,42 @@ func (s *Server) dailyContent(u *store.User) (map[string]any, error) {
 // pickFromDailyPool 从专属题池随机抽一道（excludeRef 用于换一题时排除当前题，0=不排除），
 // 抽中且仍上架则落 user_daily 并返回卡片视图；池空/候选全下架返回 (nil, nil)。
 func (s *Server) pickFromDailyPool(u *store.User, today string, excludeRef int64) (map[string]any, error) {
+	// 连接池只有 1 条连接（SQLite 单写者），必须先把候选读进内存、关掉游标，
+	// 再逐个 pickView/upsert——边开游标边查库会自死锁（批4 导入真实题池后暴露）。
+	type poolItem struct {
+		module string
+		refID  int64
+	}
 	rows, err := s.db.Query(`SELECT module, ref_id FROM daily_pool ORDER BY RANDOM()`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	var cands []poolItem
 	for rows.Next() {
-		var module string
-		var refID int64
-		if err := rows.Scan(&module, &refID); err != nil {
+		var it poolItem
+		if err := rows.Scan(&it.module, &it.refID); err != nil {
+			rows.Close()
 			return nil, err
 		}
-		if excludeRef > 0 && refID == excludeRef {
+		cands = append(cands, it)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for _, it := range cands {
+		if excludeRef > 0 && it.refID == excludeRef {
 			continue // 换一题：不紧邻重复（PRD v2 §3）
 		}
-		view := s.pickView(module, refID)
+		view := s.pickView(it.module, it.refID)
 		if view == nil {
 			continue // 已下架的池项跳过
 		}
-		if uerr := s.upsertUserDaily(u.ID, today, module, refID); uerr != nil {
+		if uerr := s.upsertUserDaily(u.ID, today, it.module, it.refID); uerr != nil {
 			return nil, uerr
 		}
 		return view, nil
 	}
-	return nil, rows.Err()
+	return nil, nil
 }
 
 // upsertUserDaily 落当日用户抽题记录（换一题/重抽共用）
@@ -320,9 +335,10 @@ func (s *Server) handleDailySwap(w http.ResponseWriter, r *http.Request, u *stor
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"daily": view})
 		return
 	}
-	// 回落：随机话题排除当前题（当前题可能是话题/场景/故事，统一按 ref 排除在话题库内另抽）
+	// 回落：随机话题排除当前题（当前题可能是话题/场景/故事，统一按 ref 排除在话题库内另抽）；
+	// 「今日推荐」专属题库同样排除，不与随机话题串题
 	query := `SELECT id, title, body, COALESCE(tags,''), COALESCE(hint,''), COALESCE(ref_answer,'')
-		FROM topics WHERE enabled=1`
+		FROM topics WHERE enabled=1` + excludeDailyBank
 	args := []any{}
 	if curRef > 0 {
 		query += ` AND id<>?`
@@ -401,9 +417,14 @@ func (s *Server) pickView(module string, refID int64) map[string]any {
 	return nil
 }
 
+
+// excludeDailyBank SQL 片段：把「今日推荐」专属题库排除出随机抽题/话题列表（九库互不串题，PRD v2 §10）。
+// 导入脚本把网站 daily 11 题建为 topics 并挂「今日推荐」类目，专属题池（daily_pool）从这里取。
+const excludeDailyBank = " AND NOT EXISTS(SELECT 1 FROM categories dc WHERE dc.module='topic' AND dc.name='今日推荐' AND dc.id=topics.category_id)"
+
 func (s *Server) dailyTopic() (*topicView, error) {
 	rows, err := s.db.Query(`SELECT id, title, body, COALESCE(tags,''), COALESCE(hint,''), COALESCE(ref_answer,'')
-		FROM topics WHERE enabled=1 ORDER BY sort, id`)
+		FROM topics WHERE enabled=1` + excludeDailyBank + ` ORDER BY sort, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -428,7 +449,8 @@ func (s *Server) dailyTopic() (*topicView, error) {
 	return &t, nil
 }
 func (s *Server) enabledScenes() ([]sceneView, error) {
-	rows, err := s.db.Query(`SELECT id, title, description, COALESCE(opener,''), COALESCE(category,''), COALESCE(tips,'[]'), COALESCE(ref_answer,'')
+	rows, err := s.db.Query(`SELECT id, title, description, COALESCE(opener,''), COALESCE(category,''), COALESCE(tips,'[]'), COALESCE(ref_answer,''),
+		COALESCE(category_id,0), COALESCE(sub_category_id,0)
 		FROM scenes WHERE enabled=1 ORDER BY sort, id`)
 	if err != nil {
 		return nil, err
@@ -469,8 +491,9 @@ func (s *Server) enabledSceneCategories() ([]sceneCategoryView, error) {
 }
 
 // enabledCategories 按库返回前台可见的小类目（PRD v2 §3/§9：空类目只在后台可见，前台隐藏）。
-// module ∈ topic/story/scene；可见 = enabled=1 且该库至少有一条已上架题目归属。
-func (s *Server) enabledCategories(module string) ([]map[string]any, error) {
+// module ∈ topic/story/scene；parentID=0 取库级（场景库即六大类），>0 取某大类下的二级小类目。
+// 可见 = enabled=1 且该层至少有一条已上架题目归属（大类按 scenes.category_id，小类按 sub_category_id）。
+func (s *Server) enabledCategories(module string, parentID int64) ([]map[string]any, error) {
 	exists := map[string]string{
 		"topic": "(SELECT COUNT(1) FROM topics t WHERE t.category_id=c.id AND t.enabled=1) > 0",
 		"scene": "(SELECT COUNT(1) FROM scenes s WHERE s.category_id=c.id AND s.enabled=1) > 0",
@@ -479,10 +502,13 @@ func (s *Server) enabledCategories(module string) ([]map[string]any, error) {
 	if exists == "" {
 		return nil, errors.New("invalid module")
 	}
+	if module == "scene" && parentID > 0 {
+		exists = "(SELECT COUNT(1) FROM scenes s WHERE s.sub_category_id=c.id AND s.enabled=1) > 0"
+	}
 	rows, err := s.db.Query(`SELECT c.id, c.name, COALESCE(c.emoji,''), COALESCE(c.description,'')
 		FROM categories c
-		WHERE c.module=? AND c.enabled=1 AND `+exists+`
-		ORDER BY c.sort, c.id`, module)
+		WHERE c.module=? AND c.enabled=1 AND c.parent_id=? AND `+exists+`
+		ORDER BY c.sort, c.id`, module, parentID)
 	if err != nil {
 		return nil, err
 	}
@@ -499,7 +525,8 @@ func (s *Server) enabledCategories(module string) ([]map[string]any, error) {
 	return out, rows.Err()
 }
 
-// handleCategories GET /v1/categories?module=story|scene|topic（批3：题库页小类目胶囊数据源）
+// handleCategories GET /v1/categories?module=story|scene|topic&parent=N
+// （批3：题库页小类目胶囊；批4：parent=N 取场景大类下的二级小类目）
 func (s *Server) handleCategories(w http.ResponseWriter, r *http.Request, u *store.User) {
 	module := strings.TrimSpace(r.URL.Query().Get("module"))
 	switch module {
@@ -508,12 +535,16 @@ func (s *Server) handleCategories(w http.ResponseWriter, r *http.Request, u *sto
 		httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene")
 		return
 	}
-	cats, err := s.enabledCategories(module)
+	var parent int64
+	if v, err := parsePositive(r.URL.Query().Get("parent")); err == nil {
+		parent = v
+	}
+	cats, err := s.enabledCategories(module, parent)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"module": module, "categories": cats})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"module": module, "parent": parent, "categories": cats})
 }
 
 // handleSceneCategories serves the enabled scene-grid categories to the mini-program.
@@ -533,7 +564,7 @@ func (s *Server) handleTopicsList(w http.ResponseWriter, r *http.Request, u *sto
 		limit = int(v)
 	}
 	rows, err := s.db.Query(`SELECT id, title, body, COALESCE(tags,''), COALESCE(hint,''), COALESCE(ref_answer,'')
-		FROM topics WHERE enabled=1 ORDER BY id LIMIT ?`, limit)
+		FROM topics WHERE enabled=1`+excludeDailyBank+` ORDER BY id LIMIT ?`, limit)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -559,7 +590,7 @@ func (s *Server) handleTopicRandom(w http.ResponseWriter, r *http.Request, u *st
 	exclude := r.URL.Query().Get("exclude")
 	var t *topicView
 	var err error
-	query := `SELECT id, title, body, COALESCE(tags,''), COALESCE(hint,''), COALESCE(ref_answer,'') FROM topics WHERE enabled=1`
+	query := `SELECT id, title, body, COALESCE(tags,''), COALESCE(hint,''), COALESCE(ref_answer,'') FROM topics WHERE enabled=1` + excludeDailyBank
 	if id, convErr := parsePositive(exclude); convErr == nil {
 		t, err = scanTopic(s.db.QueryRow(query+` AND id<>? ORDER BY RANDOM() LIMIT 1`, id))
 	} else {
