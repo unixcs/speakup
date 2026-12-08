@@ -33,3 +33,5 @@ miniprogram/utils/dev-base-url.js
 tools/.probe-me.js
 tools/tencent_cloud_email_password.txt
 __pycache__/
+.tmp-diag/
+开发工作流大白话报告.html
