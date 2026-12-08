@@ -1,0 +1,55 @@
+<view class="page page-with-cta">
+  <view class="page-head">
+    <view class="head-left">{{custom ? '自选材料 · 复述总结' : '复述总结 · ' + level}}</view>
+    <view class="pill">{{countdown > 0 ? '阅读 ' + countdown + 's' : '步骤 1 / 2'}}</view>
+  </view>
+
+  <!-- 加载中 / 加载失败先判断：别在读取期间先铺一份空故事 -->
+  <view class="card empty" wx:if="{{loading}}">正在读取故事…</view>
+  <view class="card empty" wx:elif="{{failed}}">
+    <view>故事加载失败</view>
+    <button class="btn btn-ghost btn-sm mt16" bindtap="onRetry">重新加载</button>
+  </view>
+
+  <block wx:else>
+    <view class="card story-card">
+      <view class="story-cover">
+        <view class="cover-emoji">{{emoji}}</view>
+        <view class="cover-title">{{title}}</view>
+      </view>
+      <view class="story-body">
+        <view class="para" wx:for="{{paragraphs}}" wx:key="*this">{{item}}</view>
+        <view class="para muted" wx:if="{{!paragraphs.length}}">这篇故事暂时没有正文</view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="goal-head">
+        <text class="goal-ico">🎯</text>
+        <text class="goal-title">这次练习的目标</text>
+      </view>
+      <view class="goal-item" wx:for="{{goals}}" wx:key="*this">✓ {{item}}</view>
+    </view>
+
+    <view class="card">
+      <view class="card-title">复述骨架</view>
+      <view class="sk-item" wx:for="{{skeleton}}" wx:key="key">
+        <view class="sk-key">{{item.key}}</view>
+        <view class="sk-text">{{item.text}}</view>
+      </view>
+    </view>
+
+    <view class="card" wx:if="{{questions.length}}">
+      <view class="card-title">读完之后，试着回答</view>
+      <view class="q-item" wx:for="{{questions}}" wx:key="*this">
+        <text class="q-no">{{index + 1}}</text>
+        <text class="q-text">{{item}}</text>
+      </view>
+    </view>
+  </block>
+
+  <view class="cta-bar">
+    <button class="btn btn-ghost cta-back" bindtap="back">返回</button>
+    <button class="btn btn-primary btn-flex" bindtap="goRecord" disabled="{{loading || failed || !paragraphs.length || leaving}}">读完了，进入录音 →</button>
+  </view>
+</view>

@@ -1,0 +1,463 @@
+/**
+ * pages/report · AI 点评报告
+ * 报告结构（PRD §3 + 五维拍板）：总分+徽章 / 五维雷达 canvas / 这次做得好 /
+ * 最重要的一个改进 / 你的原话·AI 摘录 / 下一轮提示 / 参考答案（内联折叠）/
+ * 底部按钮。旧三维报告自动降级为评分条展示。
+ * reviewed 之后在这里请求打卡提醒订阅消息，并把授权结果上报 /v1/subscriptions。
+ */
+const api = require('../../utils/api')
+const session = require('../../utils/session')
+const copy = require('../../utils/copy')
+const fmt = require('../../utils/format')
+const config = require('../../utils/config')
+const audio = require('../../utils/audio')
+const nav = require('../../utils/nav')
+
+// 「这轮报告已经问过订阅」的轮次 id 存一个 key 里的滚动列表（最多留 20 个），别每轮留一个 storage 键
+const SUB_KEY = 'su_sub_rounds'
+const SUB_KEEP = 20
+
+// 服务端维度 key：logic/content/language/reaction/fluency（旧三维及旧别名兜底）
+const DIM_LABELS = {
+  logic: '观点逻辑',
+  relevance: '观点逻辑',
+  topic: '观点逻辑',
+  content: '内容有效',
+  concrete: '内容有效',
+  detail: '内容有效',
+  language: '语言精准',
+  reaction: '即时反应',
+  fluency: '流畅节奏',
+  duration: '流畅节奏',
+  sustain: '流畅节奏',
+  output: '流畅节奏'
+}
+
+// 五维固定顺序（雷达图轴序）
+const DIM_ORDER = ['logic', 'content', 'language', 'reaction', 'fluency']
+
+function parseDims(dims) {
+  let arr = dims
+  if (typeof dims === 'string') {
+    try {
+      arr = JSON.parse(dims)
+    } catch (e) {
+      arr = []
+    }
+  }
+  if (!arr || !arr.length) return []
+  const list = arr.map((d, i) => {
+    const key = d.key || ''
+    const score = Math.max(0, Math.min(100, Number(d.score) || 0))
+    const orderIn = DIM_ORDER.indexOf(key)
+    return {
+      key: key,
+      label: d.label || DIM_LABELS[key] || '维度',
+      score: Math.round(score),
+      percent: score,
+      order: orderIn >= 0 ? orderIn : 100 + i
+    }
+  })
+  // 按五维固定轴序排序；旧三维数据仍能按轴序展示
+  list.sort((a, b) => a.order - b.order)
+  return list
+}
+
+/**
+ * 参考答案下的补充说明：场景快照里存的是 tips 的 JSON 数组串，
+ * 原样显示会看到 `["先接住…", "再…"]`——解析成一行一条。
+ */
+function parseRefNote(v) {
+  if (!v) return []
+  if (Array.isArray(v)) return v.filter((x) => !!x).map((x) => String(x))
+  const str = String(v).trim()
+  if (!str) return []
+  if (str.charAt(0) === '[') {
+    try {
+      const arr = JSON.parse(str)
+      if (Array.isArray(arr)) return arr.filter((x) => !!x).map((x) => String(x))
+    } catch (e) {
+      /* 不是合法 JSON：按纯文本处理 */
+    }
+  }
+  return str.split(/\n+/).filter((x) => !!x)
+}
+
+Page({
+  data: {
+    loading: true,
+    failed: false,
+    moduleLabel: '',
+    roundNo: 1,
+    total: 0,
+    badge: '',
+    dims: [],
+    praise: '',
+    improvement: '',
+    quote: '',
+    nextTip: '',
+    degraded: false,
+    durationText: '',
+    hasRefAnswer: false,
+    refAnswer: '',
+    refNotes: [],
+    refOpen: false,
+    submitted: false,
+    checkinDone: false,
+    // 回听 + 完整文字稿（2026-12-07 拍板⑥）：reviewed 轮次才有
+    hasAudio: false,
+    audioSegments: 0,
+    playing: false,
+    audioLoading: false,
+    transcript: '',
+    transcriptOpen: false
+  },
+
+  onLoad(options) {
+    this.roundId = Number((options && options.round_id) || 0)
+    this._unloaded = false
+    this.load()
+  },
+
+  onUnload() {
+    this._unloaded = true
+    // 回听播放器是页级资源：离开报告页就停掉销毁，别让声音跨页漂着
+    audio.stop()
+    audio.destroy()
+  },
+
+  load() {
+    const that = this
+    this.setData({ loading: true, failed: false })
+    if (!this.roundId) {
+      this.setData({ loading: false, failed: true })
+      return
+    }
+    api
+      .getRound(this.roundId)
+      .then((res) => {
+        if (that._unloaded) return
+        const round = (res && res.round) || {}
+        if (round.status === 'reviewing') {
+          nav.redirect('/pages/report-load/report-load?round_id=' + that.roundId)
+          return
+        }
+        const report = (res && res.report) || null
+        if (!report) {
+          that.setData({ loading: false, failed: true })
+          return
+        }
+        const module = round.module || (session.getPractice() || {}).module || 'topic'
+        const meta = copy.MODULE_META[module] || copy.MODULE_META.topic
+        session.setReport({ round: round, report: report })
+        that.round = round // 本页自己留一份：session.round 可能被录音页卸载时清掉
+        that.setData({
+          loading: false,
+          failed: false,
+          moduleLabel: meta.label,
+          roundNo: round.round_no || 1,
+          total: Math.round(Number(report.total) || 0),
+          badge: report.badge || '勇敢开口了',
+          dims: parseDims(report.dims),
+          praise: report.praise || '',
+          improvement: report.improvement || '',
+          quote: report.quote || '',
+          nextTip: report.next_tip || '',
+          degraded: !!report.degraded,
+          durationText: fmt.fmtClock(round.duration_sec || 0),
+          hasRefAnswer: !!(report.ref_answer || report.refAnswer),
+          refAnswer: report.ref_answer || report.refAnswer || '',
+          refNotes: parseRefNote(report.ref_note || report.refNote),
+          refOpen: false,
+          hasAudio: Number(round.audio_segments || 0) > 0,
+          audioSegments: Number(round.audio_segments || 0) || 0,
+          playing: false,
+          audioLoading: false,
+          // 转写文本（只读展示）：空说明服务端还没转出来（ASR 关闭/失败），不硬凑内容
+          transcript: String(round.transcript || ''),
+          transcriptOpen: false
+        }, () => {
+          // 雷达图的 canvas 是这次 setData 才渲染出来的：等视图更新完再查节点
+          if (!that._unloaded) that.drawRadar(that.data.dims)
+        })
+      })
+      .catch(() => {
+        if (!that._unloaded) that.setData({ loading: false, failed: true })
+      })
+  },
+
+  /**
+   * 打卡提醒订阅：每轮只问一次，授权结果上报服务端（本版不实发）。
+   * wx.requestSubscribeMessage 必须由点击手势触发——所以放在「完成打卡」的 tap 回调里
+   * 同步调用，弹窗关闭后在 complete 里继续打卡。
+   * @returns {boolean} 是否弹了授权框（弹了就由它负责续跑）
+   */
+  askSubscribe(then) {
+    const tmpl = config.SUBSCRIBE_TMPL_ID
+    if (!tmpl || tmpl.indexOf('REPLACE') === 0) return false
+    let asked = []
+    try {
+      asked = wx.getStorageSync(SUB_KEY) || []
+    } catch (e) {
+      return false
+    }
+    if (!Array.isArray(asked)) asked = []
+    if (asked.indexOf(this.roundId) >= 0) return false
+    try {
+      wx.requestSubscribeMessage({
+        tmplIds: [tmpl],
+        success: (res) => {
+          const accepted = res[tmpl] === 'accept'
+          api.subscription(tmpl, accepted).catch(() => {})
+          asked.push(this.roundId)
+          try {
+            wx.setStorageSync(SUB_KEY, asked.slice(-SUB_KEEP))
+          } catch (e) {
+            /* ignore */
+          }
+        },
+        fail: () => {},
+        complete: () => {
+          if (then) then()
+        }
+      })
+    } catch (e) {
+      return false
+    }
+    return true
+  },
+
+  /** 参考答案内联展开（原 ref-answer 独立页退役） */
+  goRefAnswer() {
+    if (!this.data.hasRefAnswer) return
+    this.setData({ refOpen: !this.data.refOpen })
+  },
+
+  /** 完整文字稿（只读）展开/收起 */
+  toggleTranscript() {
+    if (!this.data.transcript) return
+    this.setData({ transcriptOpen: !this.data.transcriptOpen })
+  },
+
+  /**
+   * 回听本次录音：服务端分段音频要 Authorization 头，InnerAudioContext.src
+   * 带不了 token——先逐段 downloadFile 落临时文件，再交给 utils/audio 连播
+   * （连播语义与退役试听页 1:1：一段结束自动播下一段，任一段失败即停）。
+   */
+  togglePlay() {
+    const that = this
+    if (this.data.audioLoading) return
+    if (this.data.playing) {
+      audio.stop()
+      this.setData({ playing: false })
+      return
+    }
+    if (this._localFiles && this._localFiles.length) {
+      this.startPlayback()
+      return
+    }
+    this.setData({ audioLoading: true })
+    const segs = []
+    const fetch = (n) =>
+      api
+        .downloadRoundAudio(this.roundId, n)
+        .then((path) => {
+          segs.push(path)
+          if (n < that.data.audioSegments) return fetch(n + 1)
+        })
+    fetch(1)
+      .then(() => {
+        if (that._unloaded) return
+        that._localFiles = segs
+        that.setData({ audioLoading: false })
+        that.startPlayback()
+      })
+      .catch(() => {
+        if (that._unloaded) return
+        that.setData({ audioLoading: false, playing: false })
+        wx.showToast({ title: '回听加载失败，请稍后重试', icon: 'none' })
+      })
+  },
+
+  startPlayback() {
+    const that = this
+    this.setData({ playing: true })
+    audio.play(this._localFiles, {
+      onStop: () => that.setData({ playing: false }),
+      onEnded: () => that.setData({ playing: false }),
+      onError: () => {
+        that.setData({ playing: false })
+        wx.showToast({ title: '播放失败，请重试', icon: 'none' })
+      }
+    })
+  },
+
+  /** 五维雷达：canvas 2d，轴序 logic→content→language→reaction→fluency */
+  drawRadar(dims) {
+    if (!dims || dims.length < 3) return
+    const query = wx.createSelectorQuery()
+    query
+      .select('#radar')
+      .fields({ node: true, size: true })
+      .exec((res) => {
+        if (!res || !res[0] || !res[0].node) return
+        const node = res[0].node
+        const width = res[0].width
+        const height = res[0].height
+        const ctx = node.getContext('2d')
+        const dpr = (wx.getWindowInfo && wx.getWindowInfo().pixelRatio) || 2
+        node.width = width * dpr
+        node.height = height * dpr
+        ctx.scale(dpr, dpr)
+
+        const cx = width / 2
+        const cy = height / 2
+        const r = Math.min(width, height) / 2 - 42
+        const n = dims.length
+        const angle = (i) => (Math.PI * 2 * i) / n - Math.PI / 2
+
+        // 网格环
+        ctx.strokeStyle = 'rgba(57, 125, 100, 0.14)'
+        ctx.lineWidth = 1
+        for (let ring = 1; ring <= 3; ring++) {
+          ctx.beginPath()
+          for (let i = 0; i <= n; i++) {
+            const a = angle(i % n)
+            const rr = (r * ring) / 3
+            const x = cx + rr * Math.cos(a)
+            const y = cy + rr * Math.sin(a)
+            if (i === 0) ctx.moveTo(x, y)
+            else ctx.lineTo(x, y)
+          }
+          ctx.stroke()
+        }
+
+        // 轴
+        ctx.strokeStyle = 'rgba(57, 125, 100, 0.10)'
+        for (let i = 0; i < n; i++) {
+          const a = angle(i)
+          ctx.beginPath()
+          ctx.moveTo(cx, cy)
+          ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a))
+          ctx.stroke()
+        }
+
+        const scoreOf = (i) => Math.max(4, Math.min(100, Number(dims[i % n].score) || 0))
+
+        // 分值多边形
+        ctx.beginPath()
+        for (let i = 0; i <= n; i++) {
+          const a = angle(i % n)
+          const rr = (r * scoreOf(i)) / 100
+          const x = cx + rr * Math.cos(a)
+          const y = cy + rr * Math.sin(a)
+          if (i === 0) ctx.moveTo(x, y)
+          else ctx.lineTo(x, y)
+        }
+        ctx.closePath()
+        ctx.fillStyle = 'rgba(57, 125, 100, 0.16)'
+        ctx.fill()
+        ctx.strokeStyle = '#397D64'
+        ctx.lineWidth = 2
+        ctx.stroke()
+
+        // 数据点 + 轴标签
+        for (let i = 0; i < n; i++) {
+          const a = angle(i)
+          const rr = (r * scoreOf(i)) / 100
+          ctx.beginPath()
+          ctx.arc(cx + rr * Math.cos(a), cy + rr * Math.sin(a), 3, 0, Math.PI * 2)
+          ctx.fillStyle = '#397D64'
+          ctx.fill()
+
+          const lx = cx + (r + 14) * Math.cos(a)
+          const ly = cy + (r + 12) * Math.sin(a)
+          ctx.font = '12px sans-serif'
+          ctx.textBaseline = 'middle'
+          if (Math.abs(Math.cos(a)) < 0.35) {
+            ctx.textAlign = 'center'
+          } else {
+            ctx.textAlign = Math.cos(a) > 0 ? 'left' : 'right'
+          }
+          ctx.fillStyle = 'rgba(23, 46, 37, 0.72)'
+          ctx.fillText(dims[i].label + ' ' + dims[i].score, lx, ly)
+        }
+      })
+  },
+
+  /** 按建议再练一次：同题新建一轮。页面栈快满时自动改为替换当前页（见 utils/nav.js） */
+  retrySame() {
+    if (this._navigating) return
+    const round = this.round || session.getRound() || {}
+    if (!round.ref_id) {
+      wx.showToast({ title: '题目信息缺失，请回首页重新选择', icon: 'none' })
+      return
+    }
+    this._navigating = true
+    nav.push('/pages/record/record?module=' + (round.module || 'topic') + '&ref_id=' + round.ref_id, () => {
+      this._navigating = false
+    })
+  },
+
+  doCheckin() {
+    if (this.data.checkinDone || this.data.submitted) return
+    if (this.askSubscribe(() => this.doCheckinRequest())) return
+    this.doCheckinRequest()
+  },
+
+  doCheckinRequest() {
+    if (this.data.checkinDone || this.data.submitted) return
+    const that = this
+    this.setData({ submitted: true })
+    wx.showLoading({ title: '打卡中', mask: true })
+    api
+      .checkinRound(this.roundId)
+      .then((res) => {
+        wx.hideLoading()
+        if (that._unloaded) return
+        const round = that.round || session.getRound() || {}
+        const meta = copy.MODULE_META[round.module] || copy.MODULE_META.topic
+        session.setCheckin({
+          roundId: that.roundId,
+          streak: (res && res.streak) || 0,
+          totalDays: (res && res.total_days) || 0,
+          already: !!(res && res.already),
+          moduleLabel: meta.label,
+          durationText: that.data.durationText,
+          durationSec: round.duration_sec || 0
+        })
+        that.setData({ checkinDone: true })
+        // 自选材料（PRD §2.2）：正文仅本次练习内存使用——完成打卡即清空（内存快照 + 题库缓存两处）
+        const practice = session.getPractice()
+        if (practice && practice.custom) {
+          session.clearPractice()
+          session.clearCachedRef('story:0')
+        }
+        nav.push('/pages/checkin/checkin', () => {
+          // 没跳过去（极少见）：允许再点
+          if (!that._unloaded) that.setData({ submitted: false })
+        })
+      })
+      .catch((err) => {
+        wx.hideLoading()
+        if (that._unloaded) return
+        that.setData({ submitted: false })
+        wx.showToast({ title: (err && err.message) || '打卡失败，请重试', icon: 'none' })
+      })
+  },
+
+  goHome() {
+    wx.switchTab({ url: '/pages/home/home' })
+  },
+
+  onRetry() {
+    this.load()
+  },
+
+  onShareAppMessage() {
+    return {
+      title: 'AI 给我的表达打了 ' + this.data.total + ' 分，你也来试试',
+      path: '/pages/home/home'
+    }
+  }
+})

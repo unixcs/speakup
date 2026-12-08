@@ -1,0 +1,198 @@
+<view class="page">
+  <view class="page-head">
+    <view class="page-title">我的</view>
+  </view>
+
+  <!-- 用户卡 -->
+  <view class="hero user-hero">
+    <view class="astro">
+      <view class="ar ar1"></view><view class="ar ar2"></view><view class="ar ar3"></view><view class="ar ar4"></view>
+    </view>
+    <view class="hero-overline">{{failed ? '连接失败' : (user ? '已登录' : (loading ? '正在登录…' : '未登录'))}}</view>
+    <view class="user-row">
+      <view class="avatar">{{avatarText}}</view>
+      <view class="user-main">
+        <view class="user-name" bindtap="editNickname">
+          <text>{{nickname || '未设置昵称'}}</text>
+          <text class="edit-ico" wx:if="{{user}}">✎</text>
+        </view>
+        <view class="user-sub" wx:if="{{failed}}" bindtap="onRetry">加载失败，点击重试</view>
+        <!-- 会员到期时间：预留累加（多次兑换后取 quota.member_until 最新值） -->
+        <view class="user-sub member-badge" wx:elif="{{isMember}}">会员有效期至 {{memberUntil}}</view>
+        <view class="user-sub" wx:elif="{{quotaPill}}">{{quotaPill}}</view>
+        <view class="user-sub" wx:else>正在加载…</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 门禁态（批次E 并入）：未激活且试用用尽时给激活引导；接口无 403 风险，仅轻提示 -->
+  <view class="card gate-soft" wx:if="{{gate && gate.locked}}">
+    <view class="gate-soft-main">
+      <view class="gate-soft-title">🔒 内容已上锁</view>
+      <view class="gate-soft-desc">免费试用已用完，激活会员解锁全部练习与 AI 点评</view>
+    </view>
+    <button class="btn btn-primary btn-sm gate-soft-btn" bindtap="goMember">激活会员</button>
+  </view>
+
+  <!-- 额度卡 -->
+  <view class="card">
+    <view class="quota-row">
+      <text class="quota-label">{{quotaFailed ? '剩余次数' : quotaLabel}}</text>
+      <text class="quota-value" wx:if="{{!quotaFailed}}">{{quotaLeft}}<text class="quota-total"> / {{quotaTotal}} 次</text></text>
+      <text class="quota-failed" wx:else bindtap="onRetry">加载失败，点击重试</text>
+    </view>
+    <view class="divider"></view>
+    <view class="bar mt24" wx:if="{{!quotaFailed}}">
+      <view class="bar-fill bar-fill-green" style="width: {{quotaPercent}}%"></view>
+    </view>
+    <view class="quota-note">{{quotaFailed ? '暂时拿不到次数信息，请稍后重试' : (isMember ? '会员有效期至 ' + memberUntil + '，每天 10 次' : '免费次数只有 1 次，用完即止，卸载重装也不会重置')}}</view>
+    <view class="quota-actions">
+      <button class="btn btn-ghost btn-flex btn-sm" bindtap="showRules">次数怎么算</button>
+      <button class="btn btn-primary btn-flex btn-sm" bindtap="goMember">输入激活码</button>
+    </view>
+  </view>
+
+  <!-- 我的训练数据 -->
+  <view class="sec">
+    <view class="sec-title">我的练习数据</view>
+    <view class="sec-more" bindtap="goHistory">练习记录 ›</view>
+  </view>
+  <view class="card metrics">
+    <view class="metric">
+      <view class="metric-num">{{totalRounds}}</view>
+      <view class="metric-label">练习轮次</view>
+    </view>
+    <view class="metric-line"></view>
+    <view class="metric">
+      <view class="metric-num">{{totalDays}}</view>
+      <view class="metric-label">打卡天数</view>
+    </view>
+    <view class="metric-line"></view>
+    <view class="metric">
+      <view class="metric-num metric-orange">{{avgScore}}</view>
+      <view class="metric-label">平均分</view>
+    </view>
+  </view>
+
+  <!-- 我的入口（批次E 四行改版 D7）：激活会员 → member；收藏 → favorites 占位；历史记录 → growth；联系我们 → 反馈渠道说明 -->
+  <view class="card card-flat">
+    <view class="set-item" bindtap="goMember" hover-class="set-press">
+      <view class="set-icon">👑</view>
+      <view class="set-main">
+        <view class="set-title">激活会员</view>
+        <view class="set-desc">权益说明与激活码输入</view>
+      </view>
+      <view class="set-arrow">›</view>
+    </view>
+    <view class="set-item" bindtap="goFavorites" hover-class="set-press">
+      <view class="set-icon">⭐</view>
+      <view class="set-main">
+        <view class="set-title">我的收藏</view>
+        <view class="set-desc">想再练的题目与场景都在这里</view>
+      </view>
+      <view class="set-arrow">›</view>
+    </view>
+    <view class="set-item" bindtap="goHistory" hover-class="set-press">
+      <view class="set-icon">📈</view>
+      <view class="set-main">
+        <view class="set-title">历史记录</view>
+        <view class="set-desc">练习记录与打卡日历</view>
+      </view>
+      <view class="set-arrow">›</view>
+    </view>
+    <view class="set-item" bindtap="showContact" hover-class="set-press">
+      <view class="set-icon">📮</view>
+      <view class="set-main">
+        <view class="set-title">联系我们</view>
+        <view class="set-desc">反馈问题、获取激活码</view>
+      </view>
+      <view class="set-arrow">›</view>
+    </view>
+  </view>
+
+  <!-- 计费规则（PRD §4） -->
+  <view class="sec">
+    <view class="sec-title">次数规则</view>
+  </view>
+  <view class="card">
+    <view class="rule-row" wx:for="{{rules}}" wx:key="*this">
+      <text class="rule-dot">·</text>
+      <text class="rule-text">{{item}}</text>
+    </view>
+  </view>
+
+  <!-- 练习提醒：模板 id 与服务端实发都就绪才放出（config.REMIND_READY） -->
+  <block wx:if="{{remindReady}}">
+  <view class="sec">
+    <view class="sec-title">练习提醒</view>
+  </view>
+  <view class="card">
+    <view class="remind-row">
+      <view class="remind-main">
+        <view class="remind-title">练完提醒我练下一次</view>
+        <view class="remind-desc">{{remindTip}}</view>
+      </view>
+      <switch checked="{{remindOn}}" color="#397D64" bindchange="onRemindChange" />
+    </view>
+    <view class="row">
+      <view class="row-label">提醒时间</view>
+      <view class="row-value" bindtap="changeRemindTime">{{remindTime}} ›</view>
+    </view>
+  </view>
+  </block>
+
+  <!-- 帮助与设置 -->
+  <view class="sec">
+    <view class="sec-title">帮助与设置</view>
+  </view>
+  <view class="card card-flat">
+    <!-- 微信原生「意见反馈」页：不依赖任何后台配置，用户能发文字和截图 -->
+    <button class="set-btn" open-type="feedback" hover-class="set-press">
+      <view class="set-item">
+        <view class="set-icon">💬</view>
+        <view class="set-main">
+          <view class="set-title">意见反馈</view>
+          <view class="set-desc">点评不准、体验问题欢迎告诉我们</view>
+        </view>
+        <view class="set-arrow">›</view>
+      </view>
+    </button>
+    <view class="set-item">
+      <view class="set-icon">🆔</view>
+      <view class="set-main">
+        <view class="set-title">账号 ID</view>
+        <!-- 长按即可选中复制，不调用剪贴板接口 -->
+        <view class="set-desc"><text user-select="{{true}}">{{accountId || '登录后显示'}}</text></view>
+      </view>
+    </view>
+    <view class="set-item" bindtap="showAbout">
+      <view class="set-icon">ℹ️</view>
+      <view class="set-main">
+        <view class="set-title">关于九言</view>
+        <view class="set-desc">AI 生成内容说明与算法备案信息</view>
+      </view>
+      <view class="set-arrow">›</view>
+    </view>
+    <view class="set-item" bindtap="showPrivacy">
+      <view class="set-icon">🔒</view>
+      <view class="set-main">
+        <view class="set-title">隐私说明</view>
+        <view class="set-desc">我们收集什么、不收集什么</view>
+      </view>
+      <view class="set-arrow">›</view>
+    </view>
+    <view class="set-item" bindtap="clearCache">
+      <view class="set-icon">🧹</view>
+      <view class="set-main">
+        <view class="set-title">清理本地缓存</view>
+        <view class="set-desc">不影响云端记录与会员权益</view>
+      </view>
+      <view class="set-arrow">›</view>
+    </view>
+  </view>
+
+  <view class="foot">
+    <view>{{appName}} · {{version}}</view>
+    <view class="foot-sub">训练素材来自「21天张口就能说训练营」</view>
+  </view>
+</view>

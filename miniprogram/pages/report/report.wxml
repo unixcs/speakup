@@ -1,0 +1,124 @@
+<view class="page page-with-cta">
+  <view class="page-head">
+    <view class="head-left">AI 表达教练 · {{moduleLabel}}</view>
+    <view class="pill">第 {{roundNo}} 轮</view>
+  </view>
+  <view class="declare">本报告由 AI 生成，仅供参考，可能存在不准确或错误</view>
+
+  <!-- 加载中：不渲染「假报告」（总分 0 / 兜底点评），请求回来之前只给加载提示 -->
+  <view class="card empty" wx:if="{{loading}}">正在读取点评…</view>
+
+  <view class="card empty" wx:elif="{{failed}}">
+    <view>点评加载失败</view>
+    <button class="btn btn-ghost btn-sm mt16" bindtap="onRetry">重新加载</button>
+  </view>
+
+  <block wx:else>
+    <!-- 总分 + 五维 -->
+    <view class="card score-card">
+      <view class="score-top">
+        <view class="badge"><text class="badge-star">✦</text><text>{{badge}}</text></view>
+        <view class="total">{{total}}<text class="total-unit">分</text></view>
+      </view>
+      <view class="dims">
+        <canvas type="2d" id="radar" class="radar" wx:if="{{dims.length >= 3}}"></canvas>
+        <block wx:else>
+          <view class="dim" wx:for="{{dims}}" wx:key="key">
+            <view class="dim-label">{{item.label}}</view>
+            <view class="bar dim-bar">
+              <view class="bar-fill" style="width: {{item.percent}}%"></view>
+            </view>
+            <view class="dim-score">{{item.score}}</view>
+          </view>
+        </block>
+        <view class="empty empty-sm" wx:if="{{!dims.length}}">这次点评没有给出分项得分</view>
+      </view>
+      <view class="degraded" wx:if="{{degraded}}">这次有几项没能打分，建议基于已完成的部分给出</view>
+    </view>
+
+    <!-- 做得好 + 改进 -->
+    <view class="card">
+      <view class="block-head">
+        <text class="block-ico">✅</text>
+        <text class="block-title">这次做得好</text>
+      </view>
+      <!-- 服务端没给出时用中性说明，别拿一句通用话冒充 AI 点评 -->
+      <view class="prose block-body">{{praise || '这次点评没有给出「做得好」部分'}}</view>
+
+      <view class="block-head mt32">
+        <text class="block-ico">💡</text>
+        <text class="block-title">最重要的一个改进</text>
+      </view>
+      <view class="prose block-body">{{improvement || '这次点评没有给出改进建议'}}</view>
+    </view>
+
+    <!-- 原话摘录 -->
+    <view class="card quote-card" wx:if="{{quote}}">
+      <view class="quote-label">你的原话 · AI 摘录</view>
+      <view class="quote-text">{{quote}}</view>
+    </view>
+
+    <!-- 回听本次录音（2026-12-07 拍板⑥，免费；分段下载后本地连播） -->
+    <view class="card listen-card" wx:if="{{hasAudio}}">
+      <view class="block-head">
+        <text class="block-ico">🎧</text>
+        <text class="block-title">回听本次录音</text>
+        <view class="listen-duration">{{durationText}}</view>
+      </view>
+      <button
+        class="btn {{playing ? 'btn-ghost' : 'btn-primary'}} btn-block listen-btn"
+        bindtap="togglePlay"
+        disabled="{{audioLoading}}">
+        {{audioLoading ? '正在加载录音…' : playing ? '停止播放' : '播放本次录音'}}
+      </button>
+    </view>
+
+    <!-- 完整文字稿（只读；空 = 服务端转写未产出，不硬凑） -->
+    <view class="card ref-entry transcript-card" wx:if="{{transcript}}">
+      <view class="ref-main" bindtap="toggleTranscript">
+        <view class="ref-text">
+          <view class="ref-title">📝 完整文字稿</view>
+          <view class="ref-desc">你这一轮说过的话（只读）</view>
+        </view>
+        <view class="ref-arrow {{transcriptOpen ? 'ref-arrow-open' : ''}}">›</view>
+      </view>
+      <view class="ref-body" wx:if="{{transcriptOpen}}">
+        <view class="prose transcript-text">{{transcript}}</view>
+      </view>
+    </view>
+
+    <!-- 下一轮提示 -->
+    <view class="card next-card" wx:if="{{nextTip}}">
+      <view class="next-head"><text class="block-ico">💡</text><text>下一轮提示</text></view>
+      <view class="next-body">{{nextTip}}</view>
+    </view>
+
+    <!-- 参考答案（内联折叠） -->
+    <view class="card ref-entry" wx:if="{{hasRefAnswer}}">
+      <view class="ref-main" bindtap="goRefAnswer">
+        <view class="ref-text">
+          <view class="ref-title">📖 参考答案</view>
+          <view class="ref-desc">看看可以怎么讲（示范，不是标准答案）</view>
+        </view>
+        <view class="ref-arrow {{refOpen ? 'ref-arrow-open' : ''}}">›</view>
+      </view>
+      <view class="ref-body" wx:if="{{refOpen}}">
+        <view class="prose">{{refAnswer}}</view>
+        <view class="ref-note" wx:for="{{refNotes}}" wx:key="*this">{{item}}</view>
+      </view>
+    </view>
+
+    <view class="foot-note">本轮时长 {{durationText}} · 记录已保存到成长</view>
+  </block>
+
+  <!-- 底部操作只在报告真正加载出来后才显示：否则按钮拿到的是上一份报告的轮次 -->
+  <view class="cta-bar report-cta" wx:if="{{!loading && !failed}}">
+    <view class="cta-row">
+      <button class="btn btn-ghost btn-flex" bindtap="retrySame">按建议再练一次</button>
+      <button class="btn btn-primary btn-flex" bindtap="doCheckin" disabled="{{submitted}}">
+        {{checkinDone ? '今日已打卡' : '完成打卡 →'}}
+      </button>
+    </view>
+    <button class="btn btn-ghost btn-block mt16" bindtap="goHome">回到首页</button>
+  </view>
+</view>

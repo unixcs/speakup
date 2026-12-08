@@ -1,0 +1,73 @@
+<view class="page page-with-cta">
+  <view class="page-head">
+    <view class="head-left">{{moduleLabel}}</view>
+    <view class="pill" wx:if="{{module === 'scene'}}">{{sceneIndex > 0 ? '第 ' + sceneIndex + ' / ' + sceneTotal + ' 题' : '准备好就开口'}}</view>
+    <view class="pill" wx:else>{{limited ? '准备中' : '准备好就开口'}}</view>
+  </view>
+
+  <view class="hero">
+    <view class="astro">
+      <view class="ar ar1"></view><view class="ar ar2"></view><view class="ar ar3"></view><view class="ar ar4"></view>
+    </view>
+    <view class="hero-overline">准备表达</view>
+    <view class="hero-title">{{hero.title}}</view>
+    <view class="hero-sub">{{hero.sub}}</view>
+  </view>
+
+  <!-- 题目卡：与录音页同款，题干不再挤在页首的小字里 -->
+  <view class="card topic-card" wx:if="{{snapshot}}">
+    <text class="topic-tag">{{module === 'scene' ? '场景' : '话题'}}</text>
+    <view class="topic-title">{{snapshot.body || snapshot.title}}</view>
+  </view>
+
+  <!-- 加载中 / 加载失败：放在倒计时卡的位置，别让按钮莫名其妙是灰的 -->
+  <view class="card empty empty-sm" wx:elif="{{loading}}">题目加载中…</view>
+  <view class="card empty empty-sm" wx:else>
+    <view>题目加载失败</view>
+    <button class="btn btn-ghost btn-sm mt16" bindtap="onRetry">重新加载</button>
+  </view>
+
+  <view class="card count-card" wx:if="{{limited && !failed}}">
+    <view class="count-num">{{loading ? '…' : countdown}}</view>
+    <view class="count-note">{{loading ? '正在加载题目…' : '倒计时结束后自动进入录音页，题目会一直显示在录音页顶部'}}</view>
+  </view>
+  <view class="card count-card" wx:elif="{{!failed}}">
+    <view class="count-unlimited">{{loading ? '…' : '准备不限时'}}</view>
+    <view class="count-note">{{loading ? '正在加载题目…' : unlimitedNote}}</view>
+  </view>
+
+  <!-- 场景模拟（PRD 2.4 详情页）：对方开场绿卡 + 提示要点 + 换一题 -->
+  <view class="card" wx:if="{{module === 'scene' && snapshot.opener}}">
+    <view class="card-title">对方开场</view>
+    <view class="quote-box">{{snapshot.opener}}</view>
+    <view class="tip tip-mint mt24" wx:if="{{snapshot.tips.length}}">
+      <text>🎯</text>
+      <view class="tip-lines">
+        <view wx:for="{{snapshot.tips}}" wx:key="*this">· {{item}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 换一题（与话题页「换一道题」同款描边按钮；同大类只剩一题时点了给 toast） -->
+  <view
+    class="scene-change {{switchingScene ? 'scene-change-press' : ''}}"
+    wx:if="{{module === 'scene' && snapshot}}"
+    bindtap="switchScene"
+    hover-class="scene-change-press"
+  >{{switchingScene ? '换题中…' : '换一题'}}</view>
+
+  <view class="card" wx:if="{{directions.length}}">
+    <view class="card-title">脑袋空白时的展开方向</view>
+    <view class="dir" wx:for="{{directions}}" wx:key="*this">
+      <text class="dir-check">✓</text>
+      <text class="dir-text">{{item}}</text>
+    </view>
+    <view class="prep-tip">{{prepTip}}</view>
+  </view>
+
+  <view class="cta-bar">
+    <button class="btn btn-primary btn-block" wx:if="{{limited}}" bindtap="skip" disabled="{{loading || failed || leaving || !snapshot}}">跳过准备，直接开口 →</button>
+    <button class="btn btn-primary btn-block" wx:elif="{{module === 'scene'}}" bindtap="onStart" disabled="{{loading || failed || leaving || !snapshot}}">开始回应 →</button>
+    <button class="btn btn-primary btn-block" wx:else bindtap="onStart" disabled="{{loading || failed || leaving || !snapshot}}">准备好了，开始录音 →</button>
+  </view>
+</view>

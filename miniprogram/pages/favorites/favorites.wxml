@@ -1,0 +1,9 @@
+<view class="page">
+  <!-- 空态占位：收藏功能未上线（批次E 拍板 D7），入口先通，防死链 -->
+  <view class="card fav-empty">
+    <view class="fav-ico">☆</view>
+    <view class="fav-title">收藏功能即将上线</view>
+    <view class="fav-desc">以后可以在这里收藏你喜欢的题目、故事和场景，练过的、想再练的都能一键找回</view>
+    <button class="btn btn-primary btn-sm fav-btn" bindtap="goHome">去练一轮</button>
+  </view>
+</view>

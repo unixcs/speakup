@@ -1,0 +1,152 @@
+<view class="page">
+  <view class="page-head">
+    <view class="page-title">成长</view>
+    <view class="pill">{{streak > 0 ? '已连续打卡 ' + streak + ' 天' : '还没有打卡记录'}}</view>
+  </view>
+
+  <!-- 首次加载失败：整页失败态（别在下面铺一屏「0 天 / 还没有记录」的假空态） -->
+  <view class="card fail-card" wx:if="{{failed && !hasData}}">
+    <view class="fail-title">成长数据加载失败</view>
+    <view class="fail-desc">请检查网络后重试</view>
+    <button class="btn btn-primary btn-sm mt16" bindtap="onRetry">重新加载</button>
+  </view>
+
+  <!-- 门禁未激活卡（批次D）：试用用尽时成长接口 403，整页只出这张卡 -->
+  <view class="card gate-card" wx:elif="{{gate.locked}}">
+    <view class="gate-ico">🔒</view>
+    <view class="gate-title">开启表达练习</view>
+    <view class="gate-desc">激活会员后解锁成长记录、打卡日历与 21 天计划</view>
+    <button class="btn btn-primary gate-btn" bindtap="goActivate">激活会员</button>
+  </view>
+
+  <block wx:elif="{{!loading || hasData}}">
+    <!-- 已有内容、这次刷新失败：顶部轻提示 -->
+    <view class="notice" wx:if="{{failed}}" bindtap="onRetry">刷新失败，显示的可能不是最新 · 点击重试</view>
+
+    <!-- 试用余量轻提示（门禁开 + 未激活 + 还有免费次数）：内容照常放行 -->
+    <view class="trial-tip" wx:if="{{gate.showTrial}}">新用户福利：还剩 {{gate.trialLeft}} 次免费 AI 点评 · <text class="trial-link" bindtap="goActivate">激活会员不限次</text></view>
+
+    <view class="hero">
+      <view class="astro">
+        <view class="ar ar1"></view><view class="ar ar2"></view><view class="ar ar3"></view><view class="ar ar4"></view>
+      </view>
+      <view class="hero-overline">你的表达训练轨迹</view>
+      <view class="hero-title">{{streak > 0 ? '坚持 ' + streak + ' 天，每次开口都算数' : '今天开口，每次都算数'}}</view>
+      <view class="hero-sub">{{streak > 0 ? '连续打卡 ' + streak + ' 天 · ' : ''}}完成练习 {{totalRounds}} 轮</view>
+    </view>
+
+    <!-- 21 天计划 -->
+    <view class="card plan-row" wx:if="{{plan.started}}">
+      <view class="plan-left"><text class="plan-emoji">🗓️</text><text class="plan-text">21 天计划 · 第 {{plan.day}} / {{plan.totalDays}} 天</text></view>
+      <view class="plan-end">至 {{plan.endDate}}</view>
+    </view>
+    <view class="card plan-row plan-row-off" wx:else bindtap="startPlanTap">
+      <view class="plan-left"><text class="plan-emoji">🗓️</text><text class="plan-text">21 天表达计划 · 今天开始</text></view>
+      <view class="plan-end plan-cta">开始 ›</view>
+    </view>
+
+    <!-- 三指标 -->
+    <view class="card metrics">
+      <view class="metric">
+        <view class="metric-num">{{streak}}</view>
+        <view class="metric-label">连续打卡</view>
+      </view>
+      <view class="metric-line"></view>
+      <view class="metric">
+        <view class="metric-num">{{totalRounds}}</view>
+        <view class="metric-label">练习轮次</view>
+      </view>
+      <view class="metric-line"></view>
+      <view class="metric">
+        <view class="metric-num metric-orange">{{avgScore}}</view>
+        <view class="metric-label">平均分</view>
+      </view>
+    </view>
+
+    <!-- 近 7 天趋势 -->
+    <view class="sec">
+      <view class="sec-title">近 7 天得分趋势</view>
+      <view class="sec-more">每天一次，看得见的进步</view>
+    </view>
+    <view class="card trend-card" wx:if="{{hasTrend}}">
+      <view class="trend-row" wx:for="{{trend}}" wx:key="date">
+        <view class="trend-day {{item.isToday ? 'trend-day-today' : ''}}">{{item.label}}</view>
+        <view class="bar trend-bar">
+          <view class="bar-fill trend-fill" style="width: {{item.percent}}%"></view>
+        </view>
+        <view class="trend-score">{{item.score === null ? '·' : item.score}}</view>
+      </view>
+      <view class="trend-note">分数取当天最高一轮，空白表示当天没练</view>
+    </view>
+    <view class="card empty empty-sm" wx:elif="{{!loading && !failed}}">坚持两天就能看到趋势图，先去练一轮</view>
+
+    <!-- 练习记录 -->
+    <view class="sec">
+      <view class="sec-title">练习记录</view>
+      <view class="sec-more">{{shownHistory.length}} 条</view>
+    </view>
+    <scroll-view class="chips" scroll-x enhanced show-scrollbar="{{false}}" wx:if="{{histChips.length > 1}}">
+      <view
+        class="chip {{activeHistChip === item.name ? 'chip-on' : ''}}"
+        wx:for="{{histChips}}"
+        wx:key="name"
+        data-chip="{{item.name}}"
+        bindtap="tapHistChip"
+      >{{item.name}}</view>
+    </scroll-view>
+    <view class="card hist-card" wx:if="{{shownHistory.length}}">
+      <view
+        class="hist-item"
+        wx:for="{{shownHistory}}"
+        wx:key="id"
+        data-id="{{item.id}}"
+        bindtap="goHistoryItem"
+      >
+        <view class="hist-main">
+          <view class="hist-title">{{item.title}}</view>
+          <view class="hist-sub">{{item.moduleLabel}} · {{item.date}}</view>
+        </view>
+        <view class="hist-score">{{item.score}}</view>
+      </view>
+    </view>
+    <view class="card empty empty-sm" wx:elif="{{historyFailed}}" bindtap="onRetryHistory">练习记录加载失败，点击重试</view>
+    <view class="card empty empty-sm" wx:elif="{{!loading && !failed}}">{{activeHistChip === '全部' ? '还没有练习记录，完成第一轮就出现在这里' : '这个模块还没有练习记录'}}</view>
+
+    <view class="sec">
+      <view class="sec-title">打卡日历</view>
+      <view class="sec-more" bindtap="showLegend">怎么看 ›</view>
+    </view>
+
+    <view class="card cal-card {{monthLoading ? 'cal-loading' : ''}}">
+      <view class="cal-head">
+        <view class="cal-nav" bindtap="prevMonth">‹</view>
+        <view class="cal-month">{{monthLabel}}</view>
+        <view class="cal-nav {{canNext ? '' : 'cal-nav-off'}}" bindtap="nextMonth">›</view>
+      </view>
+
+      <view class="cal-week">
+        <view class="cal-week-i" wx:for="{{weekHeads}}" wx:key="*this">{{item}}</view>
+      </view>
+
+      <view class="cal-grid">
+        <view class="cal-cell" wx:for="{{cells}}" wx:key="key">
+          <view wx:if="{{item.blank}}" class="cal-blank"></view>
+          <view wx:else class="cal-day {{item.cls}} {{item.today ? 'cal-today' : ''}}">{{item.day}}</view>
+        </view>
+      </view>
+
+      <view class="cal-legend">
+        <view class="legend-item"><view class="legend-dot legend-checked"></view><text>已打卡</text></view>
+        <view class="legend-item"><view class="legend-dot legend-plan"></view><text>计划内未练</text></view>
+        <view class="legend-item"><view class="legend-dot legend-today"></view><text>今天</text></view>
+      </view>
+    </view>
+
+    <view class="tip">
+      <text>💡</text>
+      <text>打卡按自然日统计：完成一次 AI 点评后点「完成打卡」，一天只记一次。</text>
+    </view>
+  </block>
+
+  <view class="card empty" wx:else>正在读取成长数据…</view>
+</view>

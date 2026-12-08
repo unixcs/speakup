@@ -1,0 +1,458 @@
+/* app.wxss · 全局样式 token 与公共类
+ * 视觉基准：2026-12-02 UIv2 拍板（正本色板）——主色翡翠绿 #397D64 / 图标深绿 #23604E /
+ * 页面底 #F2F6F3 / 主文字 #172E25 / 副文字 #52655B / 推荐卡浅薄荷 #E2F0E9
+ * 全部页面复用这里的 CSS 自定义属性，页面 wxss 只写差异化布局。
+ * 注：批次 C 收尾已把旧品牌绿系 / 旧暖底 / 旧墨色（rgb 三元组硬编码）全部换成 token 或新色值，
+ *     相关 grep 已零命中；页面 wxss/js 里非品牌的手工取色仍待逐页铺开时统一。
+ */
+page {
+  --green: #397D64;
+  --green-deep: #2C6350;
+  --brand: #23604E;
+  --green-soft: rgba(57, 125, 100, 0.12);
+  --bg: #F2F6F3;
+  --card: #FFFFFF;
+  --mint-card: #E2F0E9;
+  --ink: #172E25;
+  --orange: #E8A33D;
+  --orange-deep: #7A4E0B; /* 琥珀语境的文字：对齐 demo 的 --accent-text（浅底上 6.3:1）；原 #C8791F 在白底上只有 3.4:1 */
+  --mint: #DDE7DA;
+  --mint-2: #E8F0E5;
+  --sand: #EFE2D3;
+  --tan: #F4E8D2;
+  --blue-soft: #DDE2EE;
+  --line: rgba(23, 46, 37, 0.1);
+  --text: #172E25;
+  --muted: #52655B;
+  --radius: 24rpx;
+
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  font-size: 28rpx;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+view, text, scroll-view, button, input, textarea, canvas {
+  box-sizing: border-box;
+}
+
+/* ---------- 页面骨架 ---------- */
+.page {
+  min-height: 100vh;
+  padding: 16rpx 32rpx 48rpx;
+  /* 滚到底时别贴到 Home 指示条：先写静态值再用 env() 覆盖 */
+  padding-bottom: calc(48rpx + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+.page-with-cta {
+  padding-bottom: 260rpx;
+  /* 先写静态值再用 env() 覆盖：老内核不支持 env() 时保留静态值 */
+  padding-bottom: calc(260rpx + env(safe-area-inset-bottom));
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12rpx 0 24rpx;
+}
+
+.page-title {
+  font-size: 56rpx;
+  font-weight: 800;
+  letter-spacing: 2rpx;
+  color: var(--green);
+}
+
+.head-left {
+  font-size: 26rpx;
+  color: rgba(23, 46, 37, 0.72);
+}
+
+.pill {
+  padding: 10rpx 26rpx;
+  border-radius: 999rpx;
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 24rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pill-ghost {
+  background: transparent;
+  border: 2rpx solid rgba(57, 125, 100, 0.28);
+}
+
+/* ---------- Hero 卡（浅绿大标题卡） ---------- */
+.hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--mint);
+  padding: 34rpx 34rpx 38rpx;
+  margin-bottom: 8rpx;
+}
+
+.hero-sand { background: var(--sand); }
+.hero-tan { background: #EADFCB; }
+.hero-mint { background: var(--mint); }
+
+.hero-overline {
+  font-size: 26rpx;
+  color: var(--green-deep);
+}
+
+.hero-title {
+  margin-top: 6rpx;
+  font-size: 52rpx;
+  line-height: 1.32;
+  font-weight: 800;
+  color: var(--green);
+  letter-spacing: 1rpx;
+}
+
+.hero-sub {
+  margin-top: 10rpx;
+  font-size: 26rpx;
+  color: rgba(23, 46, 37, 0.68);
+  padding-right: 120rpx;
+}
+
+/* 装饰用八角星，纯 CSS */
+.astro {
+  position: absolute;
+  right: 28rpx;
+  top: 46rpx;
+  width: 150rpx;
+  height: 150rpx;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.astro .ar {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3rpx;
+  height: 148rpx;
+  margin-left: -1.5rpx;
+  margin-top: -74rpx;
+  background: rgba(57, 125, 100, 0.3);
+  border-radius: 3rpx;
+}
+
+.ar1 { transform: rotate(0deg); }
+.ar2 { transform: rotate(45deg); }
+.ar3 { transform: rotate(90deg); }
+.ar4 { transform: rotate(135deg); }
+
+/* ---------- 卡片 ---------- */
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 30rpx 32rpx;
+  margin-top: 24rpx;
+}
+
+.card-flat {
+  padding: 8rpx 32rpx;
+}
+
+.card-title {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: var(--green);
+  margin-bottom: 16rpx;
+}
+
+/* 标签行 */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 0;
+  border-bottom: 2rpx solid var(--line);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.row-label {
+  font-size: 28rpx;
+  color: var(--muted);
+}
+
+.row-value {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--green);
+  text-align: right;
+}
+
+/* ---------- 区块标题 ---------- */
+.sec {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 40rpx 0 18rpx;
+}
+
+.sec-title {
+  font-size: 36rpx;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.sec-more {
+  font-size: 24rpx;
+  color: var(--muted);
+}
+
+/* ---------- 按钮 ---------- */
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 96rpx;
+  padding: 0 32rpx;
+  border-radius: 999rpx;
+  font-size: 32rpx;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  border: none;
+  margin: 0;
+}
+
+.btn::after {
+  border: none;
+}
+
+.btn-primary {
+  background: var(--green);
+  color: #FFFFFF;
+}
+
+.btn-orange {
+  background: var(--orange);
+  color: #FFFFFF;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--green);
+  border: 2rpx solid rgba(57, 125, 100, 0.32);
+}
+
+.btn-white {
+  background: #FFFFFF;
+  color: var(--green);
+}
+
+/* app.json 的 style:v2 给 button 写了 button:not([size=mini]){width:184px}，权重压过 .btn-block：
+ * 通栏按钮一直只有 184px 宽，文字会折行。用同权重的类型选择器 + 靠后声明赢回来 */
+button.btn-block { width: 100%; }
+.btn-flex { flex: 1; }
+.btn-sm { height: 76rpx; font-size: 28rpx; padding: 0 30rpx; }
+
+.btn[disabled] {
+  opacity: 0.45;
+}
+
+/* 底部操作条 */
+.cta-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  gap: 20rpx;
+  padding: 18rpx 32rpx 24rpx;
+  padding: 18rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(242, 246, 243, 0) 0%, var(--bg) 46%);
+}
+
+/* ---------- 提示条 ---------- */
+.tip {
+  display: flex;
+  gap: 12rpx;
+  margin-top: 24rpx;
+  padding: 22rpx 26rpx;
+  border-radius: 20rpx;
+  background: var(--tan);
+  font-size: 26rpx;
+  line-height: 1.65;
+  color: #6E5A38;
+}
+
+.tip-tan {
+  background: var(--tan);
+  color: #6E5A38;
+}
+
+/* 页面底部小字说明 / 返回入口 */
+.note {
+  margin: 26rpx 4rpx 0;
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.foot-link {
+  margin-top: 30rpx;
+  text-align: center;
+  font-size: 25rpx;
+  color: var(--green);
+}
+
+.tip-lines {
+  flex: 1;
+}
+
+.tip-mint {
+  background: var(--mint-2);
+  color: #33544A;
+}
+
+.mute-note {
+  margin-top: 36rpx;
+  text-align: center;
+  font-size: 23rpx;
+  color: var(--muted);
+}
+
+/* ---------- 进度条 ---------- */
+.bar {
+  position: relative;
+  height: 14rpx;
+  border-radius: 999rpx;
+  background: rgba(57, 125, 100, 0.14);
+  overflow: hidden;
+}
+
+.bar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999rpx;
+  background: var(--orange);
+}
+
+.bar-fill-green { background: var(--green); }
+
+/* ---------- 空态 ---------- */
+.empty {
+  padding: 80rpx 0;
+  text-align: center;
+  font-size: 27rpx;
+  color: var(--muted);
+}
+
+.empty-sm {
+  padding: 40rpx 0;
+}
+
+/* ---------- 训练模块卡 ---------- */
+.mod {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  padding: 28rpx 26rpx;
+  border-radius: 20rpx;
+  margin-bottom: 18rpx;
+}
+
+.tint-1 { background: #EFE3DA; }
+.tint-2 { background: var(--blue-soft); }
+.tint-3 { background: #E3EADF; }
+.tint-4 { background: #EFE7DB; }
+.tint-5 { background: #E4E9EE; }
+.tint-6 { background: #EAE6EF; }
+
+.mod-icon {
+  flex: 0 0 auto;
+  width: 92rpx;
+  height: 92rpx;
+  border-radius: 22rpx;
+  background: rgba(255, 255, 255, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 46rpx;
+  line-height: 1;
+}
+
+.mod-main { flex: 1; min-width: 0; }
+
+.mod-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.mod-desc {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: rgba(23, 46, 37, 0.62);
+}
+
+.mod-arrow {
+  flex: 0 0 auto;
+  font-size: 30rpx;
+  color: rgba(57, 125, 100, 0.35);
+}
+
+/* ---------- 通用文本 ---------- */
+.txt-green { color: var(--green); }
+.txt-orange { color: var(--orange); }
+.txt-muted { color: var(--muted); }
+.bold { font-weight: 700; }
+.center { text-align: center; }
+.mt8 { margin-top: 8rpx; }
+.mt16 { margin-top: 16rpx; }
+.mt24 { margin-top: 24rpx; }
+.mt32 { margin-top: 32rpx; }
+
+.link {
+  font-size: 24rpx;
+  color: var(--muted);
+}
+
+.divider {
+  height: 2rpx;
+  background: var(--line);
+  margin: 8rpx 0;
+}
+
+/* 长文本（报告 / 故事正文） */
+.prose {
+  font-size: 29rpx;
+  line-height: 1.95;
+  color: #24382F;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 话题/识别结果块 */
+.quote-box {
+  margin-top: 8rpx;
+  padding: 24rpx 26rpx;
+  border-radius: 16rpx;
+  background: rgba(57, 125, 100, 0.06);
+  font-size: 28rpx;
+  line-height: 1.85;
+  color: #23423A;
+  word-break: break-word;
+}
+
+/* 装饰弧线弱化（列表/教学页的轻量头图） */
+.astro-soft .ar {
+  opacity: 0.16;
+}

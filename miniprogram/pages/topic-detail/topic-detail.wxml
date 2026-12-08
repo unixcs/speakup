@@ -1,0 +1,45 @@
+<view class="page">
+  <view class="page-h2">随机话题</view>
+
+  <!-- hero（demo sp-story-hero：绿渐变 + ✳ 装饰） -->
+  <view class="hero">
+    <text class="hero-deco">✳</text>
+    <view class="hero-overline">抽到哪道说哪道</view>
+    <view class="hero-title">没有原文，也能开口说</view>
+    <view class="hero-sub">训练独立组织语言的能力</view>
+  </view>
+
+  <!-- 规则两行（demo sp-topic-facts） -->
+  <view class="facts">
+    <view class="fact-row">
+      <text class="fact-dt">准备时间</text>
+      <text class="fact-dd">{{prepSeconds}} 秒</text>
+    </view>
+    <view class="fact-row">
+      <text class="fact-dt">表达时长</text>
+      <text class="fact-dd">30–90 秒</text>
+    </view>
+  </view>
+
+  <!-- 今天的随机话题（demo sp-topic-question） -->
+  <view class="sec-h3">{{fixedTitle}}</view>
+  <view class="topic-card" wx:if="{{topic}}">
+    <view class="topic-body">{{topic.body || topic.title}}</view>
+    <view class="tag-row" wx:if="{{tags.length}}">
+      <view class="tag" wx:for="{{tags}}" wx:key="*this">{{item}}</view>
+    </view>
+  </view>
+  <view class="card empty" wx:elif="{{loading}}">{{fixedId ? '正在加载题目…' : '正在抽题…'}}</view>
+  <view class="card empty" wx:else>
+    <view>题目加载失败</view>
+    <button class="btn btn-ghost btn-sm mt16" bindtap="onRetry">重新加载</button>
+  </view>
+
+  <view class="topic-change" wx:if="{{topic}}" bindtap="switchTopic" hover-class="topic-change-press">{{switching ? '换题中…' : '换一道题'}}</view>
+
+  <view class="topic-tip">💡 不必答得有深度，先说清楚自己的真实想法。</view>
+
+  <view class="topic-actions" wx:if="{{topic}}">
+    <view class="btn-start" bindtap="start">开始准备</view>
+  </view>
+</view>

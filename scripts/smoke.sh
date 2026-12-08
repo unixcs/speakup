@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# speakup 端到端冒烟（MOCK_AI=1）。用法: BASE=http://127.0.0.1:8177 ADMIN_PW=test123 bash scripts/smoke.sh
+set -u
+BASE="${BASE:-http://127.0.0.1:8177}"
+PW="${ADMIN_PW:-test123}"
+# 临时音频目录：勿用 sk-smoke（与本地 DATA_DIR 同名会被 rm 误删服务运行目录）。
+# 取 TEMP 而非写死 /tmp：Git Bash 里 /tmp 只有 MSYS 工具认识，Windows 原生 Python 打不开（gen_test_mp3 会 FileNotFoundError）；
+# cygpath -m 转成 C:/... 混合斜杠格式，bash 与 python/curl 双方都能解析。
+T="${TMPDIR:-${TEMP:-/tmp}}/sk-smoke-fx"
+command -v cygpath >/dev/null 2>&1 && T=$(cygpath -m "$T")
+rm -rf "$T" && mkdir -p "$T"
+PASS=0; FAIL=0
+ck() { # ck <desc> <expected> <actual>
+  if [ "$2" = "$3" ]; then PASS=$((PASS+1)); echo "ok   $1"; else FAIL=$((FAIL+1)); echo "FAIL $1: expect $2 got $3"; fi
+}
+jget() { python3 -c "import sys,json;d=json.load(sys.stdin);print(d$1)" 2>/dev/null; }
+
+# Windows 上 python3 常是 WindowsApps 空壳（静默退出码 9009），真身叫 python：探测失败就用同名函数兜底转发
+if ! python3 -c "import sys" >/dev/null 2>&1; then
+  python3() { python "$@"; }
+fi
+gen() { python3 "$(dirname "$0")/gen_test_mp3.py" "$@" || exit 1; }
+gen 65 "$T/a.mp3" 128
+gen 62 "$T/b.mp3" 128
+
+# 1 dev-login
+R=$(curl -s $BASE/v1/auth/dev-login -H 'Content-Type: application/json' -d '{"device_id":"smoke-'$RANDOM'"}')
+TOKEN=$(echo "$R" | jget "['token']")
+[ -n "$TOKEN" ] && ck dev-login ok ok || ck dev-login ok fail
+A="Authorization: Bearer $TOKEN"
+
+# 2 需要一个 topic：admin 登录并造一条
+AT=$(curl -s $BASE/admin/api/login -H 'Content-Type: application/json' -d '{"password":"'$PW'"}' | jget "['token']")
+ck admin-login ok ok $([ -n "$AT" ] && echo ok || echo fail)
+
+# 2b 重置门禁三键（脚本须对脏库可重跑：gate 用例会把 free_trial_total 留成 0 且 settings 落盘持久化，
+# 下一次运行的新 dev-login 用户免费额度为 0，review 链路会 402）
+curl -s -X PUT $BASE/admin/api/settings -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"gate_enabled":false,"review_mode":false,"free_trial_total":1}' >/dev/null
+curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"冒烟话题","body":"说说最近一件让你开心的小事","tags":"日常","hint":"从今天早上说起","ref_answer":"结论—原因—例子—回扣 的示范稿。","enabled":1}' >/dev/null
+TID=$(curl -s $BASE/v1/topics/random -H "$A" | jget "['topic']['id']")
+ck topic-exists ok ok $([ -n "$TID" ] && [ "$TID" != "None" ] && echo ok || echo fail)
+
+# 3 建 round；重复建返回同一轮
+RID=$(curl -s -X POST $BASE/v1/practice/rounds -H "$A" -H 'Content-Type: application/json' -d '{"module":"topic","ref_id":'$TID'}' | jget "['round']['id']")
+RID2=$(curl -s -X POST $BASE/v1/practice/rounds -H "$A" -H 'Content-Type: application/json' -d '{"module":"topic","ref_id":'$TID'}' | jget "['round']['id']")
+ck round-reuse "$RID" "$RID2"
+
+# 4 无音频 finish → 422 audio_required
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/practice/rounds/$RID/finish -H "$A" -F 'transcript=这是一段足够长的转写文本内容用于测试。')
+ck finish-noaudio 422 "$C"
+
+# 5 短音频 → 422 too_short（2026-12-03 拍板：下限 60s→30s，改用 20s 音频）
+python3 "$(dirname "$0")/gen_test_mp3.py" 20 "$T/short.mp3" 128 || true
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/practice/rounds/$RID/finish -H "$A" -F 'audio=@'$T'/short.mp3' -F 'transcript=这是一段足够长的转写文本内容用于测试。' -F 'client_duration_sec=20')
+ck finish-short 422 "$C"
+
+# 6 时长虚报 → 422 duration_mismatch
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/practice/rounds/$RID/finish -H "$A" -F 'audio=@'$T'/a.mp3' -F 'transcript=这是一段足够长的转写文本内容用于测试，验证时长一致性校验。' -F 'client_duration_sec=120')
+ck finish-mismatch 422 "$C"
+
+# 7 合规提交（双段 65+62=127s）
+R=$(curl -s -X POST $BASE/v1/practice/rounds/$RID/finish -H "$A" -F 'audio=@'$T'/a.mp3' -F 'audio=@'$T'/b.mp3' -F 'transcript=我觉得今天的开心来自早上的一杯咖啡。具体来说，是我排队的时候前面那位阿姨多买了一个面包送给我。这件小事让我觉得人和人之间的善意一直都在。所以开心其实很简单。' -F 'client_duration_sec=127')
+STATUS=$(echo "$R" | jget "['round']['status']")
+ck finish-ok recorded "$STATUS"
+DUR=$(echo "$R" | jget "['round']['duration_sec']")
+ck server-duration 127 "$DUR"
+
+# 8 review → reviewing；立即重放 → 409 且 quota 只扣 1
+R=$(curl -s -X POST $BASE/v1/practice/rounds/$RID/review -H "$A")
+ST=$(echo "$R" | jget "['round']['status']")
+ck review-start reviewing "$ST"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/practice/rounds/$RID/review -H "$A")
+ck review-replay 409 "$C"
+Q=$(curl -s $BASE/v1/quota -H "$A")
+FREE=$(echo "$Q" | jget "['free_remaining']")
+ck quota-charged 0 "$FREE"
+
+# 9 轮询到 reviewed + 报告字段齐全
+for i in $(seq 1 20); do
+  R=$(curl -s $BASE/v1/practice/rounds/$RID -H "$A")
+  ST=$(echo "$R" | jget "['round']['status']")
+  [ "$ST" = "reviewed" ] && break
+  sleep 0.5
+done
+ck report-status reviewed "$ST"
+TOTAL=$(echo "$R" | jget "['report']['total']")
+ck report-total-0-100 ok "$(python3 -c "print('ok' if 0<=$TOTAL<=100 else 'bad')")"
+NDIMS=$(echo "$R" | python3 -c "import sys,json;print(len(json.load(sys.stdin)['report']['dims']))")
+ck report-dims 5 "$NDIMS"
+RA=$(echo "$R" | jget "['report']['ref_answer']")
+ck report-ref-snap ok ok $([ -n "$RA" ] && [ "$RA" != "None" ] && echo ok || echo fail)
+
+# 10 免费额度用尽后再 review 新轮次 → 402
+RID3=$(curl -s -X POST $BASE/v1/practice/rounds -H "$A" -H 'Content-Type: application/json' -d '{"module":"topic","ref_id":'$TID'}' | jget "['round']['id']")
+curl -s -X POST $BASE/v1/practice/rounds/$RID3/finish -H "$A" -F 'audio=@'$T'/a.mp3' -F 'transcript=第二次提交的转写文本，同样要足够长才能通过校验，这里继续写一些内容把字数补上去。' -F 'client_duration_sec=65' >/dev/null
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/practice/rounds/$RID3/review -H "$A")
+ck no-quota-402 402 "$C"
+
+# 11 兑换码 → 会员 → member 路径可 review；码重放 409
+CODE=$(curl -s -X POST $BASE/admin/api/codes/generate -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"days":365,"count":1}' | jget "['codes'][0]")
+R=$(curl -s -X POST $BASE/v1/member/redeem -H "$A" -H 'Content-Type: application/json' -d '{"code":"'$CODE'"}')
+M=$(echo "$R" | jget "['member_until']")
+ck redeem ok "$(python3 -c "print('ok' if '$M' not in ('None','','error') else 'fail')")"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/member/redeem -H "$A" -H 'Content-Type: application/json' -d '{"code":"'$CODE'"}')
+ck code-replay 409 "$C"
+R=$(curl -s -X POST $BASE/v1/practice/rounds/$RID3/review -H "$A")
+ST=$(echo "$R" | jget "['round']['status']")
+ck member-review reviewing "$ST"
+for i in $(seq 1 20); do
+  R=$(curl -s $BASE/v1/practice/rounds/$RID3 -H "$A"); ST=$(echo "$R" | jget "['round']['status']")
+  [ "$ST" = "reviewed" ] && break; sleep 0.5
+done
+ck member-review-done reviewed "$ST"
+
+# 12 checkin 幂等
+R1=$(curl -s -X POST $BASE/v1/practice/rounds/$RID/checkin -H "$A")
+R2=$(curl -s -X POST $BASE/v1/practice/rounds/$RID/checkin -H "$A")
+AL1=$(echo "$R1" | jget "['already']"); AL2=$(echo "$R2" | jget "['already']")
+ck checkin-idempotent False "$AL1"; ck checkin-twice True "$AL2"
+
+# 13 成长/海报
+R=$(curl -s $BASE/v1/growth/summary -H "$A")
+ck summary ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if 'calendar' in d and 'streak' in d else 'bad')")"
+R=$(curl -s $BASE/v1/growth/poster -H "$A")
+ck poster ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if len(d.get('badges',[]))==3 else 'bad')")"
+R=$(curl -s $BASE/v1/growth/history -H "$A")
+ck growth-history ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if len(d.get('history',[]))>=2 else 'bad')")"
+
+# 13.5 场景宫格：大类 CRUD + scenes.category + /v1/home 结构
+# 幂等：同名大类/场景已存在就复用（POST 是纯 INSERT 无唯一约束，重跑会堆 6 个「冒烟大类」脏数据，M36 宫格口径随之翻车）
+SCID=$(curl -s "$BASE/admin/api/scene-categories" -H "X-Admin-Token: $AT" | python3 -c "
+import sys,json
+for c in json.load(sys.stdin).get('scene_categories',[]):
+    if c.get('name')=='冒烟大类': print(c['id']); break")
+if [ -z "$SCID" ]; then
+  SCID=$(curl -s -X POST $BASE/admin/api/scene-categories -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+    -d '{"name":"冒烟大类","emoji":"🧪","description":"打完招呼，就没话了？练练怎么开口","enabled":1}' | python3 -c "import sys,json;print(json.load(sys.stdin).get('id',''))")
+fi
+HAS_SCENE=$(curl -s "$BASE/admin/api/scenes" -H "X-Admin-Token: $AT" | python3 -c "
+import sys,json
+print('1' if any(s.get('title')=='冒烟场景' for s in json.load(sys.stdin).get('scenes',[])) else '0')")
+if [ "$HAS_SCENE" != "1" ]; then
+  curl -s -X POST $BASE/admin/api/scenes -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+    -d '{"title":"冒烟场景","description":"冒烟用场景描述","opener":"周末过得怎么样？","category":"冒烟大类","tips":["先回应再反问"],"enabled":1}' >/dev/null
+fi
+R=$(curl -s $BASE/v1/scene-categories -H "$A")
+ck scene-categories ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);cats=d.get('scene_categories',[]);print('ok' if cats and cats[0].get('description') else 'bad')")"
+R=$(curl -s $BASE/v1/scenes -H "$A")
+ck scenes-category ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);ss=d.get('scenes',[]);print('ok' if any(s.get('category')=='冒烟大类' for s in ss) else 'bad')")"
+R=$(curl -s $BASE/v1/home -H "$A")
+ck home-grid ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if d.get('scene_categories') and 'modules' in d and 'daily_topic' in d else 'bad')")"
+
+# 13.7 商家后台 P0 四件套：每日精选 / 抽检台 / 额度看板 / 用户下钻
+TODAY=$(date +%F)
+# ④ 每日精选：POST 排期（冒烟话题）→ 同日 upsert → C 端 /v1/home 跟随 → DELETE 回落
+R=$(curl -s -X POST $BASE/admin/api/daily-picks -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"pick_date":"'$TODAY'","module":"topic","ref_id":'$TID',"note":"冒烟排期"}')
+PID0=$(echo "$R" | jget "['id']")
+ck pick-create ok ok "$(python3 -c "print('ok' if int('$PID0' or 0)>0 else 'bad')")"
+R=$(curl -s -X POST $BASE/admin/api/daily-picks -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"pick_date":"'$TODAY'","module":"topic","ref_id":'$TID',"note":"覆盖同日"}')
+PID1=$(echo "$R" | jget "['id']")
+ck pick-upsert-same-id "$PID0" "$PID1"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/daily-picks -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"pick_date":"'$TODAY'","module":"topic","ref_id":999999}')
+ck pick-invalid-ref 400 "$C"
+R=$(curl -s $BASE/v1/home -H "$A")
+ck pick-follow ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);dt=d.get('daily_topic') or {};print('ok' if dt.get('module')=='topic' and dt.get('id')==$TID else 'bad')")"
+curl -s -X DELETE $BASE/admin/api/daily-picks/$PID1 -H "X-Admin-Token: $AT" >/dev/null
+R=$(curl -s $BASE/v1/home -H "$A")
+ck pick-fallback ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);dt=d.get('daily_topic') or {};print('ok' if dt.get('module')=='topic' and dt.get('id')!=$TID else 'bad')")"
+
+# ② 抽检台：flag 标注 → 筛选 → 清除（轮 $RID3 已 reviewed）
+R=$(curl -s -X PUT $BASE/admin/api/rounds/$RID3/flag -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"flag":"ok"}')
+ck audit-flag ok "$(echo "$R" | jget "['flag']")" ok
+R=$(curl -s "$BASE/admin/api/audit/rounds?flag=ok" -H "X-Admin-Token: $AT")
+ck audit-filter-ok ok ok "$(echo "$R" | python3 -c "
+import sys,json
+rs=json.load(sys.stdin)['rounds']
+m=[r for r in rs if r['id']==$RID3]
+print('ok' if m and m[0]['admin_flag']=='ok' and m[0].get('report') else 'bad')")"
+R=$(curl -s "$BASE/admin/api/audit/rounds?flag=none" -H "X-Admin-Token: $AT")
+ck audit-filter-none ok ok "$(echo "$R" | python3 -c "
+import sys,json
+rs=json.load(sys.stdin)['rounds']
+print('ok' if all(r['id']!=$RID3 for r in rs) else 'bad')")"
+curl -s -X PUT $BASE/admin/api/rounds/$RID3/flag -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"flag":""}' >/dev/null
+
+# ③ 额度与兑换看板
+R=$(curl -s $BASE/admin/api/quota-stats -H "X-Admin-Token: $AT")
+ck quota-stats ok ok "$(echo "$R" | python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+print('ok' if all(k in d for k in ('today','codes','users','heavy_users','recent_redeems')) and d['today'].get('charges',0)>=2 else 'bad')")"
+
+# ① 用户下钻：服务端搜索 + 详情（轮次史 + 额度流水）
+R=$(curl -s "$BASE/admin/api/users?q=smoke-" -H "X-Admin-Token: $AT")
+ck user-search ok ok "$(echo "$R" | python3 -c "
+import sys,json
+us=json.load(sys.stdin)['users']
+print('ok' if len(us)==1 else 'bad')")"
+DUID=$(echo "$R" | jget "['users'][0]['id']")
+R=$(curl -s $BASE/admin/api/users/$DUID -H "X-Admin-Token: $AT")
+ck user-detail ok ok "$(echo "$R" | python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+u=d.get('user') or {}
+print('ok' if u.get('id')==$DUID and d.get('stats',{}).get('rounds_total',0)>=2 and len(d.get('ledger',[]))>=1 and len(d.get('rounds',[]))>=1 else 'bad')")"
+
+# 14 reconcile 对账
+R=$(curl -s $BASE/admin/api/reconcile -H "X-Admin-Token: $AT")
+OK=$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if d.get('ok', d.get('consistent', True)) in (True,'ok',1) else 'bad')")
+ck reconcile ok "$OK"
+
+# 15 abandon
+RID4=$(curl -s -X POST $BASE/v1/practice/rounds -H "$A" -H 'Content-Type: application/json' -d '{"module":"topic","ref_id":'$TID'}' | jget "['round']['id']")
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/practice/rounds/$RID4/abandon -H "$A")
+ck abandon 200 "$C"
+
+# 16 门禁三键与 403 gate_locked（批次D；收尾必须把门禁还原为关，别影响后续重跑）
+# python jget 打印布尔是 True/False（首字母大写），与 JSON 字面量比对时统一 tr 转小写
+GATE=$(curl -s $BASE/v1/gate -H "$A")
+ck gate-default-off false "$(echo "$GATE" | jget "['gate_enabled']" | tr 'A-Z' 'a-z')"
+# 试用次数后台可配（批次D），库里可能有上次运行的残留值：先归位 1 再断言默认口径
+curl -s -X PUT $BASE/admin/api/settings -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"free_trial_total":1}' >/dev/null
+GATE=$(curl -s $BASE/v1/gate -H "$A")
+ck gate-trial-total 1 "$(echo "$GATE" | jget "['free_trial_total']")"
+R=$(curl -s -X PUT $BASE/admin/api/settings -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"gate_enabled":true,"free_trial_total":0}')
+ck admin-settings-put true "$(echo "$R" | jget "['gate_enabled']" | tr 'A-Z' 'a-z')"
+# 锁定态断言用全新用户：主用户 $A 在 §11 已兑换会员（activated=true 永远放行）
+B="Authorization: Bearer $(curl -s $BASE/v1/auth/dev-login -H 'Content-Type: application/json' -d '{"device_id":"smoke-gate-'$RANDOM'"}' | jget "['token']")"
+C=$(curl -s -o /dev/null -w '%{http_code}' $BASE/v1/topics -H "$B")
+ck gate-locked-403 403 "$C"
+CODE=$(curl -s $BASE/v1/home -H "$B" | jget "['error']['code']")
+ck gate-locked-code gate_locked "$CODE"
+C=$(curl -s -o /dev/null -w '%{http_code}' $BASE/v1/quota -H "$B")
+ck gate-quota-open 200 "$C"
+# 已激活会员的主用户不受门禁影响
+C=$(curl -s -o /dev/null -w '%{http_code}' $BASE/v1/topics -H "$A")
+ck gate-member-pass 200 "$C"
+R=$(curl -s -X PUT $BASE/admin/api/settings -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"gate_enabled":false}')
+ck gate-restore-off false "$(echo "$R" | jget "['gate_enabled']" | tr 'A-Z' 'a-z')"
+C=$(curl -s -o /dev/null -w '%{http_code}' $BASE/v1/topics -H "$A")
+ck gate-restore-topics 200 "$C"
+
+echo; echo "PASS=$PASS FAIL=$FAIL"
+[ "$FAIL" = "0" ]

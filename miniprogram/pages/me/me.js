@@ -1,0 +1,342 @@
+/**
+ * pages/me · 我的 Tab
+ * 数据：GET /v1/me、GET /v1/quota、GET /v1/growth/summary（三指标）
+ * 计费规则文案见 PRD §4（utils/copy.js · QUOTA_RULES）
+ */
+const api = require('../../utils/api')
+const copy = require('../../utils/copy')
+const fmt = require('../../utils/format')
+const config = require('../../utils/config')
+const nav = require('../../utils/nav')
+
+const REMIND_KEY = 'su_remind_on'
+
+function realVersion() {
+  // 体验版 / 正式版取真实版本号；开发工具里为空，退回 config 里的兜底值
+  try {
+    const v = (wx.getAccountInfoSync().miniProgram || {}).version
+    return v ? 'v' + v : config.APP_VERSION
+  } catch (e) {
+    return config.APP_VERSION
+  }
+}
+
+/** 门禁态派生（与 home/growth 同口径）：locked=门禁开+未激活+试用用尽 */
+function gateView(gate) {
+  const g = gate || {}
+  const enabled = !!g.gate_enabled
+  const activated = !!g.activated
+  const left = Math.max(0, Number(g.free_trial_left || 0))
+  return {
+    locked: enabled && !activated && left <= 0,
+    showTrial: enabled && !activated && left > 0
+  }
+}
+
+/** 把 gate 结果并进本页 patch；查询失败不影响其它区块（locked 只在有明确结果时才显示） */
+function patchGate(patch, gate) {
+  if (!gate || gate.error) return
+  patch.gate = gateView(gate)
+}
+
+Page({
+  data: {
+    loading: true,
+    failed: false,
+    user: null,
+    nickname: '',
+    avatarText: '练',
+    quotaPill: '',
+    quotaLabel: '免费体验剩余',
+    quotaLeft: 0,
+    quotaTotal: config.FREE_TOTAL,
+    quotaPercent: 0,
+    quotaFailed: false,
+    isMember: false,
+    memberUntil: '',
+    totalRounds: 0,
+    totalDays: 0,
+    avgScore: '—',
+    remindOn: false,
+    remindTime: '20:00',
+    remindReady: !!config.REMIND_READY,
+    rules: copy.QUOTA_RULES,
+    quotaShort: copy.QUOTA_SHORT,
+    remindTip: copy.REMIND_TIP,
+    accountId: '',
+    version: realVersion(),
+    appName: config.APP_NAME,
+    // 批次E：门禁态（locked 时给激活引导轻卡；me 页接口无 403 风险，仅提示用）
+    gate: null
+  },
+
+  onShow() {
+    this.setData({ remindOn: !!wx.getStorageSync(REMIND_KEY) })
+    this.load()
+  },
+
+  onPullDownRefresh() {
+    this.load(true)
+  },
+
+  load(fromPull, fresh) {
+    const that = this
+    const force = !!(fromPull || fresh)
+    // 首次显示加载态；之后回到本页静默刷新
+    if (!force && !this.data.user) this.setData({ loading: true })
+    const seq = (this._seq = (this._seq || 0) + 1)
+    const opt = { fresh: force }
+    api
+      // 先确保有登录态再发请求：冷启动无 token 时省掉一轮「401 → 重登 → 重放」
+      .ensureLogin()
+      .catch(() => {})
+      .then(() =>
+        Promise.all([
+          api.me(opt).catch(() => null),
+          api.quota(opt).catch(() => null),
+          api.growthSummary(fmt.monthStr(), opt).catch(() => null),
+          api.gate(opt).catch(() => null)
+        ])
+      )
+      .then((res) => {
+        if (seq !== that._seq) {
+          if (fromPull) wx.stopPullDownRefresh() // 被后到的 onShow 加载取代：下拉动画也要收起
+          return
+        }
+        if (fromPull) wx.stopPullDownRefresh()
+      const user = res[0]
+      const quota = res[1]
+      const growth = res[2]
+      const patch = { loading: false }
+      patchGate(patch, res[3])
+      if (user && !user.error) {
+        patch.failed = false
+        patch.user = user
+        patch.nickname = user.nickname || ''
+        patch.avatarText = (user.nickname || '练').slice(0, 1)
+        // 账号 ID 用 <text user-select> 长按可选，不走剪贴板接口（隐私指引里没有声明剪贴板）
+        patch.accountId = user.id ? String(user.id) : ''
+      } else {
+        // 账号信息都拿不到（断网 / 登录失败）：整页按失败处理，别停在「正在加载…」
+        patch.failed = true
+        patch.user = null
+      }
+      if (!quota || quota.error) {
+        // 次数没拿到：别停在「0 / 1 次」上误导用户
+        patch.quotaFailed = true
+        patch.quotaPill = '次数加载失败，点击重试'
+      }
+      if (quota && !quota.error) {
+        patch.quotaFailed = false
+        const isMember = !!quota.is_member
+        const total = isMember ? config.MEMBER_DAILY : config.FREE_TOTAL
+        const left = isMember ? Number(quota.member_today_left || 0) : Number(quota.free_remaining || 0)
+        patch.isMember = isMember
+        patch.memberUntil = fmt.fmtDateCn(quota.member_until)
+        patch.quotaLeft = left
+        patch.quotaTotal = total
+        patch.quotaPercent = total ? Math.round((left / total) * 100) : 0
+        patch.quotaLabel = isMember ? '今日会员剩余' : '免费体验剩余'
+        patch.quotaPill = isMember
+          ? '会员 · 今日剩余 ' + left + ' 次'
+          : '免费用户 · 剩余 ' + left + '/' + total + ' 次'
+      }
+      // err 形状（{code,message,status:0}）没有 error 字段，status===0 才是断网/请求失败
+      if (growth && !growth.error && growth.status !== 0) {
+        patch.totalRounds = Number(growth.total_rounds || 0)
+        // 累计打卡天数；旧版服务端没有 checkin_days 时退回连续天数
+        patch.totalDays = Number(growth.checkin_days != null ? growth.checkin_days : growth.streak || 0)
+        patch.avgScore = fmt.scoreText(growth.avg_score)
+      }
+      that.setData(patch)
+    })
+  },
+  onRetry() {
+    this.setData({ failed: false })
+    if (!this.data.user) this.setData({ loading: true })
+    this.load(false, true)
+  },
+
+  /* ---------- 昵称 ---------- */
+
+  editNickname() {
+    if (!this.data.user) {
+      this.onRetry()
+      return
+    }
+    const that = this
+    wx.showModal({
+      title: '修改昵称',
+      editable: true,
+      placeholderText: '输入昵称（最多 12 个字）',
+      content: this.data.nickname,
+      success: (res) => {
+        if (!res.confirm) return
+        const name = String(res.content || '').trim().slice(0, 12)
+        if (!name) {
+          wx.showToast({ title: '昵称不能为空', icon: 'none' })
+          return
+        }
+        api
+          .updateMe(name)
+          .then(() => {
+            that.setData({
+              nickname: name,
+              avatarText: name.slice(0, 1)
+            })
+            wx.showToast({ title: '已保存', icon: 'success' })
+          })
+          .catch(() => {})
+      }
+    })
+  },
+
+  /* ---------- 帮助与设置 ---------- */
+
+  goMember() {
+    nav.push('/pages/member/member')
+  },
+
+  goFavorites() {
+    nav.push('/pages/favorites/favorites')
+  },
+
+  showContact() {
+    wx.showModal({
+      title: '联系我们',
+      content: '反馈问题：点下方「意见反馈」直接发给我们，附截图更快定位；获取激活码：在小红书找到本服务的店铺，下单后客服会发你激活码，回来点「激活会员」输入即可。',
+      confirmText: '去反馈',
+      cancelText: '知道了',
+      success: (res) => {
+        // 官方反馈页支持文字+截图，比自建表单省一条合规审查线
+        if (res.confirm) this.feedback()
+      }
+    })
+  },
+
+  /* ---------- 训练提醒（一次性订阅消息） ---------- */
+
+  onRemindChange(e) {
+    const on = !!e.detail.value
+    if (!on) {
+      wx.setStorageSync(REMIND_KEY, false)
+      this.setData({ remindOn: false })
+      return
+    }
+    const tmpl = config.SUBSCRIBE_TMPL_ID
+    if (!tmpl || tmpl.indexOf('REPLACE') === 0) {
+      // 模板 id 还没配：别去调接口（会把开发者文案甩给用户，还可能把占位 id 写进库）
+      this.setData({ remindOn: false })
+      wx.showToast({ title: '提醒功能即将上线', icon: 'none' })
+      return
+    }
+    const that = this
+    wx.requestSubscribeMessage({
+      tmplIds: [tmpl],
+      success: (res) => {
+        const accepted = res[tmpl] === 'accept'
+        api.subscription(tmpl, accepted).catch(() => {})
+        wx.setStorageSync(REMIND_KEY, accepted)
+        that.setData({ remindOn: accepted })
+        wx.showToast({
+          title: accepted ? '已开启，练完会再问你一次' : '未授权，随时可以再开',
+          icon: 'none'
+        })
+      },
+      fail: () => {
+        wx.setStorageSync(REMIND_KEY, false)
+        that.setData({ remindOn: false })
+        wx.showToast({ title: '订阅未完成，请稍后再试', icon: 'none' })
+      }
+    })
+  },
+
+  changeRemindTime() {
+    wx.showToast({ title: '提醒时间本版固定 20:00', icon: 'none' })
+  },
+
+  /* ---------- 帮助与设置 ---------- */
+
+  showRules() {
+    wx.showModal({
+      title: '次数怎么算',
+      content: copy.QUOTA_SHORT,
+      showCancel: false,
+      confirmText: '知道了'
+    })
+  },
+
+  showPrivacy() {
+    wx.showModal({
+      title: '隐私说明',
+      content:
+        '我们收集：微信登录标识、你自己填写的昵称、你的录音文件、语音转写文本、点评结果与打卡记录。\n录音和文字会交由第三方语音识别与 AI 服务处理，仅用于生成点评，结果保存在你的账号下；我们不向他人出售你的数据。\n我们不收集：通讯录、位置、相册、剪贴板。',
+      showCancel: false,
+      confirmText: '知道了'
+    })
+  },
+
+  showAbout() {
+    wx.showModal({
+      title: '关于' + config.APP_NAME,
+      content:
+        config.ABOUT_TEXT +
+        (config.MODEL_FILING_NO ? '\n所用模型：' + config.MODEL_NAME + '\n算法备案号：' + config.MODEL_FILING_NO : '') +
+        '\n版本 ' + this.data.version,
+      showCancel: false,
+      confirmText: '知道了'
+    })
+  },
+
+  feedback() {
+    wx.showModal({
+      title: '意见反馈',
+      content: '请把问题描述和账号 ID 一并发给服务方，附上截图会更快定位。账号 ID 见下方，长按即可选中。',
+      showCancel: false,
+      confirmText: '知道了'
+    })
+  },
+
+  clearCache() {
+    const that = this
+    wx.showModal({
+      title: '清理本地缓存',
+      content: '会删除本机保存的录音临时文件，不影响云端记录与会员权益。',
+      success: (res) => {
+        if (!res.confirm) return
+        const fs = wx.getFileSystemManager()
+        fs.getSavedFileList({
+          success: (list) => {
+            const files = list.fileList || []
+            let pending = files.length
+            if (!pending) {
+              wx.showToast({ title: '没有可清理的文件', icon: 'none' })
+              return
+            }
+            files.forEach((f) => {
+              fs.removeSavedFile({
+                filePath: f.filePath,
+                complete: () => {
+                  pending -= 1
+                  if (pending === 0) {
+                    wx.showToast({ title: '已清理 ' + files.length + ' 个文件', icon: 'none' })
+                    that.load()
+                  }
+                }
+              })
+            })
+          },
+          fail: () => wx.showToast({ title: '清理失败', icon: 'none' })
+        })
+      }
+    })
+  },
+
+  goHistory() {
+    wx.switchTab({ url: '/pages/growth/growth' })
+  },
+
+  onShareAppMessage() {
+    return { title: '每天开口一分钟，越说越清楚｜九言表达训练', path: '/pages/home/home' }
+  }
+})

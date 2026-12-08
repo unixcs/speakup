@@ -1,0 +1,94 @@
+.load-page {
+  padding-top: 0;
+}
+
+.load-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 90rpx 20rpx 0;
+}
+
+/* 转圈 */
+.ring {
+  width: 180rpx;
+  height: 180rpx;
+  border-radius: 50%;
+  border: 8rpx solid rgba(57, 125, 100, 0.14);
+  border-top-color: var(--green);
+  animation: spin 1.1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.load-title {
+  margin-top: 56rpx;
+  font-size: 40rpx;
+  font-weight: 800;
+  color: var(--green);
+  text-align: center;
+}
+
+.steps {
+  margin-top: 56rpx;
+  width: 100%;
+  max-width: 520rpx;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 18rpx 0;
+  font-size: 34rpx;
+  color: var(--muted);
+  transition: color 0.3s;
+}
+
+.step-dot {
+  width: 18rpx;
+  height: 18rpx;
+  border-radius: 50%;
+  background: rgba(57, 125, 100, 0.18);
+  transition: background 0.3s, transform 0.3s;
+}
+
+.step-on {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.step-on .step-dot {
+  background: var(--green);
+}
+
+.step-active .step-dot {
+  transform: scale(1.5);
+  box-shadow: 0 0 0 6rpx rgba(57, 125, 100, 0.14);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% { opacity: 0.45; }
+}
+
+.load-note {
+  margin-top: 56rpx;
+  max-width: 560rpx;
+  text-align: center;
+  font-size: 25rpx;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.state-ico {
+  font-size: 96rpx;
+  line-height: 1;
+}
+
+.state-actions {
+  width: 100%;
+  margin-top: 64rpx;
+}

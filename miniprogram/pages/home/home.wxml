@@ -1,0 +1,92 @@
+<view class="page">
+  <!-- 顶行：时段问候 + slogan + 打卡（demo app-greeting 三元素 baseline，streak 推右） -->
+  <view class="top-row">
+    <text class="greet">{{greeting}}</text>
+    <text class="slogan">每天开口，越说越清楚</text>
+    <text class="streak">连续打卡 {{streak}} 天</text>
+  </view>
+
+  <!-- 首次加载：骨架占位，避免白屏 -->
+  <block wx:if="{{loading && !hasData}}">
+    <view class="sk sk-banner"></view>
+    <view class="sec-title">选择练习</view>
+    <view class="mod-grid"><view class="sk sk-tile"></view><view class="sk sk-tile"></view></view>
+    <view class="sec-title">场景模拟</view>
+    <view class="cat-grid"><view class="sk sk-tile" wx:for="{{[1, 2, 3, 4, 5, 6]}}" wx:key="*this"></view></view>
+  </block>
+
+  <!-- 首次加载失败：整页失败态 + 重试 -->
+  <view class="fail-card" wx:elif="{{failed && !hasData}}">
+    <view class="fail-ico">📡</view>
+    <view class="fail-title">首页加载失败</view>
+    <view class="fail-desc">请检查网络后重试</view>
+    <button class="btn btn-primary btn-sm fail-btn" bindtap="onRetry">重新加载</button>
+  </view>
+
+  <block wx:else>
+    <!-- 刷新失败但已有内容：顶部轻提示，不打断浏览 -->
+    <view class="notice" wx:if="{{failed}}" bindtap="onRetry">网络不稳定，显示的可能不是最新 · 点击重试</view>
+
+    <!-- 门禁未激活卡（批次D）：试用用尽时内容接口 403，整页只出这张卡；大按钮跳 member -->
+    <view class="gate-card" wx:if="{{gate.locked}}">
+      <view class="gate-ico">🔒</view>
+      <view class="gate-title">开启表达练习</view>
+      <view class="gate-desc">激活会员后解锁话题、故事、场景全部练习与 AI 点评</view>
+      <button class="btn btn-primary gate-btn" bindtap="goActivate">激活会员</button>
+    </view>
+
+    <block wx:else>
+      <!-- 试用余量轻提示（门禁开 + 未激活 + 还有免费次数）：内容照常放行 -->
+      <view class="trial-tip" wx:if="{{gate.showTrial}}">新用户福利：还剩 {{gate.trialLeft}} 次免费 AI 点评 · <text class="trial-link" bindtap="goActivate">激活会员不限次</text></view>
+
+      <!-- 今日推荐卡（demo sp-rec-banner：题干 + tag + meta + 双按钮 就它了/换一题） -->
+      <view class="daily-card" wx:if="{{dailyTopic}}">
+      <view class="daily-label">今日推荐</view>
+      <view class="daily-title">{{dailyTopic.title}}</view>
+      <view class="daily-tags" wx:if="{{dailyTags.length}}">
+        <text class="daily-tag" wx:for="{{dailyTags}}" wx:key="*this">{{item}}</text>
+      </view>
+      <view class="daily-meta">准备 30 秒 · 表达时长 30–90 秒</view>
+      <view class="daily-actions">
+        <view class="daily-go" catchtap="goDaily">
+          <image class="daily-ico" src="{{icons['mic-solid']}}" mode="aspectFit"/>
+          <text>就它了</text>
+        </view>
+        <view class="daily-change {{swapping ? 'daily-change-busy' : ''}}" catchtap="swapDaily">
+          <image class="daily-ico" src="{{icons.refresh}}" mode="aspectFit"/>
+          <text>{{swapping ? '换题中…' : '换一题'}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="card empty empty-sm daily-empty" wx:else>
+      <view>今日推荐还没准备好</view>
+      <button class="btn btn-ghost btn-sm mt16 daily-retry" bindtap="onRetry">重新加载</button>
+    </view>
+
+    <!-- 选择练习（demo 两列白卡：icon+标题同行 / 两行痛点文案在下） -->
+    <view class="sec-title">选择练习</view>
+    <view class="mod-grid">
+      <view class="mod-card" wx:for="{{modules}}" wx:key="key" data-key="{{item.key}}" bindtap="goModule">
+        <view class="tile-head">
+          <image class="tile-ico" src="{{item.iconSvg}}" mode="aspectFit"/>
+          <text class="tile-name">{{item.title}}</text>
+        </view>
+        <view class="tile-desc">{{item.desc}}</view>
+      </view>
+    </view>
+
+    <!-- 场景模拟（正本顺序：求职面试 C 位起；两行痛点文案在库） -->
+    <view class="sec-title">场景模拟</view>
+    <view class="cat-grid" wx:if="{{sceneCats.length}}">
+      <view class="cat-card" wx:for="{{sceneCats}}" wx:key="name" data-cat="{{item.name}}" bindtap="goSceneCat">
+        <view class="tile-head">
+          <image class="tile-ico" src="{{item.iconSvg}}" mode="aspectFit"/>
+          <text class="tile-name">{{item.name}}</text>
+        </view>
+        <view class="tile-desc">{{item.description}}</view>
+      </view>
+    </view>
+    <view class="card empty empty-sm" wx:else>场景正在准备中，先去练话题或故事吧</view>
+    </block>
+  </block>
+</view>

@@ -1,0 +1,101 @@
+.topic-card {
+  padding: 26rpx 30rpx 30rpx;
+}
+
+.topic-tag {
+  padding: 6rpx 18rpx;
+  border-radius: 10rpx;
+  background: rgba(57, 125, 100, 0.09);
+  color: var(--green);
+  font-size: 23rpx;
+}
+
+.topic-title {
+  display: block;
+  margin-top: 20rpx;
+  font-size: 34rpx;
+  line-height: 1.6;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.count-card {
+  text-align: center;
+  padding: 40rpx 34rpx 44rpx;
+}
+
+.count-num {
+  font-size: 140rpx;
+  line-height: 1;
+  font-weight: 800;
+  color: var(--green);
+  letter-spacing: 4rpx;
+}
+
+.count-note {
+  margin: 26rpx auto 0;
+  max-width: 560rpx;
+  font-size: 26rpx;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.dir {
+  display: flex;
+  gap: 14rpx;
+  padding: 10rpx 0;
+  font-size: 28rpx;
+  color: #2C4238;
+}
+
+.dir-check {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.dir-text {
+  flex: 1;
+  line-height: 1.6;
+}
+
+.prep-tip {
+  margin-top: 20rpx;
+  padding-top: 18rpx;
+  border-top: 2rpx solid var(--line);
+  font-size: 25rpx;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.tip-lines {
+  flex: 1;
+  font-size: 25rpx;
+  line-height: 1.7;
+}
+
+.count-unlimited {
+  font-size: 64rpx;
+  font-weight: 800;
+  color: var(--green);
+  letter-spacing: 2rpx;
+}
+
+/* ---------- 场景详情页：换一题（与话题页 topic-change 同款描边按钮，PRD 2.4） ---------- */
+.scene-change {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 88rpx;
+  box-sizing: border-box;
+  border: 1px solid #ACC8B8;
+  border-radius: 28rpx;
+  background: transparent;
+  color: #205A47;
+  font-size: 30rpx;
+  font-weight: 750;
+}
+
+.scene-change-press {
+  opacity: 0.85;
+}

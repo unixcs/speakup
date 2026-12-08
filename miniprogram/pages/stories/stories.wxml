@@ -1,0 +1,75 @@
+<view class="page">
+  <!-- 导入材料表单（demo screen='import' 1:1）：页内视图切换 -->
+  <block wx:if="{{importing}}">
+    <view class="page-head">
+      <view class="head-left">复述总结</view>
+      <view class="pill">导入材料</view>
+    </view>
+    <view class="page-h2">用自己的材料练复述</view>
+    <view class="import-note">材料仅本次练习使用，不会进入公共题库。</view>
+
+    <view class="import-form">
+      <view class="import-label">材料标题（选填）</view>
+      <input class="import-input" value="{{importTitle}}" maxlength="80" placeholder="例如：最近读到的文章" bindinput="onImportTitle"/>
+      <view class="import-label">材料正文</view>
+      <textarea class="import-textarea" value="{{importArticle}}" maxlength="2400" placeholder="在这里粘贴需要复述的文字…" bindinput="onImportArticle" auto-height="{{false}}"/>
+      <view class="import-meta">已输入 <text class="import-count">{{importCount}}</text> 字 · 支持 30–800 字</view>
+      <view class="import-error" wx:if="{{importError}}">{{importError}}</view>
+      <view class="import-meta">阅读 60 秒 · 录音最多 60 秒</view>
+      <button class="import-submit" bindtap="submitImport" disabled="{{importBusy}}">{{importBusy ? '进入阅读…' : '开始练习'}}</button>
+      <button class="import-cancel" bindtap="closeImport">返回题库</button>
+    </view>
+  </block>
+
+  <!-- 题库主视图 -->
+  <block wx:else>
+  <view class="page-h2">故事题库</view>
+
+  <!-- hero（demo sp-story-hero：绿渐变 + ✳ 装饰） -->
+  <view class="hero">
+    <text class="hero-deco">✳</text>
+    <view class="hero-overline">故事复述</view>
+    <view class="hero-title">把一件事讲清楚</view>
+    <view class="hero-sub">读懂故事，用自己的话再讲一遍</view>
+  </view>
+
+  <!-- 自选材料入口（demo sp-import-entry 1:1） -->
+  <view class="import-entry">
+    <view class="import-entry-main">
+      <view class="import-entry-title">复述自己的材料</view>
+      <view class="import-entry-sub">粘贴文字，读完后用自己的话讲述</view>
+    </view>
+    <view class="import-entry-btn" bindtap="openImport">导入材料</view>
+  </view>
+
+  <!-- 搜索（demo sp-story-search-form） -->
+  <view class="search-row">
+    <input class="search-input" value="{{keyword}}" placeholder="搜索故事标题…" bindinput="onSearch" bindconfirm="onSearchTap" confirm-type="search"/>
+    <view class="search-btn" bindtap="onSearchTap">搜索</view>
+  </view>
+
+  <!-- summary（demo sp-story-summary；加载中不显示） -->
+  <view class="list-summary" wx:if="{{!loading && !failed}}">
+    <text class="list-h3">{{keyword ? '搜索结果' : '推荐故事'}}</text>
+    <text class="list-count">共 {{shown.length}} 篇 / 题库 {{total}} 篇</text>
+  </view>
+
+  <!-- 故事卡列表（demo sp-story-card：📘 方块 + 标题 + 约N字 + ›） -->
+  <view class="story-list" wx:if="{{shown.length}}">
+    <view class="story-card" wx:for="{{shown}}" wx:key="id" data-id="{{item.id}}" bindtap="goDetail">
+      <view class="story-icon">📘</view>
+      <view class="story-main">
+        <view class="story-title">{{item.title}}</view>
+        <view class="story-meta">约 {{item.chars}} 字</view>
+      </view>
+      <view class="story-chevron">›</view>
+    </view>
+  </view>
+  <view class="card empty" wx:elif="{{loading}}">正在加载故事…</view>
+  <view class="card empty" wx:elif="{{failed}}">
+    <view>故事加载失败</view>
+    <button class="btn btn-ghost btn-sm mt16" bindtap="onRetry">重新加载</button>
+  </view>
+  <view class="bank-empty" wx:else>没有找到符合条件的故事。</view>
+  </block>
+</view>

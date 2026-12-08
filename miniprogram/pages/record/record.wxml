@@ -1,0 +1,83 @@
+<view class="page page-with-cta">
+  <view class="page-head">
+    <view class="head-left">{{moduleLabel}} · 第 {{roundNo}} 轮</view>
+    <view class="pill {{recording ? 'pill-live' : ''}}">{{statusText}}</view>
+  </view>
+
+  <view class="hero">
+    <view class="astro">
+      <view class="ar ar1"></view><view class="ar ar2"></view><view class="ar ar3"></view><view class="ar ar4"></view>
+    </view>
+    <view class="hero-overline">{{hero.overline}}</view>
+    <view class="hero-title">{{hero.title}}</view>
+    <view class="hero-sub">{{hero.sub}}</view>
+  </view>
+
+  <!-- 题目卡：录音时可一直看到 -->
+  <view class="card topic-card" wx:if="{{snapshot}}">
+    <view class="topic-head">
+      <text class="topic-tag">{{module === 'scene' ? '场景' : (module === 'story' ? '故事' : '话题')}}</text>
+      <text class="topic-switch" wx:if="{{canSwitchTopic}}" bindtap="onChangeTopic">换一题</text>
+    </view>
+    <view class="topic-title">{{snapshot.body || snapshot.title}}</view>
+    <view class="topic-hint" wx:if="{{snapshot.opener}}">对方开场：{{snapshot.opener}}</view>
+    <view class="topic-hint">{{stuckHint}}</view>
+  </view>
+  <view class="card empty empty-sm" wx:elif="{{loading}}">题目加载中…</view>
+  <view class="card empty empty-sm" wx:else>
+    <view>题目加载失败</view>
+    <button class="btn btn-ghost btn-sm mt16" bindtap="onRetry">重新加载</button>
+  </view>
+
+  <!-- 16 格点状进度 + 录音波形（帧心跳驱动：有数据流才动，停录即静止） -->
+  <view class="rec-visual">
+    <view class="wave" wx:if="{{recording}}">
+      <view class="wave-i {{index === wavePos ? 'wave-on' : ''}}" wx:for="{{dots}}" wx:key="*this"></view>
+    </view>
+    <view class="dots" wx:else>
+      <view class="dot {{index < filled ? 'dot-on' : ''}}" wx:for="{{dots}}" wx:key="*this"></view>
+    </view>
+  </view>
+
+  <view class="rec-timer">
+    <text class="timer-cur">{{elapsedText}}</text>
+    <text class="timer-max">/ {{maxText}}</text>
+  </view>
+  <!-- 距可提交还差几秒：实时提示，避免录短了到试听页才发现不能提交 -->
+  <view class="rec-hint {{enough ? 'rec-hint-ok' : ''}}">{{remainText}}</view>
+
+  <view class="mic-wrap">
+    <view class="mic {{recording ? 'mic-on' : ''}}" bindtap="onTapMic">
+      <view class="mic-ico">🎙</view>
+      <view class="mic-ring" wx:if="{{recording}}"></view>
+    </view>
+    <view class="mic-tip">{{recording ? '再点一次结束录音' : (hasRecord ? '点麦克风重录，或点下方按钮提交点评' : '点击麦克风开始录音')}}</view>
+  </view>
+
+  <!-- 录音说明：原生录音不实时出字，转写在提交后由服务端完成 -->
+  <view class="card transcript-card">
+    <view class="card-title">录音说明</view>
+    <view class="prose transcript" wx:if="{{transcript}}">{{transcript}}</view>
+    <view class="transcript-empty" wx:else>录音时不会显示文字。说满 {{minSec}} 秒后结束并提交，系统会把录音整理成文字，再生成 AI 点评。</view>
+  </view>
+
+  <view class="tip">
+    <text>💡</text>
+    <text>单次最长 3 分钟。录音停止后直接提交 AI 点评，想调整就重录一轮。</text>
+  </view>
+
+  <view class="cta-bar" wx:if="{{recording || (hasRecord && !submitting)}}">
+    <button class="btn btn-primary btn-block" bindtap="onSubmitTap" loading="{{submitting}}">{{ctaText}}</button>
+  </view>
+
+  <!-- 平台隐私授权弹层：同意按钮必须是 open-type="agreePrivacyAuthorization"（官方流程） -->
+  <view class="privacy-mask" wx:if="{{privacyAsk}}">
+    <view class="privacy-card">
+      <view class="privacy-title">隐私保护指引</view>
+      <view class="privacy-text">为了录制你的口头表达并生成 AI 点评，需要使用你的麦克风。继续之前，请先阅读并同意《用户隐私保护指引》。</view>
+      <view class="privacy-link" bindtap="openPrivacyContract">查看《用户隐私保护指引》</view>
+      <button class="btn btn-primary btn-block" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="onPrivacyAgree">同意并继续</button>
+      <button class="btn btn-ghost btn-block mt16" bindtap="onPrivacyDecline">不同意</button>
+    </view>
+  </view>
+</view>

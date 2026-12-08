@@ -1,0 +1,107 @@
+.story-card {
+  padding: 26rpx;
+}
+
+.story-cover {
+  padding: 40rpx 20rpx 34rpx;
+  border-radius: 20rpx;
+  background: #E9DFD1;
+  text-align: center;
+}
+
+.cover-emoji {
+  font-size: 96rpx;
+  line-height: 1;
+}
+
+.cover-title {
+  margin-top: 16rpx;
+  font-size: 44rpx;
+  font-weight: 800;
+  color: var(--green);
+  letter-spacing: 2rpx;
+}
+
+.story-body {
+  padding: 24rpx 8rpx 4rpx;
+}
+
+.para {
+  margin-bottom: 26rpx;
+  font-size: 31rpx;
+  line-height: 2;
+  color: #2B3B34;
+  text-align: justify;
+}
+
+.para.muted { color: var(--muted); }
+
+/* 训练目标 */
+.goal-head {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+
+.goal-ico { font-size: 32rpx; }
+
+.goal-title {
+  font-size: 33rpx;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.goal-item {
+  padding: 8rpx 0;
+  font-size: 27rpx;
+  line-height: 1.7;
+  color: #3B4E45;
+}
+
+/* 问题 */
+.q-item {
+  display: flex;
+  gap: 16rpx;
+  padding: 12rpx 0;
+  font-size: 27rpx;
+  line-height: 1.7;
+  color: #3B4E45;
+}
+
+.q-no {
+  flex: 0 0 40rpx;
+  color: var(--orange-deep);
+  font-weight: 700;
+}
+
+.q-text { flex: 1; }
+
+/* 返回键收窄：给「读完了，开始准备 →」留出一行的宽度 */
+.cta-back {
+  flex: 0 0 170rpx;
+}
+
+/* 复述骨架（自 story-prep 页并入） */
+.sk-item {
+  display: flex;
+  gap: 18rpx;
+  padding: 16rpx 0;
+  border-bottom: 2rpx solid var(--line);
+}
+
+.sk-item:last-child { border-bottom: none; }
+
+.sk-key {
+  flex: 0 0 96rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--orange-deep);
+}
+
+.sk-text {
+  flex: 1;
+  font-size: 27rpx;
+  line-height: 1.7;
+  color: #3B4E45;
+}

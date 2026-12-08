@@ -1,0 +1,36 @@
+{
+  "description": "口语表达训练小程序（原生）。AppID 口径：2026-12-06 起切九言主体 wx7779ce23997ca7dc（微信认证已通过；此前开发调试借用观星电竞 wxbf57e6f2ba72b712，已弃用）；上线前仍需完成类目/备案/域名白名单（见 README §4 与 2026-12-04 操作手册）",
+  "appid": "wx7779ce23997ca7dc",
+  "compileType": "miniprogram",
+  "libVersion": "3.0.0",
+  "miniprogramRoot": "./",
+  "projectname": "speakup",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "ignoreUploadUnusedFiles": true,
+    "nodeModules": false,
+    "checkSiteMap": false,
+    "coverView": true,
+    "showShadowRootInWxmlPanel": true
+  },
+  "packOptions": {
+    "ignore": [
+      { "type": "file", "value": "README.md" }
+    ],
+    "include": []
+  },
+  "condition": {
+    "miniprogram": {
+      "list": [
+        { "name": "首页", "pathName": "pages/home/home", "query": "", "scene": null },
+        { "name": "成长", "pathName": "pages/growth/growth", "query": "", "scene": null }
+      ]
+    }
+  }
+}

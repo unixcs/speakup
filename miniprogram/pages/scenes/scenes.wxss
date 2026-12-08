@@ -1,0 +1,218 @@
+/**
+ * pages/scenes · 场景题库样式 · demo scene-bank-page 1:1 复刻（2026-12-07）
+ * 换算基准：390px 画板 ×1.846 → rpx（demo px 值见注释）。
+ * demo 场景域主题：纸 #F3F2ED / 墨 #17382E / muted #61716A / 深绿钮 #205A47。
+ */
+
+page {
+  background: #F3F2ED;
+}
+
+.page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 10rpx 37rpx 59rpx; /* demo #app-shell 0 20px 32px */
+  color: #17382E; /* demo 场景域 --ink */
+}
+
+/* ---------- 计数行（demo sp-scene-count） ---------- */
+.count-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  font-size: 24rpx; /* 13px */
+  color: #52655E;
+}
+
+.count-done {
+  padding: 2rpx 20rpx; /* 1px 11px */
+  border: 1px solid #E8E8E1;
+  border-radius: 999rpx;
+  background: #FFFFFF;
+  color: #205540;
+  white-space: nowrap;
+}
+
+/* ---------- 随机一题条（demo sp-scene-bank） ---------- */
+.bank-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 18rpx;
+  margin: 16rpx 0 26rpx; /* 8px 0 14px */
+  padding: 18rpx 22rpx; /* 10px 12px */
+  border: 1px solid #E4E5DE;
+  border-radius: 26rpx; /* 14px */
+  background: #FFFFFF;
+}
+
+.bank-split-title {
+  display: block;
+  font-size: 26rpx; /* strong 14px */
+  font-weight: 700;
+  color: #17382E;
+}
+
+.bank-split-sub {
+  display: block;
+  margin-top: 4rpx; /* 2px */
+  font-size: 22rpx; /* small 12px */
+  color: #536860;
+}
+
+.btn-random {
+  flex: 0 0 auto;
+  min-height: 74rpx; /* 40px */
+  padding: 0 30rpx; /* 0 16px */
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  border-radius: 999rpx;
+  background: #205A47;
+  color: #FFFFFF;
+  font-size: 24rpx; /* 13px */
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ---------- 练习状态 tabs（demo sp-bank-tabs） ---------- */
+.bank-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14rpx; /* 7px */
+}
+
+.bank-tab {
+  min-height: 56rpx; /* 30px */
+  padding: 4rpx 16rpx; /* 2px 8px */
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #E5E6DE;
+  border-radius: 999rpx;
+  background: #FFFFFF;
+  color: #455952;
+  font-size: 24rpx; /* 13px */
+}
+
+.bank-tab-on {
+  border-color: #205A47;
+  background: #205A47;
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+/* ---------- 搜索（demo sp-story-search-form） ---------- */
+.search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16rpx; /* 8px */
+  margin-top: 22rpx; /* 12px */
+}
+
+.search-input {
+  width: 100%;
+  min-height: 94rpx; /* 51px */
+  box-sizing: border-box;
+  padding: 18rpx 28rpx; /* 10px 15px */
+  border: 1px solid #DEDFD6;
+  border-radius: 28rpx; /* 15px */
+  background: #FFFFFF;
+  color: #17382E;
+  font-size: 30rpx; /* 16px */
+}
+
+.search-btn {
+  min-width: 122rpx; /* 66px */
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 26rpx; /* 14px */
+  background: #205A47;
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 26rpx;
+}
+
+/* ---------- 结果 summary（demo sp-story-summary） ---------- */
+.list-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8rpx 16rpx;
+  margin: 18rpx 0 0; /* margin-top 10px */
+  margin-bottom: 0;
+  font-size: 24rpx; /* small ≈12.8px */
+  color: #52655E;
+}
+
+.list-reset {
+  color: #205540;
+}
+
+/* ---------- 全宽题行（demo sp-scene-questions li/button） ---------- */
+.scene-list {
+  margin-top: 16rpx;
+}
+
+.scene-row {
+  display: grid;
+  align-items: start;
+  grid-template-columns: 56rpx minmax(0, 1fr) 20rpx; /* 30px 1fr 10px */
+  gap: 16rpx; /* 8px */
+  min-height: 122rpx; /* 66px */
+  box-sizing: border-box;
+  margin-bottom: 18rpx; /* 10px */
+  padding: 22rpx; /* 12px */
+  border-radius: 24rpx; /* 13px */
+  background: #FFFFFF;
+}
+
+.row-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56rpx; /* 30px */
+  height: 56rpx;
+  border-radius: 16rpx; /* 9px */
+  background: #F1F1EB;
+  color: #61716A;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.row-title {
+  font-size: 26rpx; /* strong 14px */
+  font-weight: 700;
+  line-height: 1.45;
+  color: #17382E;
+}
+
+.row-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 6rpx; /* 3px */
+  font-size: 22rpx; /* 12px */
+  line-height: 1.5;
+  color: #52655E;
+}
+
+.row-chevron {
+  padding-top: 6rpx; /* 3px */
+  text-align: center;
+  color: #788982;
+  font-size: 30rpx;
+}
+
+.bank-empty {
+  margin-top: 22rpx;
+  font-size: 26rpx; /* p 14px */
+  color: #61716A;
+}

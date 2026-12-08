@@ -1,0 +1,241 @@
+.pill-live {
+  background: var(--green);
+  color: #FFFFFF;
+}
+
+.topic-card {
+  padding: 26rpx 30rpx 30rpx;
+}
+
+.topic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.topic-tag {
+  padding: 6rpx 18rpx;
+  border-radius: 10rpx;
+  background: rgba(57, 125, 100, 0.09);
+  color: var(--green);
+  font-size: 23rpx;
+}
+
+.topic-switch {
+  /* 热区外扩到 ~88rpx 高（视觉尺寸不变）：24rpx 的灰字不像能点 */
+  padding: 16rpx 8rpx;
+  margin: -16rpx -8rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: var(--green);
+}
+
+.topic-title {
+  margin-top: 20rpx;
+  font-size: 34rpx;
+  line-height: 1.6;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.topic-hint {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* 进度点 / 波形 */
+.rec-visual {
+  height: 96rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 26rpx;
+}
+
+.dots {
+  display: flex;
+  gap: 12rpx;
+}
+
+.dot {
+  width: 18rpx;
+  height: 18rpx;
+  border-radius: 4rpx;
+  background: rgba(57, 125, 100, 0.16);
+}
+
+.dot-on {
+  background: var(--green);
+}
+
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  height: 80rpx;
+}
+
+/* 波形由录音帧心跳驱动（recorder onFrame ≈120ms 一格）：高亮条游走，停录即静止。
+   不用 CSS infinite 动画——那是「麦克风没开它也在跳」的假波形。 */
+.wave-i {
+  width: 14rpx;
+  height: 78rpx;
+  border-radius: 8rpx;
+  background: rgba(57, 125, 100, 0.28);
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+.wave-on {
+  background: var(--green);
+  transform: scaleY(1.08);
+}
+
+/* 计时 */
+.rec-timer {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12rpx;
+}
+
+.timer-cur {
+  font-size: 100rpx;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: 2rpx;
+  color: var(--green);
+}
+
+.timer-max {
+  font-size: 34rpx;
+  color: var(--muted);
+}
+
+/* 距可提交时长提示 */
+.rec-hint {
+  margin-top: 10rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: var(--muted);
+}
+
+.rec-hint-ok {
+  color: var(--green);
+  font-weight: 600;
+}
+
+/* 麦克风 */
+.mic-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 18rpx;
+}
+
+.mic {
+  position: relative;
+  width: 260rpx;
+  height: 260rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, var(--green) 0%, var(--brand) 62%, var(--green-deep) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 18rpx 40rpx rgba(44, 99, 80, 0.26);
+}
+
+.mic-on {
+  background: radial-gradient(circle at 50% 35%, var(--green) 0%, var(--green-deep) 62%, var(--brand) 100%);
+}
+
+.mic-ico {
+  font-size: 92rpx;
+  line-height: 1;
+  filter: saturate(0.6);
+}
+
+.mic-ring {
+  position: absolute;
+  left: -18rpx;
+  top: -18rpx;
+  right: -18rpx;
+  bottom: -18rpx;
+  border-radius: 50%;
+  border: 4rpx solid rgba(232, 163, 61, 0.6);
+  animation: ring 1.6s ease-out infinite;
+}
+
+@keyframes ring {
+  0% { transform: scale(0.94); opacity: 0.9; }
+  100% { transform: scale(1.12); opacity: 0; }
+}
+
+.mic-tip {
+  margin-top: 24rpx;
+  font-size: 26rpx;
+  color: var(--muted);
+}
+
+/* 识别结果 */
+.transcript-card { margin-top: 28rpx; }
+
+.transcript {
+  max-height: 420rpx;
+  overflow: hidden;
+}
+
+.transcript-empty {
+  padding: 20rpx 0;
+  font-size: 26rpx;
+  color: var(--muted);
+}
+
+.segment-note {
+  margin-top: 16rpx;
+  font-size: 23rpx;
+  color: var(--muted);
+}
+
+/* ---------- 平台隐私授权弹层 ---------- */
+.privacy-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 64rpx;
+  background: rgba(23, 46, 37, 0.55);
+}
+
+.privacy-card {
+  width: 100%;
+  padding: 44rpx 36rpx 36rpx;
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.privacy-title {
+  font-size: 36rpx;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.privacy-text {
+  margin-top: 18rpx;
+  font-size: 27rpx;
+  line-height: 1.75;
+  color: var(--text);
+}
+
+.privacy-link {
+  margin: 16rpx 0 30rpx;
+  font-size: 25rpx;
+  color: var(--green);
+  text-decoration: underline;
+}

@@ -1,0 +1,721 @@
+package api
+
+import (
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"math/big"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/speakup/server/internal/httpx"
+	"github.com/speakup/server/internal/store"
+)
+
+func queryInt(r *http.Request, name string, def, max int) int {
+	raw := r.URL.Query().Get(name)
+	if raw == "" {
+		return def
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil || v < 0 {
+		return def
+	}
+	if max > 0 && v > max {
+		return max
+	}
+	return v
+}
+
+func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
+	today := store.Today()
+	start, end := store.DayRangeUTC(today)
+	weekAgo := store.FormatUTC(time.Now().Add(-7 * 24 * time.Hour))
+
+	var newUsers, todayRounds, reviewed, failed, activeUsers int
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM users WHERE is_demo=0 AND created_at>=? AND created_at<?`,
+		start, end).Scan(&newUsers); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM rounds r JOIN users u ON u.id=r.user_id
+		WHERE u.is_demo=0 AND r.created_at>=? AND r.created_at<?`, start, end).Scan(&todayRounds); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM rounds r JOIN users u ON u.id=r.user_id
+		WHERE u.is_demo=0 AND r.status='reviewed' AND r.updated_at>=? AND r.updated_at<?`,
+		start, end).Scan(&reviewed); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM rounds r JOIN users u ON u.id=r.user_id
+		WHERE u.is_demo=0 AND r.status='failed' AND r.updated_at>=? AND r.updated_at<?`,
+		start, end).Scan(&failed); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(DISTINCT r.user_id) FROM rounds r JOIN users u ON u.id=r.user_id
+		WHERE u.is_demo=0 AND r.created_at>=?`, weekAgo).Scan(&activeUsers); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	rate := 0.0
+	if reviewed+failed > 0 {
+		rate = float64(reviewed) / float64(reviewed+failed)
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"today_new_users": newUsers,
+		"today_rounds":    todayRounds,
+		"review_ok_rate":  rate,
+		"active_users":    activeUsers,
+		"reviewed_today":  reviewed,
+		"failed_today":    failed,
+	})
+}
+
+type reconcileMismatch struct {
+	UserID int64  `json:"user_id"`
+	Field  string `json:"field"`
+	Cache  int    `json:"cache"`
+	Ledger int    `json:"ledger"`
+}
+
+func (s *Server) handleAdminReconcile(w http.ResponseWriter, r *http.Request) {
+	today := store.Today()
+	rows, err := s.db.Query(`
+		SELECT u.id,
+			COALESCE(u.free_used,0),
+			COALESCE((SELECT SUM(delta) FROM quota_ledger l WHERE l.user_id=u.id AND l.bucket='free'),0),
+			COALESCE(u.member_day,''),
+			COALESCE(u.member_used_today,0),
+			COALESCE((
+				SELECT SUM(CASE
+					WHEN l.reason='charge' THEN 1
+					WHEN l.reason='refund' AND c.local_date=? THEN -1
+					ELSE 0 END)
+				FROM quota_ledger l
+				LEFT JOIN quota_ledger c ON c.round_id=l.round_id AND c.bucket=l.bucket AND c.reason='charge'
+				WHERE l.user_id=u.id AND l.bucket='member' AND l.local_date=?
+			),0)
+		FROM users u ORDER BY u.id`, today, today)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	defer rows.Close()
+	mismatches := make([]reconcileMismatch, 0)
+	checked := 0
+	for rows.Next() {
+		var id, cacheFree, ledgerFree, cacheMember, ledgerMember int64
+		var memberDay string
+		if err := rows.Scan(&id, &cacheFree, &ledgerFree, &memberDay, &cacheMember, &ledgerMember); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		checked++
+		if cacheFree != ledgerFree {
+			mismatches = append(mismatches, reconcileMismatch{UserID: id, Field: "free_used", Cache: int(cacheFree), Ledger: int(ledgerFree)})
+		}
+		if memberDay == today && cacheMember != ledgerMember {
+			mismatches = append(mismatches, reconcileMismatch{UserID: id, Field: "member_used_today", Cache: int(cacheMember), Ledger: int(ledgerMember)})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":         len(mismatches) == 0,
+		"checked":    checked,
+		"mismatches": mismatches,
+	})
+}
+
+func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
+	limit := queryInt(r, "limit", 50, 200)
+	offset := queryInt(r, "offset", 0, 0)
+	// q：昵称/设备号/openid/用户 ID 服务端搜索（下钻入口：接到反馈 30 秒定位到人）
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	base := `SELECT id, COALESCE(openid,''), COALESCE(device_id,''), COALESCE(is_demo,0),
+		COALESCE(nickname,''), COALESCE(member_until,''), COALESCE(free_used,0), COALESCE(member_day,''),
+		COALESCE(member_used_today,0), COALESCE(plan_start_date,''), created_at
+		FROM users`
+	var rows *sql.Rows
+	var err error
+	if q != "" {
+		like := "%" + q + "%"
+		rows, err = s.db.Query(base+` WHERE COALESCE(nickname,'') LIKE ? OR COALESCE(device_id,'') LIKE ?
+			OR COALESCE(openid,'') LIKE ? OR CAST(id AS TEXT)=?
+			ORDER BY id DESC LIMIT ? OFFSET ?`, like, like, like, q, limit, offset)
+	} else {
+		rows, err = s.db.Query(base+` ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
+	}
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	defer rows.Close()
+	today := store.Today()
+	out := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, isDemo, freeUsed, memberUsed int64
+		var openid, deviceID, nickname, memberUntil, memberDay, planStart, createdAt string
+		if err := rows.Scan(&id, &openid, &deviceID, &isDemo, &nickname, &memberUntil, &freeUsed, &memberDay,
+			&memberUsed, &planStart, &createdAt); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		out = append(out, map[string]any{
+			"id":                id,
+			"openid":            openid,
+			"device_id":         deviceID,
+			"is_demo":           isDemo != 0,
+			"nickname":          nickname,
+			"member_until":      memberUntil,
+			"is_member":         memberUntil != "" && memberUntil >= today,
+			"free_used":         freeUsed,
+			"member_day":        memberDay,
+			"member_used_today": memberUsed,
+			"plan_start_date":   planStart,
+			"created_at":        createdAt,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"users": out, "limit": limit, "offset": offset})
+}
+
+func (s *Server) handleAdminRounds(w http.ResponseWriter, r *http.Request) {
+	limit := queryInt(r, "limit", 50, 200)
+	offset := queryInt(r, "offset", 0, 0)
+	userID := queryInt(r, "user_id", 0, 0)
+	var rows *sql.Rows
+	var err error
+	if userID > 0 {
+		rows, err = s.db.Query(`SELECT `+roundColumns+` FROM rounds WHERE user_id=? ORDER BY id DESC LIMIT ? OFFSET ?`,
+			userID, limit, offset)
+	} else {
+		rows, err = s.db.Query(`SELECT `+roundColumns+` FROM rounds ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
+	}
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	defer rows.Close()
+	out := make([]map[string]any, 0)
+	for rows.Next() {
+		rd, err := scanRound(rows)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		out = append(out, s.roundView(rd))
+	}
+	if err := rows.Err(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"rounds": out, "limit": limit, "offset": offset})
+}
+
+// ---------------- content CRUD ----------------
+
+func decodeMap(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
+	var m map[string]any
+	if !decodeBody(w, r, &m) {
+		return nil, false
+	}
+	if m == nil {
+		m = map[string]any{}
+	}
+	return m, true
+}
+
+func mapString(m map[string]any, key string) (string, bool) {
+	v, ok := m[key]
+	if !ok {
+		return "", false
+	}
+	if v == nil {
+		return "", true
+	}
+	s, ok := v.(string)
+	if !ok {
+		return "", false
+	}
+	return strings.TrimSpace(s), true
+}
+
+func mapInt(m map[string]any, key string) (int, bool) {
+	v, ok := m[key]
+	if !ok || v == nil {
+		return 0, false
+	}
+	switch n := v.(type) {
+	case float64:
+		return int(n), true
+	case bool:
+		if n {
+			return 1, true
+		}
+		return 0, true
+	case string:
+		i, err := strconv.Atoi(strings.TrimSpace(n))
+		if err != nil {
+			return 0, false
+		}
+		return i, true
+	}
+	return 0, false
+}
+
+func mapJSON(m map[string]any, key string) (string, bool) {
+	v, ok := m[key]
+	if !ok {
+		return "", false
+	}
+	if v == nil {
+		return "", true
+	}
+	if s, ok := v.(string); ok {
+		return s, true
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", false
+	}
+	return string(b), true
+}
+
+func (s *Server) adminList(w http.ResponseWriter, table string) {
+	query := "SELECT * FROM " + table
+	switch table {
+	case "topics":
+		query = `SELECT id, title, body, COALESCE(tags,'') AS tags, COALESCE(hint,'') AS hint, COALESCE(ref_answer,'') AS ref_answer,
+			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM topics ORDER BY sort, id`
+	case "stories":
+		query = `SELECT id, title, COALESCE(level,'入门') AS level, COALESCE(read_seconds,120) AS read_seconds, content,
+			COALESCE(questions,'[]') AS questions, COALESCE(ref_answer,'') AS ref_answer, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at
+			FROM stories ORDER BY sort, id`
+	case "scenes":
+		query = `SELECT id, title, description, COALESCE(opener,'') AS opener, COALESCE(category,'') AS category, COALESCE(tips,'[]') AS tips,
+			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM scenes ORDER BY sort, id`
+	case "scene_categories":
+		query = `SELECT id, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
+			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM scene_categories ORDER BY sort, id`
+	case "templates":
+		query = `SELECT id, name, formula, steps, COALESCE(enabled,1) AS enabled, created_at FROM templates ORDER BY id`
+	}
+	rows, err := s.db.Query(query)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	out := make([]map[string]any, 0)
+	for rows.Next() {
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		item := make(map[string]any, len(cols))
+		for i, col := range cols {
+			switch v := vals[i].(type) {
+			case []byte:
+				item[col] = string(v)
+			default:
+				item[col] = v
+			}
+		}
+		out = append(out, item)
+	}
+	if err := rows.Err(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	resp := map[string]any{"items": out}
+	resp[table] = out
+	httpx.WriteJSON(w, http.StatusOK, resp)
+}
+
+var crudColumns = map[string]map[string]string{
+	"topics": {
+		"title": "title", "body": "body", "tags": "tags", "hint": "hint",
+		"ref_answer": "ref_answer", "enabled": "enabled", "sort": "sort",
+	},
+	"stories": {
+		"title": "title", "level": "level", "read_seconds": "read_seconds", "content": "content",
+		"questions": "questions", "ref_answer": "ref_answer", "enabled": "enabled", "sort": "sort",
+	},
+	"scenes": {
+		"title": "title", "description": "description", "opener": "opener", "category": "category", "tips": "tips",
+		"ref_answer": "ref_answer", "enabled": "enabled", "sort": "sort",
+	},
+	"scene_categories": {
+		"name": "name", "emoji": "emoji", "description": "description",
+		"enabled": "enabled", "sort": "sort",
+	},
+	"templates": {
+		"name": "name", "formula": "formula", "steps": "steps", "enabled": "enabled",
+	},
+}
+
+var jsonColumns = map[string]bool{
+	"content": true, "questions": true, "tips": true, "steps": true,
+}
+
+func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, table string) {
+	switch r.Method {
+	case http.MethodGet:
+		s.adminList(w, table)
+		return
+	case http.MethodPost, http.MethodPut:
+	default:
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+		return
+	}
+	allowed := crudColumns[table]
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodPut {
+		id, ok := pathID(r, "id")
+		if !ok {
+			httpx.Error(w, http.StatusBadRequest, "bad_id", "无效的 id")
+			return
+		}
+		sets := make([]string, 0, len(allowed))
+		args := make([]any, 0, len(allowed)+1)
+		for key, col := range allowed {
+			if _, present := m[key]; !present {
+				continue
+			}
+			if jsonColumns[key] {
+				v, valid := mapJSON(m, key)
+				if !valid {
+					httpx.Error(w, http.StatusBadRequest, "bad_field", "字段 "+key+" 格式错误")
+					return
+				}
+				sets = append(sets, col+"=?")
+				args = append(args, v)
+				continue
+			}
+			if key == "enabled" || key == "sort" || key == "read_seconds" {
+				v, valid := mapInt(m, key)
+				if !valid {
+					httpx.Error(w, http.StatusBadRequest, "bad_field", "字段 "+key+" 必须是数字")
+					return
+				}
+				sets = append(sets, col+"=?")
+				args = append(args, v)
+				continue
+			}
+			v, valid := mapString(m, key)
+			if !valid {
+				httpx.Error(w, http.StatusBadRequest, "bad_field", "字段 "+key+" 必须是字符串")
+				return
+			}
+			sets = append(sets, col+"=?")
+			args = append(args, v)
+		}
+		if len(sets) == 0 {
+			httpx.Error(w, http.StatusBadRequest, "no_fields", "没有可更新的字段")
+			return
+		}
+		args = append(args, id)
+		res, err := s.db.Exec("UPDATE "+table+" SET "+strings.Join(sets, ", ")+" WHERE id=?", args...)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+		return
+	}
+
+	// POST create
+	cols := make([]string, 0, len(allowed)+1)
+	placeholders := make([]string, 0, len(allowed)+1)
+	args := make([]any, 0, len(allowed)+1)
+	for key, col := range allowed {
+		val, present := m[key]
+		if !present {
+			continue
+		}
+		switch {
+		case jsonColumns[key]:
+			v, valid := mapJSON(m, key)
+			if !valid {
+				httpx.Error(w, http.StatusBadRequest, "bad_field", "字段 "+key+" 格式错误")
+				return
+			}
+			val = v
+		case key == "enabled" || key == "sort" || key == "read_seconds":
+			v, valid := mapInt(m, key)
+			if !valid {
+				httpx.Error(w, http.StatusBadRequest, "bad_field", "字段 "+key+" 必须是数字")
+				return
+			}
+			val = v
+		default:
+			v, valid := mapString(m, key)
+			if !valid {
+				httpx.Error(w, http.StatusBadRequest, "bad_field", "字段 "+key+" 必须是字符串")
+				return
+			}
+			val = v
+		}
+		if val == nil || val == "" {
+			continue
+		}
+		cols = append(cols, col)
+		placeholders = append(placeholders, "?")
+		args = append(args, val)
+	}
+	switch table {
+	case "topics":
+		if title, _ := mapString(m, "title"); title == "" {
+			httpx.Error(w, http.StatusBadRequest, "missing_title", "title 必填")
+			return
+		}
+		if body, _ := mapString(m, "body"); body == "" {
+			httpx.Error(w, http.StatusBadRequest, "missing_body", "body 必填")
+			return
+		}
+	case "stories":
+		if title, _ := mapString(m, "title"); title == "" {
+			httpx.Error(w, http.StatusBadRequest, "missing_title", "title 必填")
+			return
+		}
+		if _, ok := m["content"]; !ok {
+			httpx.Error(w, http.StatusBadRequest, "missing_content", "content 必填")
+			return
+		}
+	case "scenes":
+		if title, _ := mapString(m, "title"); title == "" {
+			httpx.Error(w, http.StatusBadRequest, "missing_title", "title 必填")
+			return
+		}
+		if description, _ := mapString(m, "description"); description == "" {
+			httpx.Error(w, http.StatusBadRequest, "missing_description", "description 必填")
+			return
+		}
+	case "scene_categories":
+		if name, _ := mapString(m, "name"); name == "" {
+			httpx.Error(w, http.StatusBadRequest, "missing_name", "name 必填")
+			return
+		}
+		if description, _ := mapString(m, "description"); description == "" {
+			httpx.Error(w, http.StatusBadRequest, "missing_description", "description 必填")
+			return
+		}
+	case "templates":
+		if name, _ := mapString(m, "name"); name == "" {
+			httpx.Error(w, http.StatusBadRequest, "missing_name", "name 必填")
+			return
+		}
+		if formula, _ := mapString(m, "formula"); formula == "" {
+			httpx.Error(w, http.StatusBadRequest, "missing_formula", "formula 必填")
+			return
+		}
+	}
+	cols = append(cols, "created_at")
+	placeholders = append(placeholders, "?")
+	args = append(args, store.NowUTC())
+	res, err := s.db.Exec("INSERT INTO "+table+" ("+strings.Join(cols, ", ")+") VALUES ("+strings.Join(placeholders, ", ")+")", args...)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	id, _ := res.LastInsertId()
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+}
+
+func (s *Server) handleAdminDelete(w http.ResponseWriter, r *http.Request, table string) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		httpx.Error(w, http.StatusBadRequest, "bad_id", "无效的 id")
+		return
+	}
+	res, err := s.db.Exec("UPDATE "+table+" SET enabled=0 WHERE id=?", id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+}
+
+func (s *Server) handleAdminTopics(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		s.handleAdminDelete(w, r, "topics")
+		return
+	}
+	s.handleAdminContent(w, r, "topics")
+}
+
+func (s *Server) handleAdminStories(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		s.handleAdminDelete(w, r, "stories")
+		return
+	}
+	s.handleAdminContent(w, r, "stories")
+}
+
+func (s *Server) handleAdminScenes(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		s.handleAdminDelete(w, r, "scenes")
+		return
+	}
+	s.handleAdminContent(w, r, "scenes")
+}
+
+func (s *Server) handleAdminSceneCategories(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		s.handleAdminDelete(w, r, "scene_categories")
+		return
+	}
+	s.handleAdminContent(w, r, "scene_categories")
+}
+
+func (s *Server) handleAdminTemplates(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		s.handleAdminDelete(w, r, "templates")
+		return
+	}
+	s.handleAdminContent(w, r, "templates")
+}
+
+// ---------------- codes ----------------
+
+type codeGenerateReq struct {
+	Days    int    `json:"days"`
+	Count   int    `json:"count"`
+	BatchID string `json:"batch_id"`
+}
+
+const codeAlphabet = "0123456789"
+
+func randomCode(length int) (string, error) {
+	buf := make([]byte, length)
+	max := big.NewInt(int64(len(codeAlphabet)))
+	for i := range buf {
+		n, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			return "", err
+		}
+		buf[i] = codeAlphabet[n.Int64()]
+	}
+	return string(buf), nil
+}
+
+func (s *Server) handleAdminCodeGenerate(w http.ResponseWriter, r *http.Request) {
+	var req codeGenerateReq
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	if req.Days <= 0 || req.Days > 3650 {
+		httpx.Error(w, http.StatusBadRequest, "invalid_days", "days 必须在 1–3650 之间")
+		return
+	}
+	if req.Count <= 0 {
+		req.Count = 1
+	}
+	if req.Count > 200 {
+		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多生成 200 个兑换码")
+		return
+	}
+	batchID := strings.TrimSpace(req.BatchID)
+	if batchID == "" {
+		suffix, err := randomCode(4)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		batchID = "B" + time.Now().In(store.Shanghai()).Format("20060102") + "-" + suffix
+	}
+	created := make([]string, 0, req.Count)
+	for i := 0; i < req.Count; i++ {
+		for attempt := 0; attempt < 20; attempt++ {
+			code, err := randomCode(12)
+			if err != nil {
+				s.writeErr(w, err)
+				return
+			}
+			res, err := s.db.Exec(`INSERT OR IGNORE INTO codes (code, days, batch_id, created_at) VALUES (?, ?, ?, ?)`,
+				code, req.Days, batchID, store.NowUTC())
+			if err != nil {
+				s.writeErr(w, err)
+				return
+			}
+			if n, _ := res.RowsAffected(); n == 1 {
+				created = append(created, code)
+				break
+			}
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"batch_id": batchID,
+		"codes":    created,
+		"count":    len(created),
+	})
+}
+
+func (s *Server) handleAdminCodes(w http.ResponseWriter, r *http.Request) {
+	limit := queryInt(r, "limit", 100, 500)
+	offset := queryInt(r, "offset", 0, 0)
+	rows, err := s.db.Query(`SELECT code, days, COALESCE(batch_id,''), COALESCE(expires_at,''), status,
+		COALESCE(used_by,0), COALESCE(used_at,''), created_at FROM codes ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+		limit, offset)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	defer rows.Close()
+	out := make([]map[string]any, 0)
+	for rows.Next() {
+		var code, batch, expires, status, usedAt, createdAt string
+		var days, usedBy int64
+		if err := rows.Scan(&code, &days, &batch, &expires, &status, &usedBy, &usedAt, &createdAt); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		out = append(out, map[string]any{
+			"code":       code,
+			"days":       days,
+			"batch_id":   batch,
+			"expires_at": expires,
+			"status":     status,
+			"used_by":    usedBy,
+			"used_at":    usedAt,
+			"created_at": createdAt,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"codes": out, "limit": limit, "offset": offset})
+}

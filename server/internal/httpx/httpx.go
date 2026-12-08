@@ -1,0 +1,159 @@
+// Package httpx holds HTTP helpers shared by all handlers: JSON/error
+// responses, body limits and a per-key token bucket limiter.
+package httpx
+
+import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+)
+
+// ErrorBody is the unified error envelope: {"error":{"code","message"}}.
+type ErrorBody struct {
+	Error ErrorDetail `json:"error"`
+}
+
+// ErrorDetail is the inner error object. Details is an optional structured
+// payload (e.g. moderation results) — omitted when empty so existing error
+// shapes stay byte-identical.
+type ErrorDetail struct {
+	Code    string         `json:"code"`
+	Message string         `json:"message"`
+	Details map[string]any `json:"details,omitempty"`
+}
+
+// Error writes the unified error envelope.
+func Error(w http.ResponseWriter, status int, code, message string) {
+	WriteJSON(w, status, ErrorBody{Error: ErrorDetail{Code: code, Message: message}})
+}
+
+// ErrorWithDetails is Error with an optional structured details payload
+// (e.g. 自选材料审核结果：category/excerpt/suggestion).
+func ErrorWithDetails(w http.ResponseWriter, status int, code, message string, details map[string]any) {
+	WriteJSON(w, status, ErrorBody{Error: ErrorDetail{Code: code, Message: message, Details: details}})
+}
+
+// Errorf is Error with message formatting.
+func Errorf(w http.ResponseWriter, status int, code, format string, args ...any) {
+	Error(w, status, code, fmt.Sprintf(format, args...))
+}
+
+// WriteJSON writes a JSON response with the given status.
+func WriteJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(true)
+	_ = enc.Encode(v)
+}
+
+// DecodeJSON decodes a request body, rejecting unknown-field typos is not
+// required; an empty body decodes as no-op for optional payloads.
+func DecodeJSON(r *http.Request, dst any) error {
+	if r.Body == nil {
+		return nil
+	}
+	dec := json.NewDecoder(r.Body)
+	return dec.Decode(dst)
+}
+
+type bucket struct {
+	tokens float64
+	last   time.Time
+}
+
+// Limiter is a token bucket keyed by an arbitrary string (user id / IP).
+type Limiter struct {
+	mu      sync.Mutex
+	rate    float64 // tokens per second
+	burst   float64
+	buckets map[string]*bucket
+	lastGC  time.Time
+}
+
+// NewLimiter allows `count` events per `per` window with burst=count.
+func NewLimiter(count int, per time.Duration) *Limiter {
+	if count <= 0 {
+		count = 1
+	}
+	if per <= 0 {
+		per = time.Minute
+	}
+	return &Limiter{
+		rate:    float64(count) / per.Seconds(),
+		burst:   float64(count),
+		buckets: make(map[string]*bucket),
+		lastGC:  time.Now(),
+	}
+}
+
+// Allow consumes one token for key, returning false when exhausted.
+func (l *Limiter) Allow(key string) bool {
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b, ok := l.buckets[key]
+	if !ok {
+		b = &bucket{tokens: l.burst, last: now}
+		l.buckets[key] = b
+	}
+	elapsed := now.Sub(b.last).Seconds()
+	if elapsed > 0 {
+		b.tokens += elapsed * l.rate
+		if b.tokens > l.burst {
+			b.tokens = l.burst
+		}
+		b.last = now
+	}
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	if now.Sub(l.lastGC) > 10*time.Minute {
+		for k, v := range l.buckets {
+			if now.Sub(v.last) > 10*time.Minute {
+				delete(l.buckets, k)
+			}
+		}
+		l.lastGC = now
+	}
+	return true
+}
+
+// AllowNow is like Allow but reports whether a token is available without
+// consuming it, so callers can count only the events they consider failures.
+func (l *Limiter) AllowNow(key string) bool {
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b, ok := l.buckets[key]
+	if !ok {
+		return true
+	}
+	tokens := b.tokens
+	if elapsed := now.Sub(b.last).Seconds(); elapsed > 0 {
+		tokens += elapsed * l.rate
+		if tokens > l.burst {
+			tokens = l.burst
+		}
+	}
+	return tokens >= 1
+}
+
+// ClientIP returns the TCP peer address from r.RemoteAddr, with the port
+// stripped. X-Forwarded-For is deliberately ignored: it is client-controlled
+// and trusting it would let anyone bypass the IP-keyed rate limiters.
+func ClientIP(r *http.Request) string {
+	host := strings.TrimSpace(r.RemoteAddr)
+	if host == "" {
+		return "unknown"
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil && h != "" {
+		return h
+	}
+	return strings.Trim(host, "[]")
+}

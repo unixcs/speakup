@@ -1,0 +1,38 @@
+<view class="checkin-page">
+  <view class="sheet">
+    <view class="sheet-head">
+      <text class="sheet-title">{{already ? '今天已经打过卡' : '打卡完成'}}</text>
+      <text class="sheet-sub">{{already ? '这次练习同样已保存到成长' : '今天的练习完成，每一次开口都是积累'}}</text>
+    </view>
+
+    <view class="medal">
+      <view class="medal-badge">🥇</view>
+      <view class="medal-num">{{streak}}</view>
+      <view class="medal-unit">天 · 连续打卡</view>
+    </view>
+
+    <view class="card card-flat info-card">
+      <view class="row">
+        <view class="row-label">今日练习</view>
+        <view class="row-value">{{moduleLabel}}</view>
+      </view>
+      <view class="row">
+        <view class="row-label">累计打卡</view>
+        <view class="row-value">{{totalDays}} 天</view>
+      </view>
+      <view class="row">
+        <view class="row-label">本次时长</view>
+        <view class="row-value">{{durationText}}</view>
+      </view>
+    </view>
+
+    <view class="checks">
+      <view class="check-item">✓ 今日打卡已记录</view>
+      <view class="check-item">✓ 练习记录已保存到成长</view>
+    </view>
+
+    <button class="btn btn-orange btn-block" bindtap="goGrowth">看看我的成长 →</button>
+    <button class="btn btn-ghost btn-block mt16" bindtap="later">稍后再说</button>
+
+  </view>
+</view>

@@ -1,0 +1,246 @@
+package store
+
+import (
+	"database/sql"
+	"fmt"
+)
+
+// migrations holds ordered schema versions. migrations[i] upgrades
+// user_version from i to i+1 and mirrors docs/SCHEMA.sql verbatim.
+// Never edit an existing entry; append a new slice instead.
+var migrations = [][]string{
+	// v1
+	{
+		`CREATE TABLE users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  openid TEXT UNIQUE,
+  device_id TEXT UNIQUE,
+  is_demo INTEGER DEFAULT 0,
+  nickname TEXT DEFAULT '',
+  member_until TEXT DEFAULT '',
+  free_used INTEGER DEFAULT 0,
+  member_day TEXT DEFAULT '',
+  member_used_today INTEGER DEFAULT 0,
+  plan_start_date TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+)`,
+		`CREATE TABLE sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  expires_at TEXT NOT NULL
+)`,
+		`CREATE INDEX ix_sessions_user ON sessions(user_id)`,
+		`CREATE INDEX ix_sessions_exp ON sessions(expires_at)`,
+		`CREATE TABLE topics (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  tags TEXT DEFAULT '',
+  hint TEXT DEFAULT '',
+  ref_answer TEXT DEFAULT '',
+  enabled INTEGER DEFAULT 1,
+  sort INTEGER DEFAULT 0,
+  created_at TEXT NOT NULL
+)`,
+		`CREATE TABLE stories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  level TEXT DEFAULT '入门',
+  read_seconds INTEGER DEFAULT 120,
+  content TEXT NOT NULL,
+  questions TEXT DEFAULT '[]',
+  ref_answer TEXT DEFAULT '',
+  enabled INTEGER DEFAULT 1,
+  sort INTEGER DEFAULT 0,
+  created_at TEXT NOT NULL
+)`,
+		`CREATE TABLE scenes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  opener TEXT DEFAULT '',
+  tips TEXT DEFAULT '[]',
+  enabled INTEGER DEFAULT 1,
+  sort INTEGER DEFAULT 0,
+  created_at TEXT NOT NULL
+)`,
+		`CREATE TABLE templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  formula TEXT NOT NULL,
+  steps TEXT NOT NULL,
+  enabled INTEGER DEFAULT 1,
+  created_at TEXT NOT NULL
+)`,
+		`CREATE TABLE rounds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  round_no INTEGER NOT NULL,
+  module TEXT NOT NULL,
+  ref_id INTEGER NOT NULL,
+  topic_snapshot TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'recording'
+    CHECK(status IN ('recording','recorded','reviewing','reviewed','failed','void')),
+  duration_sec INTEGER DEFAULT 0,
+  audio_files TEXT DEFAULT '',
+  transcript TEXT DEFAULT '',
+  invalid INTEGER DEFAULT 0,
+  error_code TEXT DEFAULT '',
+  attempt_count INTEGER DEFAULT 0,
+  refunded_at TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(user_id, round_no)
+)`,
+		`CREATE UNIQUE INDEX idx_rounds_user_active ON rounds(user_id) WHERE status IN ('recording','recorded')`,
+		`CREATE INDEX ix_rounds_user_created ON rounds(user_id, created_at)`,
+		`CREATE INDEX ix_rounds_status_upd ON rounds(status, updated_at)`,
+		`CREATE TABLE reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  round_id INTEGER NOT NULL UNIQUE REFERENCES rounds(id),
+  total INTEGER NOT NULL CHECK(total BETWEEN 0 AND 100),
+  badge TEXT NOT NULL,
+  dims TEXT NOT NULL,
+  degraded INTEGER DEFAULT 0,
+  praise TEXT NOT NULL,
+  improvement TEXT NOT NULL,
+  quote TEXT DEFAULT '',
+  next_tip TEXT DEFAULT '',
+  ref_answer TEXT DEFAULT '',
+  ref_note TEXT DEFAULT '',
+  prompt_version TEXT DEFAULT '',
+  latency_ms INTEGER DEFAULT 0,
+  model TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+)`,
+		`CREATE TABLE quota_ledger (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  round_id INTEGER,
+  bucket TEXT NOT NULL CHECK(bucket IN ('free','member')),
+  delta INTEGER NOT NULL CHECK(delta IN (-1,1)),
+  reason TEXT NOT NULL,
+  free_left INTEGER NOT NULL,
+  member_left_today INTEGER NOT NULL,
+  local_date TEXT NOT NULL,
+  created_at TEXT NOT NULL
+)`,
+		`CREATE UNIQUE INDEX ux_ledger_round_reason ON quota_ledger(round_id, bucket, reason) WHERE round_id IS NOT NULL`,
+		`CREATE INDEX ix_ledger_user_date ON quota_ledger(user_id, local_date)`,
+		`CREATE TABLE checkins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  date TEXT NOT NULL,
+  round_id INTEGER,
+  created_at TEXT NOT NULL,
+  UNIQUE(user_id, date)
+)`,
+		`CREATE INDEX ix_checkins_date ON checkins(date)`,
+		`CREATE TABLE codes (
+  code TEXT PRIMARY KEY,
+  days INTEGER NOT NULL,
+  batch_id TEXT DEFAULT '',
+  expires_at TEXT DEFAULT '',
+  status TEXT DEFAULT 'unused' CHECK(status IN ('unused','used','void')),
+  used_by INTEGER,
+  used_at TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+)`,
+		`CREATE INDEX ix_codes_status ON codes(status)`,
+		`CREATE TABLE subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  template_id TEXT NOT NULL,
+  accepted INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+)`,
+		`CREATE TABLE settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+)`,
+	},
+	// v2: a round may be charged again after a refund, so (round_id, bucket,
+	// reason) can no longer be unique. Charge/refund idempotency is enforced in
+	// internal/ledger instead.
+	{
+		`DROP INDEX IF EXISTS ux_ledger_round_reason`,
+		`CREATE INDEX ix_ledger_round_reason ON quota_ledger(round_id, bucket, reason)`,
+	},
+	// v3: 场景模拟六大类（首页宫格）——scenes 归类 + 大类表（痛点文案在库，后台可改）
+	{
+		`ALTER TABLE scenes ADD COLUMN category TEXT DEFAULT ''`,
+		`CREATE TABLE scene_categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  emoji TEXT DEFAULT '',
+  description TEXT DEFAULT '',
+  enabled INTEGER DEFAULT 1,
+  sort INTEGER DEFAULT 0,
+  created_at TEXT NOT NULL
+)`,
+	},
+	// v4: 商家后台 P0 四件套——①每日精选排期表（今日推荐=第 9 独立模块，
+	// 可指定话题/场景/故事，未配置日回落随机）②AI 点评抽检标注列
+	//（'' 未标注 / ok 合格 / bad 离谱，仅运营巡检用，不影响 C 端）
+	{
+		`CREATE TABLE daily_picks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pick_date TEXT NOT NULL UNIQUE,
+  module TEXT NOT NULL CHECK(module IN ('topic','scene','story')),
+  ref_id INTEGER NOT NULL,
+  note TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)`,
+		`ALTER TABLE rounds ADD COLUMN admin_flag TEXT NOT NULL DEFAULT ''`,
+	},
+	// v5: 场景题库升级为交接件结构——示范回答列（review 参考依据 + C 端可选展示）
+	{
+		`ALTER TABLE scenes ADD COLUMN ref_answer TEXT DEFAULT ''`,
+	},
+	// v6: 门禁三开关预置（2026-12-08 夜间批次D）——gate_enabled 门禁 /
+	// free_trial_total 免费试用次数（0=不赠送）/ review_mode 快速过审。
+	// 运行时由 internal/settings 读写缓存，后台「审核与门禁」面板维护。
+	{
+		`INSERT OR IGNORE INTO settings (key, value) VALUES ('gate_enabled','false')`,
+		`INSERT OR IGNORE INTO settings (key, value) VALUES ('free_trial_total','1')`,
+		`INSERT OR IGNORE INTO settings (key, value) VALUES ('review_mode','false')`,
+	},
+}
+
+// Migrate applies pending migrations transactionally, driven by PRAGMA user_version.
+func Migrate(db *sql.DB) error {
+	var version int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		return fmt.Errorf("store: read user_version: %w", err)
+	}
+	if version > len(migrations) {
+		return fmt.Errorf("store: database schema v%d is newer than binary v%d", version, len(migrations))
+	}
+	for v := version; v < len(migrations); v++ {
+		if err := applyMigration(db, v+1, migrations[v]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyMigration(db *sql.DB, version int, stmts []string) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("store: begin migration v%d: %w", version, err)
+	}
+	defer tx.Rollback()
+	for i, stmt := range stmts {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("store: migration v%d stmt %d: %w", version, i+1, err)
+		}
+	}
+	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, version)); err != nil {
+		return fmt.Errorf("store: set user_version v%d: %w", version, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: commit migration v%d: %w", version, err)
+	}
+	return nil
+}

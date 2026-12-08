@@ -1,0 +1,41 @@
+<view class="page load-page">
+  <view class="page-head">
+    <view class="head-left">AI 表达教练 · {{moduleLabel}}</view>
+    <view class="pill">第 {{roundNo}} 轮</view>
+  </view>
+
+  <view class="load-body" wx:if="{{state === 'loading'}}">
+    <view class="ring"></view>
+    <view class="load-title">AI 正在分析你的表达</view>
+    <view class="steps">
+      <view class="step {{index <= activeStep ? 'step-on' : ''}} {{index === activeStep ? 'step-active' : ''}}" wx:for="{{steps}}" wx:key="*this">
+        <view class="step-dot"></view>
+        <text class="step-text">{{item}}</text>
+      </view>
+    </view>
+    <view class="load-note">通常需要十几秒，请稍候…</view>
+  </view>
+
+  <view class="load-body" wx:elif="{{state === 'timeout'}}">
+    <view class="state-ico">⏳</view>
+    <view class="load-title">点评还在进行中</view>
+    <view class="load-note">已经等了 90 秒，这次点评比平时慢一些。可以继续等待，或先去别处看看——点评完成后会出现在「成长」的练习记录里。</view>
+    <view class="state-actions">
+      <button class="btn btn-primary btn-block" bindtap="keepWaiting">继续等待</button>
+      <button class="btn btn-ghost btn-block mt16" bindtap="goGrowth">去成长看看</button>
+      <button class="btn btn-ghost btn-block mt16" bindtap="goHome">回到首页</button>
+    </view>
+  </view>
+
+  <view class="load-body" wx:else>
+    <view class="state-ico">😥</view>
+    <view class="load-title">{{failedMessage || '点评失败'}}</view>
+    <view class="load-note">{{failedNote}}</view>
+    <view class="state-actions">
+      <button class="btn btn-primary btn-block" wx:if="{{retryable}}" bindtap="retryReview">重新点评</button>
+      <button class="btn {{retryable ? 'btn-ghost' : 'btn-primary'}} btn-block {{retryable ? 'mt16' : ''}}" wx:if="{{canRedo}}" bindtap="redo">重录一次 →</button>
+      <button class="btn btn-ghost btn-block mt16" wx:if="{{needCode}}" bindtap="goRedeem">输入激活码</button>
+      <button class="btn btn-ghost btn-block mt16" bindtap="goHome">回到首页</button>
+    </view>
+  </view>
+</view>

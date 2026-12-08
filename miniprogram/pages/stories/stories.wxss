@@ -1,0 +1,297 @@
+/**
+ * pages/stories · 故事题库样式 · demo sp-story-page 1:1 复刻（2026-12-07）
+ * 换算基准：390px 画板 ×1.846 → rpx。
+ * demo 故事域：纸 #F3F2ED / 墨 #173E2F / 深绿钮 #205A47 / 卡底 #E2EFE3。
+ */
+
+page {
+  background: #F3F2ED;
+}
+
+.page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 10rpx 37rpx 59rpx;
+  color: #173E2F;
+}
+
+.page-h2 {
+  margin: 22rpx 0 26rpx; /* h2 margin 0 0 14px */
+  font-size: 43rpx; /* clamp(23px,6vw,28px) @390≈23.4px */
+  font-weight: 700;
+  color: #173E2F;
+}
+
+/* ---------- hero（demo sp-story-hero + ✳ 装饰） ---------- */
+.hero {
+  position: relative;
+  isolation: isolate;
+  margin-bottom: 26rpx; /* 14px */
+  padding: 34rpx 38rpx; /* 18px 20px */
+  border-radius: 40rpx; /* 22px */
+  background: linear-gradient(105deg, #D8EDD9, #EDF4E4);
+}
+
+.hero-deco {
+  position: absolute;
+  z-index: -1;
+  right: 22rpx;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 100rpx;
+  line-height: 1;
+  color: #638666;
+  opacity: 0.22;
+}
+
+.hero-overline {
+  font-size: 24rpx;
+  color: #466655;
+}
+
+.hero-title {
+  margin: 4rpx 0 16rpx;
+  font-size: 40rpx;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #173E2F;
+}
+
+.hero-sub {
+  margin: 0;
+  font-size: 30rpx;
+  color: #466655;
+}
+
+/* ---------- 搜索（demo sp-story-search-form） ---------- */
+.search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16rpx; /* 8px */
+}
+
+.search-input {
+  width: 100%;
+  min-height: 94rpx; /* 51px */
+  box-sizing: border-box;
+  padding: 18rpx 28rpx;
+  border: 1px solid #DEDFD6;
+  border-radius: 28rpx; /* 15px */
+  background: #FFFFFF;
+  color: #173E2F;
+  font-size: 30rpx;
+}
+
+.search-btn {
+  min-width: 122rpx; /* 66px */
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 26rpx; /* 14px */
+  background: #205A47;
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 26rpx;
+}
+
+/* ---------- summary（demo sp-story-summary） ---------- */
+.list-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8rpx 16rpx;
+  margin: 30rpx 0 16rpx; /* margin-top 16px */
+}
+
+.list-h3 {
+  font-size: 34rpx; /* h3 18px */
+  font-weight: 700;
+  color: #173E2F;
+}
+
+.list-count {
+  font-size: 24rpx; /* small */
+  color: #52655E;
+}
+
+/* ---------- 故事卡（demo sp-story-card） ---------- */
+.story-card {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 82rpx minmax(0, 1fr) 24rpx; /* 44px 1fr 12px */
+  gap: 22rpx; /* 12px */
+  min-height: 140rpx; /* 76px */
+  box-sizing: border-box;
+  margin-bottom: 18rpx; /* 10px */
+  padding: 22rpx 26rpx; /* 12px 14px */
+  border-radius: 30rpx; /* 16px */
+  background: #E2EFE3;
+  line-height: 1.4;
+}
+
+.story-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 82rpx; /* 44px */
+  height: 82rpx;
+  border-radius: 20rpx; /* 11px */
+  background: #FFFFFF;
+  font-size: 40rpx; /* 22px */
+}
+
+.story-title {
+  font-size: 30rpx; /* strong 16px */
+  font-weight: 700;
+  color: #173E2F;
+}
+
+.story-meta {
+  margin-top: 4rpx;
+  font-size: 24rpx; /* small */
+  color: #4C6455;
+}
+
+.story-chevron {
+  text-align: center;
+  color: #788982;
+  font-size: 30rpx;
+}
+
+.bank-empty {
+  margin-top: 22rpx;
+  font-size: 26rpx;
+  color: #61716A;
+}
+
+/* ---------- 自选材料入口（demo sp-import-entry） ---------- */
+.import-entry {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin-bottom: 26rpx; /* 14px */
+  padding: 26rpx 30rpx;
+  border-radius: 30rpx; /* 16px */
+  background: #E2EFE3;
+}
+
+.import-entry-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-entry-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #173E2F;
+}
+
+.import-entry-sub {
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  color: #4C6455;
+}
+
+.import-entry-btn {
+  flex-shrink: 0;
+  min-height: 76rpx;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 30rpx;
+  border-radius: 26rpx;
+  background: #205A47;
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 26rpx;
+}
+
+/* ---------- 导入材料表单（demo sp-import-form / sp-inline-note / sp-import-error） ---------- */
+.import-note {
+  margin-bottom: 26rpx;
+  font-size: 25rpx;
+  color: #52655E;
+}
+
+.import-form {
+  display: block;
+}
+
+.import-label {
+  margin: 26rpx 0 12rpx;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #173E2F;
+}
+
+.import-input,
+.import-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 20rpx 28rpx;
+  border: 1px solid #DEDFD6;
+  border-radius: 24rpx;
+  background: #FFFFFF;
+  color: #173E2F;
+  font-size: 29rpx;
+}
+
+.import-input {
+  min-height: 88rpx;
+}
+
+.import-textarea {
+  height: 320rpx;
+  line-height: 1.6;
+}
+
+.import-meta {
+  margin-top: 14rpx;
+  font-size: 24rpx;
+  color: #52655E;
+}
+
+.import-count {
+  font-weight: 700;
+  color: #205A47;
+}
+
+.import-error {
+  margin-top: 12rpx;
+  font-size: 25rpx;
+  color: #B4442C;
+}
+
+.import-submit {
+  margin-top: 34rpx;
+  width: 100%;
+  min-height: 92rpx;
+  box-sizing: border-box;
+  border-radius: 30rpx;
+  background: #205A47;
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 750;
+}
+
+.import-submit[disabled] {
+  opacity: 0.6;
+  color: #FFFFFF;
+  background: #205A47;
+}
+
+.import-cancel {
+  margin-top: 18rpx;
+  width: 100%;
+  min-height: 88rpx;
+  box-sizing: border-box;
+  border: 1px solid #ACC8B8;
+  border-radius: 28rpx;
+  background: transparent;
+  color: #205A47;
+  font-size: 30rpx;
+  font-weight: 750;
+}

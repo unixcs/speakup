@@ -1,0 +1,14 @@
+{
+  "desc": "流程页与个人页不收录：报告含用户练习内容，录音/轮询等中间页没有独立访问价值",
+  "rules": [
+    { "action": "disallow", "page": "pages/record/record" },
+    { "action": "disallow", "page": "pages/report-load/report-load" },
+    { "action": "disallow", "page": "pages/report/report" },
+    { "action": "disallow", "page": "pages/prep/prep" },
+    { "action": "disallow", "page": "pages/story-detail/story-detail" },
+    { "action": "disallow", "page": "pages/checkin/checkin" },
+    { "action": "disallow", "page": "pages/me/me" },
+    { "action": "disallow", "page": "pages/member/member" },
+    { "action": "allow", "page": "*" }
+  ]
+}

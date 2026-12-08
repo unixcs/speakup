@@ -1,0 +1,310 @@
+/**
+ * pages/home · 首页 demo 复刻版（2026-12-07 需求方拍板：1:1 复刻 ChatGPT demo，替换 UIv2 正本呈现）
+ * 数据来自 GET /v1/home（streak / daily_topic / modules / scenes / scene_categories）。
+ * 额度信息在「我的」页（正本首页无额度位）。
+ * 结构：顶行问候+打卡 → 今日推荐卡（题干+tag+双按钮 就它了/换一题）→ 选择练习 2 卡 → 场景模拟 6 卡。
+ * 铁律：线性图标走 utils/icons.js（demo path 内联 SVG）；正本顺序与痛点文案不可动。
+ * 正常态的呈现与 demo 一致；骨架 / 失败态只在首次加载未完成或接口失败时出现。
+ */
+const api = require('../../utils/api')
+const copy = require('../../utils/copy')
+const icons = require('../../utils/icons')
+const nav = require('../../utils/nav')
+const refUtil = require('../../utils/ref')
+
+// 六大类线性图标映射（正本 8 图标逐字对应；文案以 scene_categories 库内两行无标点为准）
+const CAT_META = {
+  求职面试: { icon: 'briefcase' },
+  职场沟通: { icon: 'people-chat' },
+  公开表达: { icon: 'mic' },
+  日常聊天: { icon: 'chat-double' },
+  商务对接: { icon: 'handshake' },
+  冲突处理: { icon: 'shield' }
+}
+// 正本场景顺序（求职面试 C 位起）；库里 sort 未按正本配置时兜底用
+const CAT_ORDER = ['求职面试', '职场沟通', '公开表达', '日常聊天', '商务对接', '冲突处理']
+const CAT_ICON_FALLBACK = ['briefcase', 'people-chat', 'mic', 'chat-double', 'handshake', 'shield']
+/** 推荐卡的标签：服务端给的是数组，脏数据可能是 JSON 串或逗号串（别让 wx:for 去遍历字符串） */
+function tagsOf(daily) {
+  const t = daily && daily.tags
+  if (Array.isArray(t)) return t.map((x) => String(x))
+  return refUtil.normalizeTags(t)
+}
+
+function greeting() {
+  // demo 口径：三段时段问候（2026-12-07 拍板 1:1）
+  const h = new Date().getHours()
+  if (h < 12) return '早上好'
+  if (h < 18) return '下午好'
+  return '晚上好'
+}
+
+function enrichModules(list) {
+  return (list || []).map((m) => {
+    const key = m.module || m.key || m.name || ''
+    const meta = copy.MODULE_META[key] || {}
+    return {
+      key: key,
+      title: m.title || meta.label || key,
+      // demo 两行痛点文案优先（copy.js homeDesc = demo 逐字），后端单行 description 不再用
+      desc: meta.homeDesc || m.desc || m.description || m.subtitle || '',
+      iconSvg: icons.ICONS[meta.icon || 'book'] || ''
+    }
+  })
+}
+
+function topicCard(t) {
+  return {
+    module: 'topic',
+    id: t.id,
+    title: t.title,
+    body: t.body,
+    hint: t.hint || ''
+  }
+}
+
+Page({
+  data: {
+    loading: true,
+    failed: false,
+    hasData: false, // 拿到过一次数据之后，刷新失败只出顶部轻提示，不整页打回失败态
+    swapping: false,
+    greeting: greeting(),
+    streak: 0,
+    dailyTopic: null,
+    dailyTags: [],
+    modules: [],
+    sceneCats: [],
+    // 批次D：门禁态（gate_enabled 且未激活且试用用尽 → 显示未激活卡）
+    gate: null,
+    icons: icons.ICONS
+  },
+
+  onShow() {
+    this.load()
+  },
+
+  onPullDownRefresh() {
+    this.load(true)
+  },
+
+  load(fromPull, fresh) {
+    const that = this
+    const seq = (this._seq = (this._seq || 0) + 1)
+    const force = !!(fromPull || fresh)
+    // 首次进入显示骨架；之后每次回到首页静默刷新，保留已有内容不闪白
+    if (!this.data.hasData && !force) this.setData({ loading: true, failed: false })
+    api
+      // 先确保有登录态再发请求：冷启动无 token 时省掉一轮「401 → 重登 → 重放」
+      .ensureLogin()
+      .catch(() => {})
+      .then(() =>
+        Promise.all([
+          api.gate({ fresh: force }).catch(() => null),
+          // 403 gate_locked 也是 reject：接住错误对象交给下面按门禁态渲染，别让它把 Promise.all 打翻进失败态
+          api.home({ fresh: force }).catch((err) => err)
+        ])
+      )
+      .then(([gate, home]) => {
+        if (seq !== that._seq) {
+          if (fromPull) wx.stopPullDownRefresh() // 被后到的 onShow 加载取代：下拉动画也要收起
+          return
+        }
+        if (fromPull) wx.stopPullDownRefresh()
+        // 门禁锁死时 /v1/home 403 gate_locked：不算网络失败，按门禁态渲染未激活卡
+        if (home && home.code === 'gate_locked') {
+          that.applyGateOnly(gate)
+          return
+        }
+        if (!home || home.error || home.code) {
+          that.setData({ loading: false, failed: true })
+          return
+        }
+        that.apply(home, gate)
+      })
+      .catch(() => {
+        if (seq !== that._seq) {
+          if (fromPull) wx.stopPullDownRefresh()
+          return
+        }
+        if (fromPull) wx.stopPullDownRefresh()
+        that.setData({ loading: false, failed: true })
+      })
+  },
+
+  onRetry() {
+    this.setData({ failed: false })
+    if (!this.data.hasData) this.setData({ loading: true })
+    this.load(false, true)
+  },
+
+  // 换一题：随机话题替换今日推荐（仅推荐卡本地换，不影响服务端排期）
+  swapDaily() {
+    const that = this
+    if (this.data.swapping) return
+    const cur = this.data.dailyTopic
+    this.setData({ swapping: true })
+    api
+      // 排除当前这一题，别换回同一道
+      .randomTopic(cur && cur.id ? cur.id : 0)
+      .then((topic) => {
+        // api.randomTopic 已经解包，拿到的就是 topic 本身
+        if (!topic || !topic.id) {
+          wx.showToast({ title: '没有更多题目了', icon: 'none' })
+          return
+        }
+        that.setData({
+          dailyTopic: topicCard(topic),
+          dailyTags: tagsOf(topic) // 与首载同口径：脏数据（JSON 串/逗号串）不让 wx:for 逐字符渲染
+        })
+      })
+      .catch(() => {
+        wx.showToast({ title: '换一题失败，稍后再试', icon: 'none' })
+      })
+      .then(() => {
+        that.setData({ swapping: false })
+      })
+  },
+
+  // 门禁态派生字段：wxml 只看 locked/showTrial，不直接比数字
+  // locked = 门禁开 && 未激活 && 试用用尽（此时内容接口 403，页面只剩未激活卡）
+  // showTrial = 门禁开 && 未激活 && 还有试用余量（内容照常放行，只挂轻提示）
+  gateView(gate) {
+    const g = gate || {}
+    const enabled = !!g.gate_enabled
+    const activated = !!g.activated
+    const total = Number(g.free_trial_total || 0)
+    const left = Math.max(0, Number(g.free_trial_left || 0))
+    return {
+      enabled: enabled,
+      activated: activated,
+      locked: enabled && !activated && left <= 0,
+      showTrial: enabled && !activated && left > 0,
+      trialLeft: left,
+      trialTotal: total
+    }
+  },
+
+  applyGateOnly(gate) {
+    // 内容接口被门禁拦下：只渲染门禁卡（骨架/旧内容都不再展示，防止抓包残留）。
+    // gate 查询恰好也失败时按 locked 兜底：内容接口 403 已是既成事实，别渲染成空内容页。
+    const gv = this.gateView(gate)
+    if (!gate || !gv.locked) gv.locked = true
+    this.setData({
+      loading: false,
+      failed: false,
+      hasData: true,
+      gate: gv,
+      dailyTopic: null,
+      dailyTags: [],
+      modules: [],
+      sceneCats: []
+    })
+  },
+
+  apply(home, gate) {
+    const gv = this.gateView(gate)
+    const streak = Number(home.streak || 0)
+
+    // 场景宫格：大类（两行无标点文案在库）+ 线性图标
+    const scenes = home.scenes || []
+    const counts = {}
+    const order = []
+    for (let i = 0; i < scenes.length; i++) {
+      const c = scenes[i].category || '其他场景'
+      if (!counts[c]) {
+        counts[c] = 0
+        order.push(c)
+      }
+      counts[c] += 1
+    }
+    const catsIn = home.scene_categories || []
+    const seen = {}
+    const sceneCats = []
+    const pushCat = (name, description, iconKey) => {
+      if (seen[name] || !counts[name]) return
+      seen[name] = true
+      const meta = CAT_META[name] || {}
+      sceneCats.push({
+        name: name,
+        description: description || '对方先开口，你来接话',
+        iconSvg: icons.ICONS[iconKey || meta.icon] || icons.ICONS[CAT_ICON_FALLBACK[0]] || ''
+      })
+    }
+    // 正本顺序优先（求职面试 C 位起），库里配置好的大类随后，其余按场景归组兜底
+    const catsByName = {}
+    for (let i = 0; i < catsIn.length; i++) catsByName[catsIn[i].name] = catsIn[i]
+    for (let i = 0; i < CAT_ORDER.length; i++) {
+      const c = CAT_ORDER[i]
+      if (catsByName[c]) pushCat(c, catsByName[c].description)
+    }
+    for (let i = 0; i < catsIn.length; i++) {
+      pushCat(catsIn[i].name, catsIn[i].description)
+    }
+    // 兜底：库里还没有大类配置时，按场景自身 category 归组
+    let fi = 0
+    for (let i = 0; i < order.length && sceneCats.length < 8; i++) {
+      if (!seen[order[i]]) {
+        pushCat(order[i], '', CAT_ICON_FALLBACK[fi++ % CAT_ICON_FALLBACK.length])
+      }
+    }
+
+    this.setData({
+      loading: false,
+      failed: false,
+      hasData: true,
+      greeting: greeting(),
+      streak: streak,
+      gate: gv,
+      dailyTopic: home.daily_topic || null,
+      dailyTags: tagsOf(home.daily_topic),
+      modules: enrichModules(home.modules),
+      sceneCats: sceneCats
+    })
+  },
+
+  /* ---------- 交互 ---------- */
+
+  goActivate() {
+    nav.push('/pages/member/member')
+  },
+
+  goModule(e) {
+    const key = e.currentTarget.dataset.key
+    const meta = copy.MODULE_META[key]
+    if (!meta) {
+      wx.showToast({ title: '这个模块即将上线', icon: 'none' })
+      return
+    }
+    nav.push(meta.route)
+  },
+
+  goDaily() {
+    const daily = this.data.dailyTopic
+    if (!daily) {
+      wx.showToast({ title: '今日推荐还没准备好', icon: 'none' })
+      return
+    }
+    const module = daily.module || daily.key || 'topic'
+    if (module === 'story') {
+      nav.push('/pages/story-detail/story-detail?id=' + daily.id)
+    } else if (module === 'scene') {
+      // 推荐的是具体某个场景：直达它的准备页，而不是只跳到分类题库
+      nav.push('/pages/prep/prep?module=scene&ref_id=' + daily.id)
+    } else {
+      nav.push('/pages/topic-detail/topic-detail?id=' + daily.id)
+    }
+  },
+
+  goSceneCat(e) {
+    const cat = e.currentTarget.dataset.cat || ''
+    nav.push('/pages/scenes/scenes?cat=' + encodeURIComponent(cat))
+  },
+
+  onShareAppMessage() {
+    return {
+      title: '每天开口一分钟，越说越清楚｜九言表达训练',
+      path: '/pages/home/home'
+    }
+  }
+})

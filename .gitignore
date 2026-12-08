@@ -1,0 +1,35 @@
+data/
+*.db
+*.db-wal
+*.db-shm
+server/speakup
+server/data/
+
+# 密钥文件：绝不入库（AppSecret 只存在本机与部署机）
+.env
+server/.env
+**/.env
+
+# 依赖与自动化产物（截图/注册表导出/浏览器 profile 为操作取证，本地留存）
+node_modules/
+.chrome-mp/
+.tmp-*.reg
+.tmp-*/
+tools/*.png
+tools/*.pdf
+tools/*.jpg
+tools/license_b64.txt
+
+# 资质材料与密钥（执照/订单合同/算法备案截图/TokenHub Key——只在本地，绝不入库）
+tools/qualification/
+tools/tokenhub_key.txt
+营业执照*
+
+# 模拟器联调后端地址（Tailscale 内网 IP，只在本地）
+miniprogram/utils/dev-base-url.js
+
+# 研究草稿与本机密钥（绝不入库）
+.research-tmp/
+tools/.probe-me.js
+tools/tencent_cloud_email_password.txt
+__pycache__/

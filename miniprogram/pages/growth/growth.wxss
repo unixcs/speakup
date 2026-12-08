@@ -1,0 +1,396 @@
+.hero-title { white-space: pre-line; }
+
+/* 三指标 */
+.metrics {
+  display: flex;
+  align-items: center;
+  padding: 34rpx 0;
+}
+
+.metric {
+  flex: 1;
+  text-align: center;
+}
+
+.metric-num {
+  font-size: 62rpx;
+  font-weight: 800;
+  color: var(--green);
+  line-height: 1.1;
+}
+
+.metric-orange { color: var(--orange-deep); }
+
+.metric-label {
+  margin-top: 8rpx;
+  font-size: 25rpx;
+  color: var(--muted);
+}
+
+.metric-line {
+  width: 2rpx;
+  height: 72rpx;
+  background: var(--line);
+}
+
+/* 日历 */
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4rpx 0 12rpx;
+}
+
+.cal-nav {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 50%;
+  background: rgba(57, 125, 100, 0.08);
+  color: var(--green);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34rpx;
+}
+
+.cal-nav-off { opacity: 0.3; }
+
+.cal-month {
+  font-size: 32rpx;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.cal-week {
+  display: flex;
+  margin-top: 8rpx;
+}
+
+.cal-week-i {
+  width: 14.28%;
+  text-align: center;
+  font-size: 24rpx;
+  color: var(--muted);
+  padding: 10rpx 0;
+}
+
+.cal-grid {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.cal-cell {
+  width: 14.28%;
+  height: 92rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cal-day {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 27rpx;
+  color: var(--green);
+}
+
+.day-checked {
+  background: var(--green);
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+.day-plan {
+  border: 2rpx solid rgba(57, 125, 100, 0.22);
+  color: var(--green);
+}
+
+.day-empty { color: var(--muted); }
+.day-future {
+  color: var(--muted);
+  font-weight: 300;
+}
+
+/* 刷新失败轻提示 / 首次加载失败卡（与首页同构） */
+.notice {
+  margin-bottom: 20rpx;
+  padding: 16rpx 22rpx;
+  border-radius: 16rpx;
+  background: #F6E9D6;
+  color: #7A5A22;
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.fail-card {
+  padding: 90rpx 30rpx;
+  border-radius: 30rpx;
+  background: var(--card);
+  text-align: center;
+}
+
+.fail-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.fail-desc {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  color: #65766E;
+}
+
+.fail-card .btn {
+  margin: 36rpx auto 0;
+  width: 300rpx;
+}
+
+.cal-loading .cal-grid {
+  opacity: 0.45;
+}
+
+.cal-today {
+  border: 3rpx solid var(--orange) !important;
+  font-weight: 800;
+}
+
+.cal-legend {
+  display: flex;
+  align-items: center;
+  gap: 34rpx;
+  margin-top: 16rpx;
+  padding-top: 22rpx;
+  border-top: 2rpx solid var(--line);
+  font-size: 24rpx;
+  color: var(--muted);
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.legend-dot {
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+}
+
+.legend-checked { background: var(--green); }
+.legend-plan { border: 2rpx solid rgba(57, 125, 100, 0.3); }
+.legend-today { border: 3rpx solid var(--orange); }
+
+/* 海报入口 */
+.poster-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pe-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.pe-desc {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: var(--muted);
+}
+
+.pe-arrow {
+  font-size: 34rpx;
+  color: rgba(57, 125, 100, 0.35);
+}
+
+/* 21 天计划行 */
+.plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.plan-left {
+  display: flex;
+  align-items: center;
+}
+
+.plan-emoji {
+  margin-right: 12rpx;
+  font-size: 30rpx;
+}
+
+.plan-text {
+  font-size: 27rpx;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.plan-end {
+  font-size: 24rpx;
+  color: var(--muted);
+}
+
+.plan-cta {
+  color: var(--green);
+  font-weight: 700;
+}
+
+/* 近 7 天趋势 */
+.trend-card {
+  padding: 26rpx;
+}
+
+.trend-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 18rpx;
+}
+
+.trend-row:last-of-type {
+  margin-bottom: 0;
+}
+
+.trend-day {
+  width: 92rpx;
+  font-size: 23rpx;
+  color: var(--muted);
+}
+
+.trend-day-today {
+  color: var(--orange-deep);
+  font-weight: 700;
+}
+
+.trend-bar {
+  flex: 1;
+}
+
+.trend-fill {
+  background: var(--green);
+  border-radius: 999rpx;
+}
+
+.trend-score {
+  width: 52rpx;
+  text-align: right;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.trend-note {
+  margin-top: 18rpx;
+  font-size: 22rpx;
+  color: var(--muted);
+}
+
+/* 练习记录 */
+.hist-card {
+  padding: 10rpx 26rpx;
+}
+
+.hist-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22rpx 0;
+  border-bottom: 1rpx solid rgba(57, 125, 100, 0.08);
+}
+
+.hist-item:last-child {
+  border-bottom: none;
+}
+
+.hist-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hist-sub {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--muted);
+}
+
+.hist-score {
+  font-size: 34rpx;
+  font-weight: 800;
+  color: var(--green);
+}
+
+/* 筛选 chips */
+.chips {
+  white-space: nowrap;
+  margin-bottom: 18rpx;
+}
+
+.chip {
+  display: inline-block;
+  padding: 12rpx 28rpx;
+  margin-right: 14rpx;
+  border-radius: 999rpx;
+  background: #F1EDE3;
+  font-size: 26rpx;
+  color: rgba(23, 46, 37, 0.72);
+}
+
+.chip-on {
+  background: var(--green);
+  color: #FFFDF8;
+  font-weight: 700;
+}
+
+/* ---------- 门禁未激活卡（批次D）与试用提示 ---------- */
+.gate-card {
+  padding: 90rpx 30rpx;
+  text-align: center;
+}
+
+.gate-ico {
+  font-size: 72rpx;
+  line-height: 1;
+}
+
+.gate-title {
+  margin-top: 26rpx;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.gate-desc {
+  margin: 14rpx 30rpx 0;
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: #65766E;
+}
+
+.gate-btn {
+  margin: 40rpx auto 0;
+  flex: 0 0 360rpx;
+  width: 360rpx;
+}
+
+.trial-tip {
+  margin-bottom: 20rpx;
+  padding: 16rpx 22rpx;
+  border-radius: 16rpx;
+  background: #E0EEE7;
+  color: #245848;
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.trial-link {
+  font-weight: 650;
+  text-decoration: underline;
+}

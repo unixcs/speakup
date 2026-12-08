@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F3EF">
+<meta name="description" content="九言表达训练 · H5 演示站：随机话题、复述总结、场景模拟，AI 五维点评。">
+<title>九言表达训练 · H5 演示站</title>
+<link rel="stylesheet" href="style.css?v=a0bdcd48">
+<script>
+/* 主题早期应用（防 FOUC）：localStorage > 系统偏好 */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('sk-theme'); } catch (e) { /* 隐私模式 */ }
+  if (t !== 'light' && t !== 'dark') {
+    t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+  /* 状态栏/浏览器框色跟随主题背景 */
+  var m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', t === 'dark' ? '#121714' : '#F4F3EF');
+})();
+</script>
+</head>
+<body>
+  <div class="phone">
+    <header class="topbar" id="topbar"></header>
+    <main class="main" id="main"></main>
+    <nav class="tabbar" id="tabbar">
+      <a class="tab" href="#/home" data-tab="home"><span class="tab-ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></span><span class="tab-label">首页</span></a>
+      <a class="tab" href="#/growth" data-tab="growth"><span class="tab-ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M21 20H3"/></svg></span><span class="tab-label">成长</span></a>
+      <a class="tab" href="#/me" data-tab="me"><span class="tab-ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.6-3.2 4.3-5 7.5-5s5.9 1.8 7.5 5"/></svg></span><span class="tab-label">我的</span></a>
+    </nav>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script src="app.js?v=a0bdcd48" defer></script>
+</body>
+</html>

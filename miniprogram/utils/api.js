@@ -1,0 +1,640 @@
+/**
+ * utils/api.js · 统一网络层
+ *
+ * - BASE_URL：仅开发工具模拟器连 dell 联调后端（Tailscale）；真机一切形态（预览/体验/审核/正式）
+ *   一律线上域名，并在「小程序后台 → 开发设置 → 服务器域名」配置 request / uploadFile 合法域名。
+ *   禁止只按 envVersion==='develop' 分支到本地 —— 审核员跑的就是开发版（dianjing 三连驳回根因），
+ *   必须同时限定 platform==='devtools'。
+ * - token 存 storage（key: su_token），所有受保护接口自动带 Authorization: Bearer <token>。
+ * - 错误统一成 { code, message, status }，401 自动重登一次。内容加载与页面自管错误的接口一律
+ *   silent（页面有内联失败态 + 重试），请求层不替它们弹 toast——否则断网时一个页面连弹好几个。
+ * - finish 接口需要 multipart 多文件（同名字段 audio 重复），wx.uploadFile 只支持单文件，
+ *   因此这里手工拼 multipart body（ArrayBuffer）走 wx.request。
+ */
+// devtools 联调后端地址不入库（Tailscale 内网 IP）：从本地未跟踪的 utils/dev-base-url.js 读，
+// 文件不存在则一律走生产域名。仓库里只留模板 dev-base-url.example.js。
+let DEV_BASE_URL = ''
+try { DEV_BASE_URL = require('./dev-base-url.js').BASE_URL || '' } catch (e) { /* 未配置则忽略 */ }
+const BASE_URL = (wx.getAccountInfoSync().miniProgram || {}).envVersion === 'develop' &&
+  (wx.getDeviceInfo ? wx.getDeviceInfo() : wx.getSystemInfoSync()).platform === 'devtools' &&
+  DEV_BASE_URL
+  ? DEV_BASE_URL
+  : 'https://speakup-api.oiob.cn' // 生产：yun 阿里云 nginx 443 → 容器 backend；演示备份=dell 隧道 speakup.oiob.cn
+
+const TOKEN_KEY = 'su_token'
+const DEVICE_KEY = 'su_device'
+const DEFAULT_TIMEOUT = 20000
+
+// 用户可见的错误文案：本地映射优先于服务端原文（见 makeError）。
+// 服务端的报错是写给开发和运营看的（「客户端时长与服务端实测不一致」「兑换码不存在」…），
+// 不能原样甩给用户；服务端新增错误码时才退回它的 message。
+const ERROR_TEXT = {
+  network: '网络连接失败，请检查网络后重试',
+  timeout: '请求超时，请稍后重试',
+  unauthorized: '登录已过期，请重试',
+  login_failed: '登录失败，请检查网络后重试',
+  wx_disabled: '微信登录暂不可用，请稍后再试',
+  wx_login_failed: '微信登录失败，请重试',
+  quota_exhausted: 'AI 点评次数已用完',
+  round_in_progress: '还有一轮点评正在进行，请稍后查看',
+  already_reviewing: '这一轮正在点评中，请稍后查看',
+  retry_limit: '这一轮重试次数已用完，请重新录一轮',
+  not_reviewable: '这一轮不能再点评，请重新录一轮',
+  not_finishable: '这次练习已失效，请重录一次',
+  rate_limited: '操作太频繁了，请稍后再试',
+  too_short: '录音不足 30 秒，请重新录制',
+  empty_transcript: '没有识别到有效内容，请重新录制',
+  duration_mismatch: '这段录音无法确认时长，请重新录制',
+  audio_required: '没有读到录音文件，请重新录制',
+  payload_too_large: '音频过大，请缩短录音后重试',
+  internal: '服务暂时不可用，请稍后再试',
+  internal_error: '服务暂时不可用，请稍后再试',
+  bad_request: '请求有误，请稍后重试',
+  bad_id: '内容不存在或已下线',
+  round_not_found: '这次练习不存在或已被清理，请重新练一轮',
+  not_abandonable: '这次练习已进入点评，不能作废',
+  invalid_code: '激活码格式不对，请检查后重试',
+  code_used: '这个激活码已经被使用过了',
+  code_invalid: '激活码无效或已过期',
+  code_expired: '这个激活码已经过期了',
+  content_not_found: '内容不存在或已下线',
+  invalid_module: '练习类型无效，请回首页重新选择',
+  invalid_ref: '内容不存在或已下线',
+  not_found: '内容不存在或已下线',
+  gate_locked: '请先激活会员，解锁全部练习内容',
+  material_violation: '材料含不允许的内容，请修改后重新导入',
+  forbidden: '没有访问权限'
+}
+
+const ERROR_BY_STATUS = {
+  401: 'unauthorized',
+  403: 'forbidden',
+  404: 'not_found',
+  402: 'quota_exhausted',
+  413: 'payload_too_large'
+}
+
+/* ---------------- token / 设备号 ---------------- */
+
+function getToken() {
+  try {
+    return wx.getStorageSync(TOKEN_KEY) || ''
+  } catch (e) {
+    return ''
+  }
+}
+
+function setToken(token) {
+  try {
+    wx.setStorageSync(TOKEN_KEY, token || '')
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+function clearToken() {
+  try {
+    wx.removeStorageSync(TOKEN_KEY)
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+function getDeviceId() {
+  let id = ''
+  try {
+    id = wx.getStorageSync(DEVICE_KEY) || ''
+  } catch (e) {
+    id = ''
+  }
+  if (!id) {
+    id = 'mp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10)
+    try {
+      wx.setStorageSync(DEVICE_KEY, id)
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  return id
+}
+
+/* ---------------- 错误处理 ---------------- */
+
+function makeError(status, body, fallback) {
+  const err = (body && body.error) || {}
+  const code = err.code || ERROR_BY_STATUS[status] || fallback || 'unknown'
+  // 本地文案优先：用户只看映射表里的话；没登记过的错误码才退回服务端原文
+  const message = ERROR_TEXT[code] || err.message || '操作失败，请稍后重试'
+  // details 透传（如自选材料审核的 category/excerpt/suggestion）；没有就保持原形
+  const out = { code: code, message: message, status: status }
+  if (err.details) out.details = err.details
+  return out
+}
+
+let lastToastMsg = ''
+let lastToastAt = 0
+
+function toastError(err) {
+  const msg = (err && (ERROR_TEXT[err.code] || err.message)) || '操作失败，请稍后重试'
+  // 多个请求同时失败（断网时一个页面打好几个接口）时，同一句话只弹一次
+  const now = Date.now()
+  if (msg === lastToastMsg && now - lastToastAt < 1500) return
+  lastToastMsg = msg
+  lastToastAt = now
+  wx.showToast({ title: msg, icon: 'none', duration: 2200 })
+}
+
+/* ---------------- 基础请求 ---------------- */
+
+function rawRequest(opt) {
+  return new Promise((resolve, reject) => {
+    const header = Object.assign({}, opt.header || {})
+    if (opt.auth !== false) {
+      const token = getToken()
+      if (token) header.Authorization = 'Bearer ' + token
+    }
+    wx.request({
+      url: BASE_URL + opt.path,
+      method: opt.method || 'GET',
+      data: opt.data,
+      header: header,
+      timeout: opt.timeout || DEFAULT_TIMEOUT,
+      success: (res) => {
+        const body = res.data
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          resolve(body)
+          return
+        }
+        reject(makeError(res.statusCode, body, 'http_' + res.statusCode))
+      },
+      fail: (e) => {
+        const isTimeout = e && /timeout/i.test(e.errMsg || '')
+        reject({
+          code: isTimeout ? 'timeout' : 'network',
+          message: isTimeout ? ERROR_TEXT.timeout : ERROR_TEXT.network,
+          status: 0
+        })
+      }
+    })
+  })
+}
+
+function request(opt) {
+  return rawRequest(opt).catch((err) => {
+    // 401：token 失效 → 清 token 重登一次后重放（只重试一次）。
+    // auth:false 的端点（wx-login/dev-login 本身就是登录端点）绝不能再进 login()：
+    // 否则 wx-login 返回 401（如 code 无效）会拿到自己所在的 loginPromise 自等死锁。
+    if (err && err.status === 401 && !opt._retried && opt.auth !== false) {
+      clearToken()
+      return login()
+        .then(
+          // 重放仍走 request()：再 401 / 网络错误都按常规路径处理，不在这里吞掉
+          () => request(Object.assign({}, opt, { _retried: true })),
+          () => {
+            // 重登本身失败（服务不可用 / 网络不通）：提示「登录失败」，别把原始 401 的
+            // 「登录已过期」甩给从没登录过的用户
+            const loginErr = { code: 'login_failed', message: ERROR_TEXT.login_failed, status: 0 }
+            if (!opt.silent) toastError(loginErr)
+            throw loginErr
+          }
+        )
+    }
+    if (!opt.silent) toastError(err)
+    throw err
+  })
+}
+
+function get(path, data, opt) {
+  return request(Object.assign({ path: path, method: 'GET', data: data }, opt || {}))
+}
+
+function post(path, data, opt) {
+  return request(Object.assign({ path: path, method: 'POST', data: data || {} }, opt || {}))
+}
+
+function put(path, data, opt) {
+  return request(Object.assign({ path: path, method: 'PUT', data: data || {} }, opt || {}))
+}
+
+/* ---------------- 登录 ---------------- */
+
+function wxLogin() {
+  return new Promise((resolve, reject) => {
+    wx.login({
+      success: (res) => {
+        if (!res.code) {
+          reject({ code: 'wx_login_failed', message: '微信登录失败' })
+          return
+        }
+        post('/v1/auth/wx-login', { code: res.code }, { auth: false, silent: true })
+          .then(resolve)
+          .catch(reject)
+      },
+      fail: () => reject({ code: 'wx_login_failed', message: '微信登录失败' })
+    })
+  })
+}
+
+function devLogin() {
+  return post('/v1/auth/dev-login', { device_id: getDeviceId() }, { auth: false, silent: true })
+}
+
+let loginPromise = null
+
+/**
+ * 登录：优先 wx-login（服务端走 code2session）；
+ * 未配置 WX_APPID 时服务端返回 503 wx_disabled，自动降级 dev-login（服务端需开 ALLOW_DEV_LOGIN）。
+ */
+function login() {
+  if (loginPromise) return loginPromise
+  loginPromise = new Promise((resolve, reject) => {
+    wxLogin()
+      .then((res) => {
+        setToken(res.token)
+        invalidate() // 换了登录态，上一份用户数据缓存作废
+        resolve(res)
+      })
+      .catch((err) => {
+        // 仅当服务端未配置微信登录（503 wx_disabled）才降级 dev-login；其它失败
+        // （code 无效 / 微信侧超时 / 网络不通）直接抛出，别用 dev-login 掩盖真实错误
+        // （配了 WX_APPID 时 dev-login 必然 403）。
+        if (!err || err.code !== 'wx_disabled') {
+          reject(err)
+          return
+        }
+        devLogin()
+          .then((res) => {
+            setToken(res.token)
+            invalidate()
+            resolve(res)
+          })
+          .catch((err) => reject(err))
+      })
+  })
+  loginPromise
+    .catch(() => {})
+    .then(() => {
+      loginPromise = null
+    })
+  return loginPromise
+}
+
+function ensureLogin() {
+  if (getToken()) {
+    return Promise.resolve({ token: getToken() })
+  }
+  return login()
+}
+
+/* ---------------- multipart（多段音频） ---------------- */
+
+function encodeUtf8(str) {
+  const s = String(str == null ? '' : str)
+  const bytes = []
+  for (let i = 0; i < s.length; i++) {
+    let c = s.charCodeAt(i)
+    if (c < 0x80) {
+      bytes.push(c)
+    } else if (c < 0x800) {
+      bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f))
+    } else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      const c2 = s.charCodeAt(i + 1)
+      if (c2 >= 0xdc00 && c2 <= 0xdfff) {
+        const cp = 0x10000 + ((c - 0xd800) << 10) + (c2 - 0xdc00)
+        bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f))
+        i++
+        continue
+      }
+      bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f))
+    } else {
+      bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f))
+    }
+  }
+  return new Uint8Array(bytes)
+}
+
+function concatChunks(chunks) {
+  let total = 0
+  for (let i = 0; i < chunks.length; i++) total += chunks[i].length
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (let i = 0; i < chunks.length; i++) {
+    out.set(chunks[i], offset)
+    offset += chunks[i].length
+  }
+  return out.buffer
+}
+
+/**
+ * 组装 multipart/form-data（支持同名字段重复出现，例如多段 audio）。
+ */
+function buildMultipart(boundary, fields, files) {
+  const chunks = []
+  const push = (s) => chunks.push(encodeUtf8(s))
+  fields.forEach((f) => {
+    push('--' + boundary + '\r\n')
+    push('Content-Disposition: form-data; name="' + f.name + '"\r\n\r\n')
+    push(f.value)
+    push('\r\n')
+  })
+  files.forEach((f) => {
+    push('--' + boundary + '\r\n')
+    push(
+      'Content-Disposition: form-data; name="' + f.name + '"; filename="' + f.filename + '"\r\n'
+    )
+    push('Content-Type: ' + (f.type || 'application/octet-stream') + '\r\n\r\n')
+    chunks.push(f.data)
+    push('\r\n')
+  })
+  push('--' + boundary + '--\r\n')
+  return concatChunks(chunks)
+}
+
+/**
+ * 提交录音：多段 mp3 + 合并文本 + 客户端时长。
+ * @param {number} roundId
+ * @param {{segments:Array<{tempFilePath:string}>, transcript:string, durationSec:number}} payload
+ */
+function finishRound(roundId, payload) {
+  const fs = wx.getFileSystemManager()
+  const files = []
+  const segments = payload.segments || []
+  for (let i = 0; i < segments.length; i++) {
+    const path = segments[i] && segments[i].tempFilePath
+    if (!path) continue
+    let buffer = null
+    try {
+      buffer = fs.readFileSync(path)
+    } catch (e) {
+      buffer = null
+    }
+    if (!buffer) continue
+    files.push({
+      name: 'audio',
+      filename: 'segment_' + (i + 1) + '.mp3',
+      type: 'audio/mpeg',
+      data: new Uint8Array(buffer)
+    })
+  }
+  if (!files.length) {
+    const err = { code: 'audio_required', message: ERROR_TEXT.audio_required, status: 0 }
+    toastError(err)
+    return Promise.reject(err)
+  }
+  const boundary = '----speakup' + Date.now().toString(16)
+  const body = buildMultipart(
+    boundary,
+    [
+      { name: 'transcript', value: payload.transcript || '' },
+      { name: 'client_duration_sec', value: String(Math.round(payload.durationSec || 0)) }
+    ],
+    files
+  )
+  return request({
+    path: '/v1/practice/rounds/' + roundId + '/finish',
+    method: 'POST',
+    data: body,
+    header: { 'content-type': 'multipart/form-data; boundary=' + boundary },
+    timeout: 60000,
+    silent: true
+  })
+}
+
+/* ---------------- 接口清单 ---------------- */
+
+function unwrap(res, key) {
+  if (res && typeof res === 'object' && res[key] !== undefined) return res[key]
+  return res
+}
+
+// GET 一律 silent：各页面都有自己的失败态与重试，请求层不替它们弹 toast
+const SILENT = { silent: true }
+
+/* ---------------- 在途合并 + 短缓存 ----------------
+ * 首页 / 成长 / 我的 每次 onShow 都会刷新，一轮切下来要打 7 个请求（summary 重复 3 次）。
+ * - 在途合并：同一个 GET 没回来之前再调，复用同一个 Promise。
+ * - 短缓存：ttl 内直接返回上次结果；写操作成功后按前缀失效（见 invalidate）。
+ * - 下拉刷新传 { fresh: true }，跳过缓存读（仍合并 in-flight）。
+ */
+const inflight = {}
+const mem = {}
+const TTL_CONTENT = 10 * 60 * 1000 // 题库内容：后台改动不频繁
+const TTL_USER = 15 * 1000 // 用户数据：额度 / 打卡 / 记录
+
+let gen = 0 // 全局代次：每失效一次 +1。失效之前发出的在途请求，回来的是「写前数据」
+const inflightGen = {}
+
+function cachedGet(path, data, ttl, opt) {
+  const key = path + '|' + JSON.stringify(data || null)
+  const hit = mem[key]
+  if (ttl > 0 && !(opt && opt.fresh) && hit && Date.now() - hit.at < ttl) return Promise.resolve(hit.data)
+  // 失效之后不再复用旧的在途请求：它拿到的是写操作之前的数据
+  if (inflight[key] && inflightGen[key] === gen) return inflight[key]
+  const g = gen
+  const p = get(path, data, SILENT).then(
+    (res) => {
+      if (inflight[key] === p) delete inflight[key]
+      // 请求期间发生过写操作：这份结果不回写缓存（否则「开始计划」后 15 秒内仍显示没开始）
+      if (g === gen && ttl > 0 && res && !res.error) mem[key] = { at: Date.now(), data: res }
+      return res
+    },
+    (err) => {
+      if (inflight[key] === p) delete inflight[key]
+      throw err
+    }
+  )
+  inflight[key] = p
+  inflightGen[key] = g
+  return p
+}
+
+/** 让缓存失效：写操作成功后调用；prefix 为空时全部失效 */
+function invalidate(prefix) {
+  const match = (k) => !prefix || k.indexOf(prefix) === 0
+  Object.keys(mem).forEach((k) => {
+    if (match(k)) delete mem[k]
+  })
+  Object.keys(inflight).forEach((k) => {
+    if (match(k)) delete inflight[k]
+  })
+  gen += 1
+}
+// 自动化测试钩子：故障注入用例之间需要清掉上一次的缓存
+wx.__suInvalidateCache = invalidate
+
+const after = (prefix) => (res) => {
+  invalidate(prefix)
+  return res
+}
+
+const api = {
+  BASE_URL: BASE_URL,
+  getToken: getToken,
+  setToken: setToken,
+  clearToken: clearToken,
+  getDeviceId: getDeviceId,
+  request: request,
+  get: get,
+  post: post,
+  put: put,
+  rawRequest: rawRequest,
+  login: login,
+  ensureLogin: ensureLogin,
+  toastError: toastError,
+  unwrap: unwrap,
+  invalidate: invalidate,
+
+  health() {
+    return get('/healthz', null, { auth: false, silent: true })
+  },
+
+  me(opt) {
+    return cachedGet('/v1/me', null, TTL_USER, opt).then((res) => unwrap(res, 'user') || res)
+  },
+  updateMe(nickname) {
+    return put('/v1/me', { nickname: nickname })
+      .then(after('/v1/me'))
+      .then((res) => unwrap(res, 'user') || res)
+  },
+  logout() {
+    return post('/v1/auth/logout', {}, { silent: true }).then(() => {
+      invalidate()
+      clearToken()
+    })
+  },
+
+  home(opt) {
+    return cachedGet('/v1/home', null, TTL_USER, opt)
+  },
+
+  // 批次D：门禁状态（客户端启动/回首页时拉取，按态渲染未激活卡）
+  gate(opt) {
+    return cachedGet('/v1/gate', null, TTL_USER, opt)
+  },
+
+  // 随机抽题永远不走缓存
+  randomTopic(excludeId) {
+    return get('/v1/topics/random', excludeId ? { exclude: excludeId } : {}, SILENT).then((res) =>
+      unwrap(res, 'topic')
+    )
+  },
+  topic(id, opt) {
+    return cachedGet('/v1/topics/' + id, null, TTL_CONTENT, opt).then((res) => unwrap(res, 'topic'))
+  },
+  stories(opt) {
+    return cachedGet('/v1/stories', null, TTL_CONTENT, opt).then((res) => unwrap(res, 'stories') || [])
+  },
+  story(id, opt) {
+    return cachedGet('/v1/stories/' + id, null, TTL_CONTENT, opt).then((res) => unwrap(res, 'story'))
+  },
+  scenes(opt) {
+    return cachedGet('/v1/scenes', null, TTL_CONTENT, opt).then((res) => unwrap(res, 'scenes') || [])
+  },
+  sceneCategories(opt) {
+    return cachedGet('/v1/scene-categories', null, TTL_CONTENT, opt).then(
+      (res) => unwrap(res, 'scene_categories') || []
+    )
+  },
+  templateCurrent(opt) {
+    return cachedGet('/v1/templates/current', null, TTL_CONTENT, opt).then((res) => unwrap(res, 'template'))
+  },
+
+  // 自选材料（PRD §2.2）：refId<=0 时带 title/article（服务端校验 30–800 非空白字符）
+  createRound(module, refId, custom) {
+    const body = { module: module, ref_id: Number(refId) }
+    const c = custom || {}
+    if (Number(refId) <= 0) {
+      body.title = String(c.title || '')
+      body.article = String(c.article || '')
+    }
+    return post('/v1/practice/rounds', body, SILENT).then((res) => unwrap(res, 'round'))
+  },
+  abandonRound(roundId) {
+    return post('/v1/practice/rounds/' + roundId + '/abandon', {}, { silent: true })
+  },
+  finishRound: finishRound,
+  reviewRound(roundId) {
+    return post('/v1/practice/rounds/' + roundId + '/review', {}, { silent: true, timeout: 30000 }).then(
+      after('/v1/')
+    )
+  },
+  // 轮询单个轮次：永远拿最新状态
+  getRound(roundId) {
+    return get('/v1/practice/rounds/' + roundId, null, { silent: true })
+  },
+  /**
+   * 回听音频（PRD §3 拍板⑥，报告页用）：音频端点要 Authorization 头，
+   * InnerAudioContext.src 带不了 token——先 downloadFile 落临时文件再本地播。
+   * @param {number} roundId
+   * @param {number} n 第几段（1 起）
+   * @returns {Promise<string>} 本地临时文件路径
+   */
+  downloadRoundAudio(roundId, n) {
+    return new Promise((resolve, reject) => {
+      const header = {}
+      const token = getToken()
+      if (token) header.Authorization = 'Bearer ' + token
+      wx.downloadFile({
+        url: BASE_URL + '/v1/practice/rounds/' + roundId + '/audio/' + n,
+        header: header,
+        timeout: 20000,
+        success: (res) => {
+          if (res.statusCode >= 200 && res.statusCode < 300 && res.tempFilePath) {
+            resolve(res.tempFilePath)
+            return
+          }
+          reject({
+            code: 'audio_not_found',
+            message: '音频不存在',
+            status: res.statusCode
+          })
+        },
+        fail: (e) => {
+          const isTimeout = e && /timeout/i.test(e.errMsg || '')
+          reject({
+            code: isTimeout ? 'timeout' : 'network',
+            message: isTimeout ? ERROR_TEXT.timeout : ERROR_TEXT.network,
+            status: 0
+          })
+        }
+      })
+    })
+  },
+  checkinRound(roundId) {
+    return post('/v1/practice/rounds/' + roundId + '/checkin', {}, { silent: true }).then(after('/v1/'))
+  },
+
+  quota(opt) {
+    return cachedGet('/v1/quota', null, TTL_USER, opt)
+  },
+  growthSummary(month, opt) {
+    return cachedGet('/v1/growth/summary', month ? { month: month } : null, TTL_USER, opt)
+  },
+  growthHistory(module, opt) {
+    return cachedGet('/v1/growth/history', module ? { module: module } : null, TTL_USER, opt)
+  },
+  // 「已练」= 完成打卡（2026-12-07 龙哥拍板）：返回打卡过的题目 ref_id 集合
+  growthCheckins(module, opt) {
+    return cachedGet('/v1/growth/checkins', module ? { module: module } : null, TTL_USER, opt)
+  },
+  startPlan() {
+    return post('/v1/growth/plan/start', {}, SILENT).then(after('/v1/growth'))
+  },
+  nextEncouragement() {
+    return get('/v1/growth/encouragement/next', null, SILENT).then((res) => unwrap(res, 'text') || '')
+  },
+
+  redeem(code) {
+    // 兑换改会员状态（/v1/me）+ 次数（/v1/quota）：前缀失效一并覆盖
+    return post('/v1/member/redeem', { code: code }, { silent: true }).then(after('/v1/'))
+  },
+  subscription(templateId, accepted) {
+    return post(
+      '/v1/subscriptions',
+      { template_id: templateId, accepted: !!accepted },
+      { silent: true }
+    )
+  }
+}
+
+module.exports = api

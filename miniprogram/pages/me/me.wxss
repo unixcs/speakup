@@ -1,0 +1,249 @@
+.user-hero { padding: 32rpx 34rpx 36rpx; }
+
+.user-row {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  margin-top: 18rpx;
+}
+
+.avatar {
+  width: 128rpx;
+  height: 128rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 52rpx;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.user-main { flex: 1; min-width: 0; }
+
+.user-name {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  font-size: 38rpx;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.edit-ico {
+  font-size: 24rpx;
+  color: var(--green-deep);
+}
+
+.user-sub {
+  margin-top: 8rpx;
+  font-size: 25rpx;
+  color: rgba(23, 46, 37, 0.66);
+}
+
+/* 额度卡 */
+.quota-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.quota-label {
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.quota-value {
+  font-size: 38rpx;
+  font-weight: 800;
+  color: var(--orange-deep);
+}
+
+.quota-total { font-size: 28rpx; font-weight: 700; }
+
+.quota-failed {
+  font-size: 26rpx;
+  color: var(--orange-deep);
+}
+
+.quota-note {
+  margin-top: 18rpx;
+  font-size: 25rpx;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.quota-actions {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+
+/* 三指标 */
+.metrics {
+  display: flex;
+  align-items: center;
+  padding: 34rpx 0;
+}
+
+.metric { flex: 1; text-align: center; }
+
+.metric-num {
+  font-size: 58rpx;
+  font-weight: 800;
+  color: var(--green);
+  line-height: 1.1;
+}
+
+.metric-orange { color: var(--orange-deep); }
+
+.metric-label {
+  margin-top: 8rpx;
+  font-size: 25rpx;
+  color: var(--muted);
+}
+
+.metric-line {
+  width: 2rpx;
+  height: 72rpx;
+  background: var(--line);
+}
+
+/* 门禁轻卡（批次E）：locked 时额度卡上方的激活引导 */
+.gate-soft {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 26rpx 30rpx;
+  background: #E0EEE7;
+}
+
+.gate-soft-main { flex: 1; min-width: 0; }
+
+.gate-soft-title {
+  font-size: 29rpx;
+  font-weight: 800;
+  color: #245848;
+}
+
+.gate-soft-desc {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: #245848;
+}
+
+.gate-soft-btn {
+  flex: 0 0 200rpx;
+  width: 200rpx;
+}
+
+/* 会员徽章：用户卡里的到期时间行（quota.member_until，预留累加取最新值） */
+.member-badge {
+  color: #245848;
+  font-weight: 600;
+}
+
+/* 计费规则 */
+.rule-row {
+  display: flex;
+  gap: 12rpx;
+  padding: 8rpx 0;
+  font-size: 26rpx;
+  color: #3A4C43;
+}
+
+.rule-dot { color: var(--orange); font-weight: 800; }
+
+/* 训练提醒 */
+.remind-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  padding-bottom: 22rpx;
+  border-bottom: 2rpx solid var(--line);
+}
+
+.remind-main { flex: 1; }
+
+.remind-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.remind-desc {
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+/* 设置项 */
+.set-item {
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  padding: 26rpx 0;
+  border-bottom: 2rpx solid var(--line);
+}
+
+.set-item:last-child { border-bottom: none; }
+
+/* button 版的设置项：抹掉原生 button 的底色、边框、行高，外观与 view 版一致 */
+button.set-btn {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  line-height: normal;
+  font-size: inherit;
+  font-weight: normal;
+  text-align: left;
+}
+
+.set-btn::after {
+  border: none;
+}
+
+.set-press {
+  background: var(--green-soft);
+}
+
+.set-icon {
+  width: 64rpx;
+  font-size: 38rpx;
+  text-align: center;
+}
+
+.set-main { flex: 1; min-width: 0; }
+
+.set-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.set-desc {
+  margin-top: 6rpx;
+  font-size: 23rpx;
+  color: var(--muted);
+}
+
+.set-arrow {
+  font-size: 32rpx;
+  color: rgba(57, 125, 100, 0.3);
+}
+
+.foot {
+  margin: 44rpx 0 12rpx;
+  text-align: center;
+  font-size: 23rpx;
+  color: var(--muted);
+}
+
+.foot-sub { margin-top: 8rpx; font-size: 21rpx; color: rgba(82, 101, 91, 0.8); }

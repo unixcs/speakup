@@ -1,0 +1,198 @@
+/**
+ * pages/topic-detail · 随机话题页样式 · demo sp-topic-page 1:1 复刻（2026-12-07）
+ * 换算基准：390px 画板 ×1.846 → rpx。
+ * demo 随机话题域：纸 #F3F2ED / 墨 #173E2F / 深绿钮 #205A47 / hero 绿渐变。
+ */
+
+page {
+  background: #F3F2ED;
+}
+
+.page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 10rpx 37rpx 59rpx;
+  color: #173E2F;
+}
+
+.page-h2 {
+  margin: 22rpx 0 26rpx; /* h2 margin 0 0 14px */
+  font-size: 43rpx; /* clamp(23px,6vw,28px) @390≈23.4px */
+  font-weight: 700;
+  color: #173E2F;
+}
+
+/* ---------- hero（demo sp-story-hero + ✳ 装饰） ---------- */
+.hero {
+  position: relative;
+  isolation: isolate;
+  margin-bottom: 26rpx; /* 14px */
+  padding: 34rpx 38rpx; /* 18px 20px */
+  border-radius: 40rpx; /* 22px */
+  background: linear-gradient(105deg, #D8EDD9, #EDF4E4);
+}
+
+.hero-deco {
+  position: absolute;
+  z-index: -1;
+  right: 22rpx; /* 12px */
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 100rpx; /* clamp(44px,14vw,84px) @390≈54.6px */
+  line-height: 1;
+  color: #638666;
+  opacity: 0.22;
+}
+
+.hero-overline {
+  font-size: 24rpx;
+  color: #466655;
+}
+
+.hero-title {
+  margin: 4rpx 0 16rpx; /* strong margin 2px 0 8px */
+  font-size: 40rpx; /* clamp(22px,5vw,28px) @390→22px */
+  font-weight: 700;
+  line-height: 1.35;
+  color: #173E2F;
+}
+
+.hero-sub {
+  margin: 0;
+  font-size: 30rpx; /* p 16px */
+  color: #466655;
+}
+
+/* ---------- 规则两行（demo sp-topic-facts） ---------- */
+.facts {
+  margin-bottom: 32rpx; /* 17px */
+  padding: 16rpx 34rpx; /* 8px 18px */
+  border: 1px solid #E3E4DB;
+  border-radius: 34rpx; /* 18px */
+  background: #FFFFFF;
+}
+
+.fact-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 18rpx;
+  padding: 20rpx 0; /* 11px 0 */
+  font-size: 30rpx;
+}
+
+.fact-row + .fact-row {
+  border-top: 1px solid #EAEBE4;
+}
+
+.fact-dt {
+  color: #50675B;
+}
+
+.fact-dd {
+  font-weight: 750;
+  text-align: right;
+  color: #173E2F;
+}
+
+/* ---------- 题卡（demo section h3 + sp-topic-question） ---------- */
+.sec-h3 {
+  margin: 0 0 18rpx; /* 0 0 10px */
+  font-size: 34rpx; /* 18px */
+  font-weight: 700;
+  color: #173E2F;
+}
+
+.topic-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 238rpx; /* 128px */
+  box-sizing: border-box;
+  margin-bottom: 24rpx; /* 13px */
+  padding: 34rpx; /* 18px */
+  border: 1px solid #E3E4DB;
+  border-radius: 34rpx; /* 18px */
+  background: #FFFFFF;
+  text-align: center;
+}
+
+.topic-body {
+  font-size: 30rpx; /* h4 clamp(16px,4.2vw,21px) @390≈16.4px */
+  line-height: 1.45;
+  color: #173E2F;
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12rpx;
+  margin-top: 22rpx; /* 12px */
+}
+
+.tag {
+  padding: 4rpx 18rpx;
+  border-radius: 999rpx;
+  background: #DDEFE4;
+  font-size: 24rpx;
+  font-weight: 650;
+  color: #000000;
+}
+
+/* ---------- 换一道题（demo sp-topic-change） ---------- */
+.topic-change {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 88rpx; /* 48px */
+  box-sizing: border-box;
+  border: 1px solid #ACC8B8;
+  border-radius: 28rpx; /* 15px */
+  background: transparent;
+  color: #205A47;
+  font-size: 30rpx;
+  font-weight: 750;
+}
+
+.topic-change-press {
+  opacity: 0.85;
+}
+
+/* ---------- 提示（demo sp-topic-tip） ---------- */
+.topic-tip {
+  margin: 22rpx 0 0; /* 12px 0 0 */
+  padding: 16rpx 22rpx; /* 9px 12px */
+  border-radius: 22rpx; /* 12px */
+  background: #FAF1DC;
+  color: #6D603C;
+  font-size: 24rpx; /* 13px */
+  line-height: 1.6;
+}
+
+/* ---------- 开始准备（demo sp-topic-actions + sp-full） ---------- */
+.topic-actions {
+  margin-top: 44rpx; /* 24px */
+}
+
+.btn-start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 88rpx; /* 48px */
+  box-sizing: border-box;
+  border-radius: 28rpx; /* 15px */
+  background: #205A47;
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 750;
+}
+
+.btn-start:active {
+  opacity: 0.9;
+}
