@@ -347,3 +347,17 @@ page {
   font-size: 30rpx;
   font-weight: 700;
 }
+
+/* 批3：小类目胶囊行（横向滚动，PRD v2 §3） */
+.cat-row {
+  white-space: nowrap;
+  margin-bottom: 20rpx;
+}
+.cat-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.cat-track .filter-chip {
+  flex: 0 0 auto;
+}

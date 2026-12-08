@@ -624,6 +624,10 @@ const api = {
   growthCheckins(module, opt) {
     return cachedGet('/v1/growth/checkins', module ? { module: module } : null, TTL_USER, opt)
   },
+  // 小类目（PRD v2 §3 批3）：服务端已滤空类目；module ∈ topic/story/scene
+  categories(module, opt) {
+    return cachedGet('/v1/categories', module ? { module: module } : null, TTL_CONTENT, opt)
+  },
   startPlan() {
     return post('/v1/growth/plan/start', {}, SILENT).then(after('/v1/growth'))
   },

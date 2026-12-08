@@ -40,8 +40,13 @@ curl -s -X PUT $BASE/admin/api/settings -H "X-Admin-Token: $AT" -H 'Content-Type
 curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
   -d '{"title":"冒烟话题","body":"说说最近一件让你开心的小事","tags":"日常","hint":"从今天早上说起","ref_answer":"结论—原因—例子—回扣 的示范稿。","enabled":1}' >/dev/null
 # 第二条话题：批2 换一题用例需要池内至少两条，否则 swap 回落无题可换
+# 批3 PRD §9：未归类不能上架 → 先建话题小类目，两条话题都挂它
+TCAT=$(curl -s -X POST $BASE/admin/api/categories -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"module":"topic","name":"冒烟话题类目","description":"冒烟用话题小类目"}' | jget "['id']")
 curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
-  -d '{"title":"冒烟话题乙","body":"说说你最近学会的一件小事","tags":"日常","hint":"从怎么学会说起","ref_answer":"事件—过程—感受—收尾 的示范稿。","enabled":1}' >/dev/null
+  -d '{"title":"冒烟话题","body":"说说最近一件让你开心的小事","tags":"日常","hint":"从今天早上说起","ref_answer":"结论—原因—例子—回扣 的示范稿。","category_id":'$TCAT',"enabled":1}' >/dev/null
+curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"冒烟话题乙","body":"说说你最近学会的一件小事","tags":"日常","hint":"从怎么学会说起","ref_answer":"事件—过程—感受—收尾 的示范稿。","category_id":'$TCAT',"enabled":1}' >/dev/null
 TID=$(curl -s $BASE/v1/topics/random -H "$A" | jget "['topic']['id']")
 ck topic-exists ok ok $([ -n "$TID" ] && [ "$TID" != "None" ] && echo ok || echo fail)
 
@@ -150,6 +155,37 @@ R=$(curl -s $BASE/v1/growth/poster -H "$A")
 ck poster ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if len(d.get('badges',[]))==3 else 'bad')")"
 R=$(curl -s $BASE/v1/growth/history -H "$A")
 ck growth-history ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if len(d.get('history',[]))>=2 else 'bad')")"
+
+# 13.6 PRDv2 批3：小类目体系 —— 未归类不能上架 / 每库≤10 / 删前迁移 / 空类目前台隐藏
+# ① 未归类不能上架
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"无类目话题","body":"未归类不上架","enabled":1}')
+ck uncategorized-reject 400 "$C"
+# ② 每库最多 10 个（用 story 库试：建满 10 后第 11 个 409，测完全部下架清场）
+LIM=200
+for i in $(seq 1 11); do
+  C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/categories -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+    -d '{"module":"story","name":"冒烟故事类目-'"$i"'","description":"限制测试"}')
+  [ "$C" = "409" ] && LIM=409 && break
+done
+ck category-limit 409 "$LIM"
+for cid in $(curl -s "$BASE/admin/api/categories?module=story" -H "X-Admin-Token: $AT" | python3 -c "import sys,json;print(' '.join(str(c['id']) for c in json.load(sys.stdin).get('categories',[])))"); do
+  curl -s -X DELETE $BASE/admin/api/categories/$cid -H "X-Admin-Token: $AT" >/dev/null
+done
+# ③ 删含题类目 → 409 先迁移
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE $BASE/admin/api/categories/$TCAT -H "X-Admin-Token: $AT")
+ck category-in-use 409 "$C"
+# ④ C 端可见性：话题库有已上架题 → 类目可见；story 库空 → 前台隐藏
+R=$(curl -s "$BASE/v1/categories?module=topic" -H "$A")
+ck c-end-topic-cats ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if any(c.get('name')=='冒烟话题类目' for c in d.get('categories',[])) else 'bad')")"
+R=$(curl -s "$BASE/v1/categories?module=story" -H "$A")
+ck c-end-empty-hidden 0 "$(echo "$R" | python3 -c "import sys,json;print(len(json.load(sys.stdin).get('categories',[])))")"
+# ⑤ 老面板别名：scene-categories 读写落到 categories（同一条数据）
+SCAT=$(curl -s -X POST $BASE/admin/api/scene-categories -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"name":"冒烟别名类目","emoji":"🔬","description":"别名写入测试"}' | jget "['id']")
+ALIAS=$(curl -s "$BASE/admin/api/categories?module=scene" -H "X-Admin-Token: $AT" | python3 -c "import sys,json;d=json.load(sys.stdin);print('1' if any(c.get('name')=='冒烟别名类目' for c in d.get('categories',[])) else '0')")
+ck scene-cat-alias 1 "$ALIAS"
+curl -s -X DELETE $BASE/admin/api/categories/$SCAT -H "X-Admin-Token: $AT" >/dev/null
 
 # 13.5 场景宫格：大类 CRUD + scenes.category + /v1/home 结构
 # 幂等：同名大类/场景已存在就复用（POST 是纯 INSERT 无唯一约束，重跑会堆 6 个「冒烟大类」脏数据，M36 宫格口径随之翻车）

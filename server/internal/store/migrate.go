@@ -232,6 +232,31 @@ var migrations = [][]string{
   UNIQUE(module, ref_id)
 )`,
 	},
+	// v8: PRD v2 批3（2026-12-08）——小类目体系通用化：
+	// ① categories 表统一承载三库小类目（module ∈ topic/story/scene，每库≤10 个，
+	//    稳定 ID，PRD §9/§10）；scene_categories 退位为兼容别名（admin 面板继续用旧路由，
+	//    读写全部落到 categories(module='scene')，数据一次性迁移且保持 id 不变）；
+	// ② scenes/topics/stories 加 category_id（未归类不能上架，PRD §9）；
+	// ③ scenes.category 文本列保留（C 端兼容渲染），由服务端在写 category_id 时同步刷新。
+	{
+		`CREATE TABLE categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  module TEXT NOT NULL CHECK(module IN ('topic','scene','story')),
+  name TEXT NOT NULL,
+  emoji TEXT DEFAULT '',
+  description TEXT DEFAULT '',
+  sort INTEGER DEFAULT 0,
+  enabled INTEGER DEFAULT 1,
+  created_at TEXT NOT NULL,
+  UNIQUE(module, name)
+)`,
+		`INSERT INTO categories (id, module, name, emoji, description, sort, enabled, created_at)
+			SELECT id, 'scene', name, emoji, description, sort, enabled, created_at FROM scene_categories`,
+		`ALTER TABLE scenes ADD COLUMN category_id INTEGER NOT NULL DEFAULT 0`,
+		`UPDATE scenes SET category_id = COALESCE((SELECT c.id FROM categories c WHERE c.module='scene' AND c.name = scenes.category), 0)`,
+		`ALTER TABLE topics ADD COLUMN category_id INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE stories ADD COLUMN category_id INTEGER NOT NULL DEFAULT 0`,
+	},
 }
 
 // Migrate applies pending migrations transactionally, driven by PRAGMA user_version.

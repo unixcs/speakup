@@ -72,7 +72,9 @@ Page({
     loading: true,
     failed: false,
     keyword: '',
-    status: 'all', // all | undone | done（未练/已练：等批2 接口下发后生效）
+    status: 'all', // all | undone | done（未练/已练：完成打卡口径）
+    catId: '',   // 当前小类目（'' = 全部；PRD v2 §3 批3）
+    cats: [],    // 小类目列表（服务端已滤空类目）
     list: [],
     shown: [],
     total: 0,
@@ -127,11 +129,16 @@ Page({
       .ensureLogin()
       .catch(() => {})
       .then(() =>
-        Promise.all([api.stories().catch(() => null), api.growthCheckins('story').catch(() => null)])
+        Promise.all([
+          api.stories().catch(() => null),
+          api.growthCheckins('story').catch(() => null),
+          api.categories('story').catch(() => null)
+        ])
       )
       .then((res) => {
         const list = (res && res[0]) || []
         const refIds = (res && res[1] && res[1].ref_ids) || []
+        const cats = (res && res[2] && res[2].categories) || []
         const rows = (list || []).map((s) => {
           const paragraphs = refUtil.parseJsonArray(s.content)
           const plain = paragraphs.join('').replace(/<[^>]+>/g, '')
@@ -142,7 +149,8 @@ Page({
             level: s.level || '入门',
             chars: plain.length,
             brief: briefOf(paragraphs),
-            // 小类目胶囊：仅当数据里真有 category/topic 字段时透出（故事库当前无此字段）
+            // 小类目：category_id 用于胶囊过滤（批3），category 文本仅兜底透出
+            categoryId: Number(s.category_id || 0),
             category: s.category || s.topic || '',
             readSeconds: s.read_seconds || 0
           }
@@ -150,7 +158,16 @@ Page({
         that._doneLoaded = true
         practicedSet.clear()
         for (let i = 0; i < refIds.length; i++) practicedSet.add(String(refIds[i]))
-        that.setData({ loading: false, failed: false, list: rows, total: rows.length })
+        // 之前选中的小类目可能已被管理员删除：不在新列表里就退回「全部」
+        const keepCat = that.data.catId && cats.some((c) => String(c.id) === String(that.data.catId))
+        that.setData({
+          loading: false,
+          failed: false,
+          list: rows,
+          total: rows.length,
+          cats: cats,
+          catId: keepCat ? that.data.catId : ''
+        })
         that.applyFilter()
       })
       .catch(() => that.setData({ loading: false, failed: true }))
@@ -160,7 +177,9 @@ Page({
   filterRows(rows) {
     const kw = String(this.data.keyword || '').trim().toLowerCase()
     const status = this.data.status
+    const catId = String(this.data.catId || '')
     let shown = rows || []
+    if (catId) shown = shown.filter((s) => String(s.categoryId) === catId)
     if (kw) {
       shown = shown.filter(
         (s) =>

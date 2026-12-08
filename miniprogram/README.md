@@ -44,6 +44,14 @@ pages/
 2026-12-08 PRD v2 批1：首页左复述右随机（旧口径作废）、题库页筛选/搜索/左对齐、录音 10s 门槛+退出弹窗、
 报告页两按钮+退出弹窗、成长删趋势、me 删激活/收藏/历史/联系/次数规则入口。
 
+2026-12-08 PRD v2 批2：打卡才正式保存（rounds.committed：成长统计/历史/已练只认打卡轮次，
+未打卡报告 janitor 48h 清理）；今日推荐 per-user（user_daily 当日保持、下架重抽、换一题走 daily_pool
+专属题池不紧邻重复）；rounds.source 来源路由；stories 页已练接入打卡接口。
+
+2026-12-08 PRD v2 批3：小类目体系（categories 通用表，三库每库≤10 个稳定 ID；scenes/topics/stories
+挂 category_id，未归类不能上架，删含题类目先迁移，空类目前台隐藏；scene_categories 退位为兼容别名；
+C 端 /v1/categories + stories 页小类目胶囊；admin 面板新增「小类目」页 + 话题/故事表单小类目 ID 字段）。
+
 ## 3. 录音与提交链路（红线，别改）
 
 1. 只用原生 `wx.getRecorderManager()`（全局单例），全系统绝不再造第二个录音实现。插件（微信同声传译）没有接入，也不需要。

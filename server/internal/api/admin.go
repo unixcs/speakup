@@ -1,6 +1,8 @@
 package api
 
 import (
+  "io"
+  "bytes"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
@@ -292,35 +294,16 @@ func mapJSON(m map[string]any, key string) (string, bool) {
 	return string(b), true
 }
 
-func (s *Server) adminList(w http.ResponseWriter, table string) {
-	query := "SELECT * FROM " + table
-	switch table {
-	case "topics":
-		query = `SELECT id, title, body, COALESCE(tags,'') AS tags, COALESCE(hint,'') AS hint, COALESCE(ref_answer,'') AS ref_answer,
-			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM topics ORDER BY sort, id`
-	case "stories":
-		query = `SELECT id, title, COALESCE(level,'入门') AS level, COALESCE(read_seconds,120) AS read_seconds, content,
-			COALESCE(questions,'[]') AS questions, COALESCE(ref_answer,'') AS ref_answer, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at
-			FROM stories ORDER BY sort, id`
-	case "scenes":
-		query = `SELECT id, title, description, COALESCE(opener,'') AS opener, COALESCE(category,'') AS category, COALESCE(tips,'[]') AS tips,
-			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM scenes ORDER BY sort, id`
-	case "scene_categories":
-		query = `SELECT id, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
-			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM scene_categories ORDER BY sort, id`
-	case "templates":
-		query = `SELECT id, name, formula, steps, COALESCE(enabled,1) AS enabled, created_at FROM templates ORDER BY id`
-	}
-	rows, err := s.db.Query(query)
+// adminListQuery 运行列表查询并扫描为通用 map 行（自定义列表端点共用）。
+func (s *Server) adminListQuery(query string, args ...any) ([]map[string]any, error) {
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
-		s.writeErr(w, err)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 	cols, err := rows.Columns()
 	if err != nil {
-		s.writeErr(w, err)
-		return
+		return nil, err
 	}
 	out := make([]map[string]any, 0)
 	for rows.Next() {
@@ -330,8 +313,7 @@ func (s *Server) adminList(w http.ResponseWriter, table string) {
 			ptrs[i] = &vals[i]
 		}
 		if err := rows.Scan(ptrs...); err != nil {
-			s.writeErr(w, err)
-			return
+			return nil, err
 		}
 		item := make(map[string]any, len(cols))
 		for i, col := range cols {
@@ -344,30 +326,75 @@ func (s *Server) adminList(w http.ResponseWriter, table string) {
 		}
 		out = append(out, item)
 	}
-	if err := rows.Err(); err != nil {
+	return out, rows.Err()
+}
+
+// adminWriteList 写出 {<key>: items, items: items} 双键响应（旧面板按表名键取数）。
+func (s *Server) adminWriteList(w http.ResponseWriter, key string, items []map[string]any, err error) {
+	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	resp := map[string]any{"items": out}
-	resp[table] = out
+	resp := map[string]any{"items": items}
+	resp[key] = items
+	httpx.WriteJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) adminList(w http.ResponseWriter, table string) {
+	query := "SELECT * FROM " + table
+	switch table {
+	case "topics":
+		query = `SELECT id, title, body, COALESCE(tags,'') AS tags, COALESCE(hint,'') AS hint, COALESCE(ref_answer,'') AS ref_answer,
+			COALESCE(category_id,0) AS category_id, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM topics ORDER BY sort, id`
+	case "stories":
+		query = `SELECT id, title, COALESCE(level,'入门') AS level, COALESCE(read_seconds,120) AS read_seconds, content,
+			COALESCE(questions,'[]') AS questions, COALESCE(ref_answer,'') AS ref_answer, COALESCE(category_id,0) AS category_id,
+			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at
+			FROM stories ORDER BY sort, id`
+	case "scenes":
+		query = `SELECT id, title, description, COALESCE(opener,'') AS opener, COALESCE(category,'') AS category, COALESCE(tips,'[]') AS tips,
+			COALESCE(ref_answer,'') AS ref_answer, COALESCE(category_id,0) AS category_id, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM scenes ORDER BY sort, id`
+	case "scene_categories":
+		// v8 后读 categories(module='scene')（旧表退位为兼容别名，批3）
+		query = `SELECT id, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
+			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM categories
+			WHERE module='scene' ORDER BY sort, id`
+	case "categories":
+		query = `SELECT id, module, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
+			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM categories ORDER BY module, sort, id`
+	case "templates":
+		query = `SELECT id, name, formula, steps, COALESCE(enabled,1) AS enabled, created_at FROM templates ORDER BY id`
+	}
+	rows, err := s.adminListQuery(query)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	resp := map[string]any{"items": rows}
+	resp[table] = rows
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
 var crudColumns = map[string]map[string]string{
 	"topics": {
 		"title": "title", "body": "body", "tags": "tags", "hint": "hint",
-		"ref_answer": "ref_answer", "enabled": "enabled", "sort": "sort",
+		"ref_answer": "ref_answer", "category_id": "category_id", "enabled": "enabled", "sort": "sort",
 	},
 	"stories": {
 		"title": "title", "level": "level", "read_seconds": "read_seconds", "content": "content",
-		"questions": "questions", "ref_answer": "ref_answer", "enabled": "enabled", "sort": "sort",
+		"questions": "questions", "ref_answer": "ref_answer", "category_id": "category_id", "enabled": "enabled", "sort": "sort",
 	},
 	"scenes": {
 		"title": "title", "description": "description", "opener": "opener", "category": "category", "tips": "tips",
-		"ref_answer": "ref_answer", "enabled": "enabled", "sort": "sort",
+		"ref_answer": "ref_answer", "category_id": "category_id", "enabled": "enabled", "sort": "sort",
 	},
 	"scene_categories": {
 		"name": "name", "emoji": "emoji", "description": "description",
+		"enabled": "enabled", "sort": "sort",
+	},
+	// PRD v2 批3：小类目通用表（三库各自 ≤10 个，稳定 ID，删前先迁移题目）
+	"categories": {
+		"module": "module", "name": "name", "emoji": "emoji", "description": "description",
 		"enabled": "enabled", "sort": "sort",
 	},
 	"templates": {
@@ -377,6 +404,55 @@ var crudColumns = map[string]map[string]string{
 
 var jsonColumns = map[string]bool{
 	"content": true, "questions": true, "tips": true, "steps": true,
+}
+
+// categoryModuleOf maps admin content table to 小类目 module（PRD v2 §9：topic/story/scene）。
+func categoryModuleOf(table string) string {
+	switch table {
+	case "topics":
+		return "topic"
+	case "stories":
+		return "story"
+	case "scenes":
+		return "scene"
+	}
+	return ""
+}
+
+// rejectUncategorized PRD §9：新增题目必须选所属板块和小类目，未归类不能上架。
+// 返回 true 表示已写响应（调用方直接 return）。
+func (s *Server) rejectUncategorized(w http.ResponseWriter, table string, catID, enabled int) bool {
+	if enabled != 1 {
+		return false
+	}
+	if catID <= 0 {
+		httpx.Error(w, http.StatusBadRequest, "uncategorized", "请先选择小类目再上架（未归类不能上架）")
+		return true
+	}
+	module := categoryModuleOf(table)
+	var cm string
+	if err := s.db.QueryRow(`SELECT module FROM categories WHERE id=?`, catID).Scan(&cm); err != nil || cm != module {
+		httpx.Error(w, http.StatusBadRequest, "bad_category", "小类目不存在或不属于该板块")
+		return true
+	}
+	return false
+}
+
+// resolveSceneCategoryID：老面板只传 category 名称时，按名解析 category_id（批3 兼容）；
+// 已显式传 category_id 的请求不动。
+func (s *Server) resolveSceneCategoryID(m map[string]any) {
+	if v, ok := mapInt(m, "category_id"); ok && v > 0 {
+		return
+	}
+	name, ok := mapString(m, "category")
+	if !ok || strings.TrimSpace(name) == "" {
+		return
+	}
+	var id int64
+	if err := s.db.QueryRow(`SELECT id FROM categories WHERE module='scene' AND name=?`,
+		strings.TrimSpace(name)).Scan(&id); err == nil {
+		m["category_id"] = float64(id)
+	}
 }
 
 func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, table string) {
@@ -394,14 +470,37 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 	if !ok {
 		return
 	}
+	if table == "scenes" {
+		s.resolveSceneCategoryID(m)
+	}
 	if r.Method == http.MethodPut {
 		id, ok := pathID(r, "id")
 		if !ok {
 			httpx.Error(w, http.StatusBadRequest, "bad_id", "无效的 id")
 			return
 		}
-		sets := make([]string, 0, len(allowed))
+		// 批3 PRD §9：categories 的 module 不可变；题目表上架校验用「叠加后」的最终态判断
+		curEnabled, curCat := 1, 0
+		if table == "categories" {
+			var rowModule string
+			if err := s.db.QueryRow(`SELECT COALESCE(enabled,1), module FROM categories WHERE id=?`, id).
+				Scan(&curEnabled, &rowModule); err != nil {
+				httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
+				return
+			}
+			if mod, present := mapString(m, "module"); present && mod != rowModule {
+				httpx.Error(w, http.StatusBadRequest, "module_immutable", "小类目所属板块不可变更")
+				return
+			}
+		} else if module := categoryModuleOf(table); module != "" {
+			if err := s.db.QueryRow(`SELECT COALESCE(enabled,1), COALESCE(category_id,0) FROM `+table+` WHERE id=?`,
+				id).Scan(&curEnabled, &curCat); err != nil {
+				httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
+				return
+			}
+		}
 		args := make([]any, 0, len(allowed)+1)
+		sets := make([]string, 0, len(allowed))
 		for key, col := range allowed {
 			if _, present := m[key]; !present {
 				continue
@@ -416,7 +515,7 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 				args = append(args, v)
 				continue
 			}
-			if key == "enabled" || key == "sort" || key == "read_seconds" {
+			if key == "enabled" || key == "sort" || key == "read_seconds" || key == "category_id" {
 				v, valid := mapInt(m, key)
 				if !valid {
 					httpx.Error(w, http.StatusBadRequest, "bad_field", "字段 "+key+" 必须是数字")
@@ -438,6 +537,17 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 			httpx.Error(w, http.StatusBadRequest, "no_fields", "没有可更新的字段")
 			return
 		}
+		// 叠加 payload 到当前态后校验：重新上架（enabled→1）必须有归属类目
+		effEnabled, effCat := curEnabled, curCat
+		if v, ok := mapInt(m, "enabled"); ok {
+			effEnabled = v
+		}
+		if v, ok := mapInt(m, "category_id"); ok {
+			effCat = v
+		}
+		if table != "categories" && s.rejectUncategorized(w, table, effCat, effEnabled) {
+			return
+		}
 		args = append(args, id)
 		res, err := s.db.Exec("UPDATE "+table+" SET "+strings.Join(sets, ", ")+" WHERE id=?", args...)
 		if err != nil {
@@ -447,6 +557,11 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 		if n, _ := res.RowsAffected(); n != 1 {
 			httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
 			return
+		}
+		if table == "scenes" {
+			if v, ok := mapInt(m, "category_id"); ok && v > 0 {
+				_, _ = s.db.Exec(`UPDATE scenes SET category=COALESCE((SELECT name FROM categories WHERE id=?), category) WHERE id=?`, v, id)
+			}
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
 		return
@@ -469,7 +584,7 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 				return
 			}
 			val = v
-		case key == "enabled" || key == "sort" || key == "read_seconds":
+		case key == "enabled" || key == "sort" || key == "read_seconds" || key == "category_id":
 			v, valid := mapInt(m, key)
 			if !valid {
 				httpx.Error(w, http.StatusBadRequest, "bad_field", "字段 "+key+" 必须是数字")
@@ -528,6 +643,24 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 			httpx.Error(w, http.StatusBadRequest, "missing_description", "description 必填")
 			return
 		}
+	case "categories":
+		// PRD v2 批3：小类目必须挂靠三库之一；每库 ≤10 个
+		mod, _ := mapString(m, "module")
+		switch mod {
+		case "topic", "scene", "story":
+		default:
+			httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene")
+			return
+		}
+		if name, _ := mapString(m, "name"); name == "" {
+			httpx.Error(w, http.StatusBadRequest, "missing_name", "name 必填")
+			return
+		}
+		var n int
+		if err := s.db.QueryRow(`SELECT COUNT(1) FROM categories WHERE module=?`, mod).Scan(&n); err == nil && n >= 10 {
+			httpx.Error(w, http.StatusConflict, "category_limit", "每个板块最多 10 个小类目（PRD v2 §3）")
+			return
+		}
 	case "templates":
 		if name, _ := mapString(m, "name"); name == "" {
 			httpx.Error(w, http.StatusBadRequest, "missing_name", "name 必填")
@@ -541,12 +674,32 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 	cols = append(cols, "created_at")
 	placeholders = append(placeholders, "?")
 	args = append(args, store.NowUTC())
+	// 批3 PRD §9：新增题目未归类不能上架（enabled 缺省视为上架）
+	if module := categoryModuleOf(table); module != "" {
+		catID := 0
+		if v, ok := mapInt(m, "category_id"); ok {
+			catID = v
+		}
+		enabled := 1
+		if v, ok := mapInt(m, "enabled"); ok {
+			enabled = v
+		}
+		if s.rejectUncategorized(w, table, catID, enabled) {
+			return
+		}
+	}
 	res, err := s.db.Exec("INSERT INTO "+table+" ("+strings.Join(cols, ", ")+") VALUES ("+strings.Join(placeholders, ", ")+")", args...)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
 	id, _ := res.LastInsertId()
+	// scenes 的 category 文本与 category_id 同步（C 端兼容渲染旧字段）
+	if table == "scenes" {
+		if v, ok := mapInt(m, "category_id"); ok && v > 0 {
+			_, _ = s.db.Exec(`UPDATE scenes SET category=COALESCE((SELECT name FROM categories WHERE id=?), category) WHERE id=?`, v, id)
+		}
+	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
 }
 
@@ -592,12 +745,97 @@ func (s *Server) handleAdminScenes(w http.ResponseWriter, r *http.Request) {
 	s.handleAdminContent(w, r, "scenes")
 }
 
-func (s *Server) handleAdminSceneCategories(w http.ResponseWriter, r *http.Request) {
+// handleAdminCategories 批3：小类目通用 CRUD（三库各自 ≤10，PRD §3/§9）。
+// GET 列表（可 ?module= 过滤）；POST/PUT 走通用校验（module 白名单 + 每库 ≤10 + module 不可变）。
+func (s *Server) handleAdminCategories(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodDelete {
-		s.handleAdminDelete(w, r, "scene_categories")
+		s.handleAdminCategoryDelete(w, r)
 		return
 	}
-	s.handleAdminContent(w, r, "scene_categories")
+	if r.Method == http.MethodGet {
+		if mod := strings.TrimSpace(r.URL.Query().Get("module")); mod != "" {
+			switch mod {
+			case "topic", "scene", "story":
+					items, lerr := s.adminListQuery(`SELECT id, module, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
+					COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM categories
+					WHERE module=? ORDER BY sort, id`, mod)
+				s.adminWriteList(w, "categories", items, lerr)
+				return
+			default:
+				httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene")
+				return
+			}
+		}
+	}
+	s.handleAdminContent(w, r, "categories")
+}
+
+// handleAdminCategoryDelete PRD §9：删除含题目的小类目之前，必须先将所有题目迁移到其他小类目。
+// 「删除」 = 下架（enabled=0）；仍有已上架题目归属时拒绝，返回 409 category_in_use。
+func (s *Server) handleAdminCategoryDelete(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		httpx.Error(w, http.StatusBadRequest, "bad_id", "无效的 id")
+		return
+	}
+	var module string
+	if err := s.db.QueryRow(`SELECT module FROM categories WHERE id=?`, id).Scan(&module); err != nil {
+		httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
+		return
+	}
+	inUse := map[string]string{
+		"topic": "topics", "scene": "scenes", "story": "stories",
+	}[module]
+	var n int
+	q := "SELECT COUNT(1) FROM " + inUse + " WHERE category_id=? AND COALESCE(enabled,1)=1"
+	if err := s.db.QueryRow(q, id).Scan(&n); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if n > 0 {
+		httpx.Error(w, http.StatusConflict, "category_in_use",
+			"该小类目下还有已上架题目，请先迁移到其他小类目再删除（PRD v2 §9）")
+		return
+	}
+	res, err := s.db.Exec(`UPDATE categories SET enabled=0 WHERE id=?`, id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if m, _ := res.RowsAffected(); m != 1 {
+		httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+}
+
+// handleAdminSceneCategories 旧路由兼容别名（批3）：读写在 categories 表（module 固定 'scene'），
+// admin 面板无需改造；DELETE 走删前迁移校验。
+func (s *Server) handleAdminSceneCategories(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		s.handleAdminCategoryDelete(w, r)
+		return
+	}
+	if r.Method == http.MethodGet {
+		items, lerr := s.adminListQuery(`SELECT id, name, COALESCE(emoji,'') AS emoji,
+			COALESCE(description,'') AS description, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at
+			FROM categories WHERE module='scene' ORDER BY sort, id`)
+		s.adminWriteList(w, "scene_categories", items, lerr)
+		return
+	}
+	// POST/PUT：注入 module=scene 后走通用 categories 校验
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	m["module"] = "scene"
+	body, err := json.Marshal(m)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	s.handleAdminContent(w, r, "categories")
 }
 
 func (s *Server) handleAdminTemplates(w http.ResponseWriter, r *http.Request) {

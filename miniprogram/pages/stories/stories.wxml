@@ -49,6 +49,14 @@
     <view class="filter-chip {{status === 'done' ? 'filter-chip-on' : ''}}" data-status="done" bindtap="tapStatus">已练</view>
   </view>
 
+  <!-- 小类目胶囊（PRD v2 §3）：有类目才出现，横向滚动；空类目服务端已隐藏 -->
+  <scroll-view class="cat-row" scroll-x wx:if="{{cats.length}}" enhanced show-scrollbar="{{false}}">
+    <view class="cat-track">
+      <view class="filter-chip {{catId === '' ? 'filter-chip-on' : ''}}" data-cat="" bindtap="tapCat">全部</view>
+      <view class="filter-chip {{catId === item.id ? 'filter-chip-on' : ''}}" wx:for="{{cats}}" wx:key="id" data-cat="{{item.id}}" bindtap="tapCat">{{item.emoji ? item.emoji + ' ' : ''}}{{item.name}}</view>
+    </view>
+  </scroll-view>
+
   <!-- 搜索：输入即过滤，可一键清空 -->
   <view class="search-box">
     <input class="search-input" value="{{keyword}}" placeholder="搜索题目标题或关键词" bindinput="onSearch" bindconfirm="onSearchTap" confirm-type="search"/>
@@ -56,7 +64,7 @@
   </view>
 
   <!-- 结果计数：只在筛选/搜索生效时显示（不再重复列总题数） -->
-  <view class="list-summary" wx:if="{{!loading && !failed && (keyword || status !== 'all')}}">
+  <view class="list-summary" wx:if="{{!loading && !failed && (keyword || catId !== '' || status !== 'all')}}">
     <text class="list-count">共 {{shown.length}} 篇</text>
   </view>
 
@@ -80,7 +88,7 @@
     <button class="btn btn-ghost btn-sm mt16" bindtap="onRetry">重新加载</button>
   </view>
   <view class="bank-empty" wx:else>
-    <block wx:if="{{keyword || status !== 'all'}}">
+    <block wx:if="{{keyword || catId !== '' || status !== 'all'}}">
       <view>没有找到相关题目</view>
       <button class="btn btn-ghost btn-sm mt16" bindtap="onClearFilter">清除筛选</button>
     </block>

@@ -32,6 +32,7 @@ type storyView struct {
 	Content     json.RawMessage `json:"content"`
 	Questions   json.RawMessage `json:"questions"`
 	RefAnswer   string          `json:"ref_answer,omitempty"`
+	CategoryID  int64           `json:"category_id"` // 小类目（PRD v2 §3/§9，批3）
 }
 
 type sceneView struct {
@@ -109,7 +110,7 @@ func scanTopic(s interface{ Scan(...any) error }) (*topicView, error) {
 func scanStory(s interface{ Scan(...any) error }) (*storyView, error) {
 	var st storyView
 	var content, questions string
-	if err := s.Scan(&st.ID, &st.Title, &st.Level, &st.ReadSeconds, &content, &questions, &st.RefAnswer); err != nil {
+	if err := s.Scan(&st.ID, &st.Title, &st.Level, &st.ReadSeconds, &content, &questions, &st.RefAnswer, &st.CategoryID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, store.ErrNotFound
 		}
@@ -386,9 +387,9 @@ func (s *Server) pickView(module string, refID int64) map[string]any {
 		var st storyView
 		var content, questions string
 		err := s.db.QueryRow(`SELECT id, title, COALESCE(level,'入门'), COALESCE(read_seconds,120),
-			content, COALESCE(questions,'[]'), COALESCE(ref_answer,'')
+			content, COALESCE(questions,'[]'), COALESCE(ref_answer,''), COALESCE(category_id,0)
 			FROM stories WHERE id=? AND enabled=1`, refID).
-			Scan(&st.ID, &st.Title, &st.Level, &st.ReadSeconds, &content, &questions, &st.RefAnswer)
+			Scan(&st.ID, &st.Title, &st.Level, &st.ReadSeconds, &content, &questions, &st.RefAnswer, &st.CategoryID)
 		if err != nil {
 			return nil
 		}
@@ -446,8 +447,12 @@ func (s *Server) enabledScenes() ([]sceneView, error) {
 
 // enabledSceneCategories returns the scene-grid categories (痛点文案在库，后台可改).
 func (s *Server) enabledSceneCategories() ([]sceneCategoryView, error) {
-	rows, err := s.db.Query(`SELECT id, name, COALESCE(emoji,''), COALESCE(description,'')
-		FROM scene_categories WHERE enabled=1 ORDER BY sort, id`)
+	// v8 后 scene_categories 退位为兼容别名：读 categories(module='scene')（同一份数据，批3）
+	rows, err := s.db.Query(`SELECT c.id, c.name, COALESCE(c.emoji,''), COALESCE(c.description,'')
+		FROM categories c
+		WHERE c.module='scene' AND c.enabled=1
+		  AND (SELECT COUNT(1) FROM scenes s WHERE s.category_id=c.id AND s.enabled=1) > 0
+		ORDER BY c.sort, c.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -461,6 +466,54 @@ func (s *Server) enabledSceneCategories() ([]sceneCategoryView, error) {
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// enabledCategories 按库返回前台可见的小类目（PRD v2 §3/§9：空类目只在后台可见，前台隐藏）。
+// module ∈ topic/story/scene；可见 = enabled=1 且该库至少有一条已上架题目归属。
+func (s *Server) enabledCategories(module string) ([]map[string]any, error) {
+	exists := map[string]string{
+		"topic": "(SELECT COUNT(1) FROM topics t WHERE t.category_id=c.id AND t.enabled=1) > 0",
+		"scene": "(SELECT COUNT(1) FROM scenes s WHERE s.category_id=c.id AND s.enabled=1) > 0",
+		"story": "(SELECT COUNT(1) FROM stories st WHERE st.category_id=c.id AND st.enabled=1) > 0",
+	}[module]
+	if exists == "" {
+		return nil, errors.New("invalid module")
+	}
+	rows, err := s.db.Query(`SELECT c.id, c.name, COALESCE(c.emoji,''), COALESCE(c.description,'')
+		FROM categories c
+		WHERE c.module=? AND c.enabled=1 AND `+exists+`
+		ORDER BY c.sort, c.id`, module)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]map[string]any, 0)
+	for rows.Next() {
+		var id int64
+		var name, emoji, desc string
+		if err := rows.Scan(&id, &name, &emoji, &desc); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{"id": id, "name": name, "emoji": emoji, "description": desc})
+	}
+	return out, rows.Err()
+}
+
+// handleCategories GET /v1/categories?module=story|scene|topic（批3：题库页小类目胶囊数据源）
+func (s *Server) handleCategories(w http.ResponseWriter, r *http.Request, u *store.User) {
+	module := strings.TrimSpace(r.URL.Query().Get("module"))
+	switch module {
+	case "topic", "scene", "story":
+	default:
+		httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene")
+		return
+	}
+	cats, err := s.enabledCategories(module)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"module": module, "categories": cats})
 }
 
 // handleSceneCategories serves the enabled scene-grid categories to the mini-program.
@@ -561,7 +614,7 @@ func (s *Server) handleTopicByID(w http.ResponseWriter, r *http.Request, u *stor
 
 func (s *Server) handleStories(w http.ResponseWriter, r *http.Request, u *store.User) {
 	rows, err := s.db.Query(`SELECT id, title, COALESCE(level,'入门'), COALESCE(read_seconds,120),
-		COALESCE(content,'[]'), COALESCE(questions,'[]'), COALESCE(ref_answer,'')
+		COALESCE(content,'[]'), COALESCE(questions,'[]'), COALESCE(ref_answer,''), COALESCE(category_id,0)
 		FROM stories WHERE enabled=1 ORDER BY sort, id`)
 	if err != nil {
 		s.writeErr(w, err)
@@ -591,7 +644,7 @@ func (s *Server) handleStoryByID(w http.ResponseWriter, r *http.Request, u *stor
 		return
 	}
 	st, err := scanStory(s.db.QueryRow(`SELECT id, title, COALESCE(level,'入门'), COALESCE(read_seconds,120),
-		COALESCE(content,'[]'), COALESCE(questions,'[]'), COALESCE(ref_answer,'')
+		COALESCE(content,'[]'), COALESCE(questions,'[]'), COALESCE(ref_answer,''), COALESCE(category_id,0)
 		FROM stories WHERE id=? AND enabled=1`, id))
 	if errors.Is(err, store.ErrNotFound) {
 		httpx.Error(w, http.StatusNotFound, "story_not_found", "故事不存在")

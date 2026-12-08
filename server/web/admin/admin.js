@@ -171,6 +171,7 @@
       fields: [
         { name: 'title', label: '标题', type: 'text', required: true, full: true, placeholder: '例如：最近一次让你改变想法的对话' },
         { name: 'body', label: '正文', type: 'textarea', rows: 4, required: true, full: true, placeholder: '给学员看的题目描述' },
+        { name: 'category_id', label: '小类目 ID', type: 'number', default: 0, hint: '未归类不能上架：填「小类目」页里的话题库类目 ID，ID 为 0 时无法启用' },
         { name: 'tags', label: '标签', type: 'text', full: true, placeholder: '逗号分隔，例如：自我认知, 叙事', hint: '后端按字符串存储，学员端接口会拆成数组返回' },
         { name: 'hint', label: '方向提示', type: 'textarea', rows: 3, full: true, placeholder: '准备页可展开的提示' },
         { name: 'ref_answer', label: '参考答案', type: 'textarea', rows: 5, full: true, placeholder: '示范稿，报告页「参考答案」展示' },
@@ -201,6 +202,7 @@
       ],
       fields: [
         { name: 'title', label: '标题', type: 'text', required: true, placeholder: '例如：最后一班公交车' },
+        { name: 'category_id', label: '小类目 ID', type: 'number', default: 0, hint: '未归类不能上架：填「小类目」页里的故事库类目 ID，ID 为 0 时无法启用' },
         { name: 'level', label: '分级', type: 'select', options: ['入门', '进阶', '高级'], default: '入门' },
         { name: 'read_seconds', label: '阅读秒数', type: 'number', default: 120 },
         { name: 'content', label: '正文（JSON 字符串数组）', type: 'json', rows: 8, required: true, full: true, placeholder: '["第一段", "第二段"]' },
@@ -262,6 +264,39 @@
         { name: 'enabled', label: '启用', type: 'checkbox', default: 1 }
       ]
     },
+    categories: {
+      name: '小类目',
+      api: '/admin/api/categories',
+      listKey: 'categories',
+      desc: '三库（话题/故事/场景）小类目统一管理：每库最多 10 个；空类目只在后台可见；删除含题类目需先迁移题目。',
+      columns: [
+        {
+          label: '小类目',
+          render: function (it) {
+            return '<b>' + esc((it.emoji || '') + ' ' + it.name) + '</b><div class="cell-sub">ID ' + esc(it.id) + ' · ' + esc(truncate(it.description, 50) || '—') + '</div>';
+          }
+        },
+        {
+          label: '所属库',
+          cls: 'nowrap',
+          render: function (it) {
+            var names = { topic: '话题', story: '故事', scene: '场景' };
+            return '<span class="muted">' + esc(names[it.module] || it.module || '—') + '</span>';
+          }
+        },
+        { label: '排序', cls: 'nowrap', render: function (it) { return esc(it.sort || 0); } },
+        { label: '启用', cls: 'nowrap', render: function (it) { return esc(it.enabled === 0 ? 0 : (it.enabled || 1)); } },
+        { label: '创建时间', cls: 'nowrap muted', render: function (it) { return esc(fmtTime(it.created_at)); } }
+      ],
+      fields: [
+        { name: 'module', label: '所属库', type: 'select', options: ['topic', 'story', 'scene'], default: 'topic', hint: 'topic=话题库，story=故事库，scene=场景库；创建后不可变更' },
+        { name: 'name', label: '类目名称', type: 'text', required: true, placeholder: '例如：职场沟通' },
+        { name: 'emoji', label: 'emoji 图标', type: 'text', placeholder: '例如：🏢' },
+        { name: 'description', label: '类目描述', type: 'textarea', rows: 2, full: true, placeholder: '类目用途说明（后台备注用）' },
+        { name: 'sort', label: '排序', type: 'number', default: 0 },
+        { name: 'enabled', label: '启用', type: 'checkbox', default: 1 }
+      ]
+    },
     templates: {
       name: '模板',
       api: '/admin/api/templates',
@@ -297,6 +332,7 @@
     { key: 'stories', label: '故事', ico: '事', title: '故事管理', crumb: '内容 / 复述总结素材' },
     { key: 'scenes', label: '场景', ico: '景', title: '场景管理', crumb: '内容 / 场景模拟' },
     { key: 'scene_categories', label: '场景大类', ico: '类', title: '场景大类管理', crumb: '内容 / 场景宫格大类' },
+    { key: 'categories', label: '小类目', ico: '目', title: '小类目管理', crumb: '内容 / 三库小类目' },
     { key: 'templates', label: '模板', ico: '模', title: '模板管理', crumb: '内容 / 结构表达模板' },
     { key: 'audit', label: '抽检台', ico: '检', title: 'AI 点评抽检台', crumb: '质量 / AI 点评巡检' },
     { key: 'codes', label: '兑换码', ico: '码', title: '兑换码', crumb: '运营 / 会员兑换码' },
@@ -1623,6 +1659,7 @@
     stories: function () { return viewResource('stories'); },
     scenes: function () { return viewResource('scenes'); },
     scene_categories: function () { return viewResource('scene_categories'); },
+    categories: function () { return viewResource('categories'); },
     templates: function () { return viewResource('templates'); },
     codes: viewCodes,
     users: viewUsers,
