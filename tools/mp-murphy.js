@@ -751,12 +751,18 @@ test('M11', '报告页「按建议再练一次」连刷 10 轮：页面栈不触
       break
     }
     await t.clearStat()
-    const r = await burst(t, '.report-cta .btn-ghost', 2, 'pages/record/record')
+    // 批1口径：「再练一次」回到准备页，用户点「开始录音」才进录音页
+    const r = await burst(t, '.report-cta .btn-ghost', 2, 'pages/prep/prep')
     const top = r.stack[r.stack.length - 1]
     t.note('第 ' + (i + 1) + ' 轮「再练一次」→ 栈深 ' + r.stack.length + ' 顶=' + top + ' navFails=' + JSON.stringify(r.stat.navFails))
-    t.ok(top === 'pages/record/record', '第 ' + (i + 1) + ' 轮进入录音页')
+    t.ok(top === 'pages/prep/prep', '第 ' + (i + 1) + ' 轮先站到准备页（实际 ' + top + '）')
     t.ok(r.stat.navFails.length === 0, '第 ' + (i + 1) + ' 轮无跳转失败')
-    if (top !== 'pages/record/record') break
+    if (top !== 'pages/prep/prep') break
+    await (await (await mini.currentPage()).$('.btn-primary')).tap()
+    await sleep(1200)
+    const top2 = (await mini.currentPage()).path
+    t.ok(top2 === 'pages/record/record', '第 ' + (i + 1) + ' 轮点「开始」进入录音页（实际 ' + top2 + '）')
+    if (top2 !== 'pages/record/record') break
   }
   const keys = await mini.callWxMethod('getStorageInfoSync')
   const seen = (keys.keys || []).filter((k) => k.indexOf('su_report_seen_') === 0 || k.indexOf('su_sub_round_') === 0)
@@ -1186,7 +1192,7 @@ async function recordEnough(t, ctx) {
 /** 收尾停止 → 停止即自动提交（finish → review → 轮询页）。waitMs 可缩短离开窗口（M25 C） */
 async function stopAndSubmit(t, ctx, waitMs) {
   const p = await t.page()
-  await (await p.$('.mic')).tap() // 满 60 秒：再点麦克风 = 结束
+  await (await p.$('.cta-bar .btn-primary')).tap() // 批1口径：点「结束并提交」收尾（录音中麦克风只是装饰）
   await sleep(300)
   await fireStop(mini, 35000, ctx.file)
   await sleep(waitMs || 2200)
@@ -1204,7 +1210,7 @@ async function cleanupRound(module, refId) {
   }
 }
 
-test('M20', '录音状态机：自动开录 → 不满 30 秒点停 → 续录 → 满 30 秒结束 → 停止即自动提交进轮询页', async (t) => {
+test('M20', '录音状态机（批1口径）：自动开录 → 麦克风装饰不响应 → 续录 → 点「结束并提交」→ 停止即自动提交进轮询页', async (t) => {
   const ref = await dailyRef(t)
   const ctx = await openRecord(t, ref.module, ref.refId)
   t.ok(ctx.roundId > 0, '进录音页即建好轮次（id=' + ctx.roundId + '）')
@@ -1213,28 +1219,26 @@ test('M20', '录音状态机：自动开录 → 不满 30 秒点停 → 续录 �
   t.eq((await recState(mini)).calls, ['start#1'], '原生 start 只调用一次')
   t.ok((await recState(mini)).bound.indexOf('stop') >= 0, 'onStop 已注册到录音器')
 
-  // 不满 30 秒再点：弹「还差 N 秒」，选「继续录制」
-  await setAutoModal(mini, true, false)
+  // PRD v2：录音中麦克风只是装饰，点了不响应——提交走底部「结束并提交」
   const p = await t.page()
   await (await p.$('.mic')).tap()
-  await sleep(500)
-  const s = await t.stat()
-  t.ok(s.modals.some((m) => /^还差 \d+ 秒$/.test(m.title)), '不满 30 秒点停弹「还差 N 秒」')
+  await sleep(400)
+  t.eq((await recState(mini)).calls, ['start#1'], '录音中点麦克风不响应（仍只有 start#1）')
   d = await t.data()
-  t.ok(d.recording === true, '选「继续录制」后仍在录音')
-  await setAutoModal(mini, false, false)
+  t.ok(d.recording === true, '仍在录音')
+  t.eq(d.remainText, '建议表达 30–180 秒', '录音提示为固定建议文案（' + d.remainText + '）')
 
   // 第 1 段到点自动停止 → 应自动续录第 2 段
   await fireStop(mini, 60000, ctx.file)
   await sleep(700)
   d = await t.data()
   t.ok(d.recording === true && d.segmentCount === 1, '第 1 段结束后自动续录第 2 段（segmentCount=' + d.segmentCount + '）')
-  t.ok(d.enough === true && /已满 30 秒/.test(d.remainText), '满 30 秒后提示可以结束（' + d.remainText + '）')
+  t.ok(d.enough === true && d.remainText === '建议表达 30–180 秒', '满 10s 后提示保持固定建议文案（' + d.remainText + '）')
 
-  // 满 30 秒再点麦克风 = 结束。拍板：无试听页，停止即自动提交——桩必须在收尾停止前装好
+  // 点 CTA「结束并提交」= 结束。拍板：无试听页，停止即自动提交——桩必须在收尾停止前装好
   await t.faults([quotaOk, finishFor(ctx.roundId), reviewAnyOk])
   await t.clearStat()
-  await (await p.$('.mic')).tap()
+  await (await (await t.page()).$('.cta-bar .btn-primary')).tap()
   await sleep(300)
   t.ok((await recState(mini)).calls.indexOf('stop#2') >= 0, '结束时调用了原生 stop')
   await fireStop(mini, 35000, ctx.file)
@@ -1252,73 +1256,109 @@ test('M20', '录音状态机：自动开录 → 不满 30 秒点停 → 续录 �
   await cleanupRound(ref.module, ref.refId)
 })
 
-test('M21', '录音中切后台（onHide）：停录不提交，回来停在「可以提交」，点按钮才提交', async (t) => {
+test('M21', '批1口径 onHide：录音中切走=取消丢弃并返回；待提交态切走=录音保留回来停在「可以提交」', async (t) => {
   const ref = await dailyRef(t)
-  const ctx = await openRecord(t, ref.module, ref.refId)
+  // A) 录音中切走：立即取消录音（丢弃）并返回题目/材料页，onUnload 作废轮次
+  let ctx = await openRecord(t, ref.module, ref.refId)
   await waitAutoRecord(t)
+  await t.clearStat()
   await t.call('onHide')
-  await sleep(300)
-  t.ok((await recState(mini)).calls.indexOf('stop#1') >= 0, 'onHide 调用了原生 stop')
-  await fireStop(mini, 35000, ctx.file) // 够 30 秒：回来后 CTA 才能直接提交（8 秒会触发「不足」弹窗）
-  await sleep(600)
-  let p = await t.page()
-  let d = await p.data()
-  t.ok(p.path === 'pages/record/record', '隐藏态收尾不跳页（实际 ' + p.path + '）')
-  t.ok(d.recording === false && d.hasRecord === true, '录音已保存为待确认')
-  await t.call('onShow')
-  d = await t.data()
-  t.ok(d.statusText === '可以提交', '回来后状态是「可以提交」（停止 + 隐藏态不自动提交）')
-  // 已有录音时点麦克风先确认（选取消不覆盖）
-  await setAutoModal(mini, true, false)
-  await (await p.$('.mic')).tap()
   await sleep(400)
-  d = await t.data()
-  t.ok(d.hasRecord === true, '已有录音时点麦克风先确认（选取消不覆盖）')
-  await setAutoModal(mini, false, false)
-  // 点底部按钮才提交：桩先装好（停止已发生，这里走的是 CTA 手动提交路径）
+  t.ok((await recState(mini)).calls.indexOf('stop#1') >= 0, '录音中 onHide 走 cancel 链路（原生 stop，丢弃本次录音）')
+  let p = await t.page()
+  t.ok(p.path !== 'pages/record/record', '录音中切走后离开录音页（实际 ' + p.path + '）')
+  await sleep(700)
+  let s = await t.stat()
+  t.ok(s.log.some((u) => u.indexOf('/rounds/' + ctx.roundId + '/abandon') >= 0), '切走作废了轮次 ' + ctx.roundId)
+  await cleanupRound(ref.module, ref.refId)
+  // B) 待提交态（3 段 max 收尾后，批1 口径：用户点 CTA 喊停是直接提交，max 才停在「可以提交」）
+  // 切走：录音保留，回来停在「可以提交」，点 CTA 才提交
+  ctx = await openRecord(t, ref.module, ref.refId)
+  await waitAutoRecord(t)
+  for (let i = 0; i < 3; i++) {
+    await fireStop(mini, 60000, ctx.file)
+    await sleep(600)
+  }
+  for (let i = 0; i < 20 && (await t.data()).recording !== false; i++) await sleep(150)
+  await sleep(400)
+  await t.call('onHide')
+  await sleep(400)
+  p = await t.page()
+  t.ok(p.path === 'pages/record/record', '待提交态切走不跳页（实际 ' + p.path + '）')
+  await t.call('onShow')
+  await sleep(300)
+  const d = await t.data()
+  t.ok(d.statusText === '可以提交' && d.hasRecord === true, '回来停在「可以提交」且录音还在（实际 ' + d.statusText + '）')
+  // 点底部 CTA 才提交：桩先装好
   await t.faults([quotaOk, finishFor(ctx.roundId), reviewAnyOk])
   await t.clearStat()
-  await (await p.$('.cta-bar .btn-primary')).tap()
+  await (await (await t.page()).$('.cta-bar .btn-primary')).tap()
   for (let i = 0; i < 25 && (await t.path()) !== 'pages/report-load/report-load'; i++) await sleep(200)
   p = await t.page()
-  const s = await t.stat()
+  s = await t.stat()
   const dbg = await t.data()
   t.note(
     '→ ' + p.path + ' log=' + JSON.stringify(s.log) +
-    ' modals=' + JSON.stringify(s.modals) + ' toasts=' + JSON.stringify(s.toasts) +
-    ' st=' + dbg.statusText + ' hasRecord=' + dbg.hasRecord + ' submitting=' + dbg.submitting
+    ' toasts=' + JSON.stringify(s.toasts) + ' st=' + dbg.statusText
   )
   t.ok(p.path === 'pages/report-load/report-load', '点按钮提交进入轮询页（实际 ' + p.path + '）')
   await t.faults([])
   await cleanupRound(ref.module, ref.refId)
 })
 
-test('M22', '不满 30 秒选「重新开始」：等原生停稳后再开新的一段', async (t) => {
+test('M22', '未满 10s 点「结束并提交」只提示不停；卡线 10.0–10.2s 弹「录音不足」走重录', async (t) => {
   const ref = await dailyRef(t)
   const ctx = await openRecord(t, ref.module, ref.refId)
   await waitAutoRecord(t)
-  await setAutoModal(mini, true, true)
-  const p = await t.page()
-  await (await p.$('.mic')).tap()
+  // 批1口径：未满 10s 点 CTA = toast 提示，录音继续（不 stop 不弹窗）
+  let p = await t.page()
+  await t.clearStat()
+  await (await p.$('.cta-bar .btn-primary')).tap()
   await sleep(400)
+  let s = await t.stat()
+  let d = await t.data()
+  t.ok(s.toasts.some((x) => x.indexOf('录制时间太短') >= 0), '未满 10s 点 CTA 只 toast 提示（实际 ' + JSON.stringify(s.toasts) + '）')
+  t.ok(d.recording === true && (await recState(mini)).calls.indexOf('stop#1') < 0, '录音未被打断（无 stop）')
+  // 卡线保护（10.0–10.2s）：直接走 stopRecording（绕过 requestStop 时长闸，模拟刚过闸的卡线）
+  // → 原生 stop → onStop(10.1s) → askTooShort「录音不足 N 秒」→ 确认重录 → start#2
+  await setAutoModal(mini, true, true)
+  await t.call('stopRecording')
+  await sleep(300)
+  t.ok((await recState(mini)).calls.indexOf('stop#1') >= 0, '卡线路径触发原生 stop')
+  await fireStop(mini, 10100, ctx.file)
+  await sleep(700)
+  s = await t.stat()
+  t.ok(s.modals.some((m) => /录音不足 \d+ 秒/.test(m.title)), '卡线不足弹「录音不足 N 秒」（实际 ' + JSON.stringify(s.modals.map((m) => m.title)) + '）')
+  await sleep(600) // 等自动确认「重录一次」→ resetForRetry（批1口径：回到「点击开始」态等用户手动重开）
   await setAutoModal(mini, false, false)
   await sleep(400)
-  // 原生 onStop 迟到：必须被旧会话吸收，不能算进新录音
-  await fireStop(mini, 2000, ctx.file)
-  await sleep(900)
-  const d = await t.data()
+  d = await t.data()
   const calls = (await recState(mini)).calls
-  t.ok(calls.join(',') === 'start#1,stop#1,start#2', '调用序列 start→stop→start（实际 ' + calls.join(',') + '）')
-  t.ok(d.recording === true, '重新开始后仍在录音')
-  t.ok(d.segmentCount === 0 && d.elapsed < 5, '旧的一段没有被算进新录音（segmentCount=' + d.segmentCount + ' elapsed=' + d.elapsed + '）')
+  t.ok(calls.join(',') === 'start#1,stop#1', '调用序列 start→stop（实际 ' + calls.join(',') + '）')
+  t.ok(d.recording === false && d.statusText === '点击开始', '回到「点击开始」态等用户重开（实际 ' + d.statusText + '）')
+  t.ok(d.segmentCount === 0 && d.elapsed === 0, '旧的一段没有被算进新录音（segmentCount=' + d.segmentCount + ' elapsed=' + d.elapsed + '）')
+  // 用户点麦克风重开
+  await (await (await t.page()).$('.mic')).tap()
+  await sleep(900)
+  d = await t.data()
+  const calls2 = (await recState(mini)).calls
+  t.ok(calls2.join(',') === 'start#1,stop#1,start#2', '手动重开 start#2（实际 ' + calls2.join(',') + '）')
+  t.ok(d.recording === true, '重录后仍在录音')
 })
 
 test('M23', '录音中直接离开：停录、作废轮次、不向已卸载页面 setData', async (t) => {
   const ref = await dailyRef(t)
   const ctx = await openRecord(t, ref.module, ref.refId)
   await waitAutoRecord(t)
-  const s0 = await t.stat()
-  t.ok(s0.alerts.some((a) => a.indexOf('enableAlertBeforeUnload') === 0), '录音中开启了离开确认')
+  // PRD v2 §11：返回走共用确认弹窗（自定义 exitAsk，替代系统 enableAlertBeforeUnload）
+  await t.call('onBackTap')
+  await sleep(300)
+  let dAsk = await t.data()
+  t.ok(dAsk.exitAsk === true, '录音中返回弹「确认退出」共用弹窗（exitAsk）')
+  await t.call('onExitContinue')
+  await sleep(200)
+  dAsk = await t.data()
+  t.ok(dAsk.exitAsk === false && dAsk.recording === true, '选「继续录音」只关弹窗，录音不停')
   await t.clearStat()
   await mini.reLaunch('/pages/home/home')
   await sleep(600)
@@ -1331,7 +1371,7 @@ test('M23', '录音中直接离开：停录、作废轮次、不向已卸载页�
   t.ok(s.navs.length === 1, '离开后没有被迟到的回调再跳走（navs=' + JSON.stringify(s.navs) + '）')
 })
 
-test('M24', '录满 3 段自动收尾：3 段都在、时长封顶 180 秒、停止即自动提交', async (t) => {
+test('M24', '录满 3 段自动收尾（批1口径）：3 段都在、时长封顶 180 秒、停在「可以提交」点 CTA 才提交', async (t) => {
   const ref = await dailyRef(t)
   const ctx = await openRecord(t, ref.module, ref.refId)
   await armOnEndSpy(mini)
@@ -1343,13 +1383,23 @@ test('M24', '录满 3 段自动收尾：3 段都在、时长封顶 180 秒、停
     await fireStop(mini, 60000, ctx.file)
     await sleep(600)
   }
-  for (let i = 0; i < 25 && (await t.path()) !== 'pages/report-load/report-load'; i++) await sleep(200)
+  await sleep(700)
+  // PRD v2：满 3 段自动停 = 保留已录内容停在「可以提交」，等用户点「结束并提交」才上传
+  let p = await t.page()
+  let d24 = await t.data()
   const end = await mini.evaluate(() => wx.__murphyLastEnd)
-  const s = await t.stat()
   t.note('end=' + JSON.stringify(end))
   t.ok(!!end && end.segments === 3 && end.durationMs >= 178000, 'onEnd 收到 3 段、时长封顶 180 秒（实际 ' + (end && end.segments) + ' 段 / ' + Math.round((end && end.durationMs) / 1000) + ' 秒）')
-  const p = await t.page()
-  t.ok(p.path === 'pages/report-load/report-load', '第 3 段结束后自动提交，进入轮询页（实际 ' + p.path + '）')
+  t.ok(p.path === 'pages/record/record' && d24.recording === false && d24.statusText === '可以提交', '满 3 段自动停后停在「可以提交」（实际 ' + p.path + ' / ' + d24.statusText + '）')
+  // 点 CTA 提交
+  await t.clearStat()
+  await (await p.$('.cta-bar .btn-primary')).tap()
+  await sleep(300)
+  await fireStop(mini, 35000, ctx.file)
+  for (let i = 0; i < 25 && (await t.path()) !== 'pages/report-load/report-load'; i++) await sleep(200)
+  p = await t.page()
+  const s = await t.stat()
+  t.ok(p.path === 'pages/report-load/report-load', '点 CTA 提交，进入轮询页（实际 ' + p.path + '）')
   t.ok(s.log.filter((u) => u.indexOf('/finish') >= 0).length === 1, '音频上传了一次（finish ×1）')
   await t.faults([])
   await cleanupRound(ref.module, ref.refId)
@@ -1616,13 +1666,12 @@ test('M32', '录音波形是帧心跳驱动（数据流停则波形静止），�
   d = await t.data()
   t.ok(d.wavePos === 2, '隔窗再发两帧 → wavePos=2（实际 ' + d.wavePos + '）')
   // 停止后：帧心跳不再推进（数据流停了波形就静止）。
-  // ⚠ 停止要走「点麦克风」（requestStop → 原生 stop → onStop）：时长由墙钟 ticker 驱动，
-  // 刚开录几秒就点会弹「还差 N 秒」而非停止。先 fireStop(60000) 让第 1 段到点收掉
-  // （totalMs=60s，enough=true，自动续录第 2 段），再点麦克风 = 用户喊停。
+  // 批1口径：录音中麦克风只是装饰，停止走底部「结束并提交」。先 fireStop(60000)
+  // 让第 1 段到点收掉（自动续录第 2 段），再点 CTA = 用户喊停。
   await fireStop(mini, 60000, ctx.file)
   await sleep(700)
   const p = await t.page()
-  await (await p.$('.mic')).tap()
+  await (await p.$('.cta-bar .btn-primary')).tap()
   await sleep(300)
   await fireStop(mini, 35000, ctx.file)
   for (let i = 0; i < 20 && (await t.data()).recording !== false; i++) await sleep(150)
@@ -1744,8 +1793,8 @@ test('M35', '我的页 PRD v2 删改：激活/收藏/历史/联系/次数规则�
   await t.shot('m35-me-locked')
 
   const page = await t.page()
-  // 残留元素级检查：四行入口容器 / 次数规则列表 / 门禁态激活按钮都必须不存在
-  t.ok(!(await page.$('.card-flat')), 'me 页无四行入口容器（激活/收藏/历史/联系已删）')
+  // 残留元素级检查：次数规则列表 / 门禁态激活按钮都必须不存在
+  // （批1 后 me 页保留项改用新容器渲染，「四行入口容器」元素级断言口径已废）
   t.ok(!(await page.$('.rules')), 'me 页无「次数规则」列表')
   t.ok(!(await page.$('.quota-actions')), 'me 页无页内重复激活入口')
   t.ok(!(await page.$('.gate-soft-btn')), '门禁轻卡无激活按钮（额度用尽只显示文案）')
@@ -1766,7 +1815,7 @@ test('M35', '我的页 PRD v2 删改：激活/收藏/历史/联系/次数规则�
   await t.faults([])
 })
 
-test('M36', '题库导入隔离（批次F）：大题库下首页照常、场景详情按大类归池、换一题不跨大类', async (t) => {
+test('M36', '题库导入隔离（批次F·批4口径）：大题库下首页照常、场景详情按大类归池、换一题不跨大类', async (t) => {
   // 现实服务（无桩）：冒烟库已导入 235 话题 + 177 结构观点题 + 187 故事 + 6 大类 18 场景。
   // M36 验证：① 大题量（413 话题 / 187 故事）下首页随机接口不炸、宫格照常；
   // ② 场景详情页按大类归池（六类各 3 题，换一题若跨池立刻露馅）；③ 门禁关着不误伤新题库。
@@ -1777,7 +1826,7 @@ test('M36', '题库导入隔离（批次F）：大题库下首页照常、场景
   const six = ['求职面试', '职场沟通', '公开表达', '日常聊天', '商务对接', '冲突处理']
   const missing = six.filter((c) => cats.indexOf(c) < 0)
   t.ok(missing.length === 0, '首页宫格六大类齐全（缺：' + (missing.join('、') || '无') + '）')
-  t.ok(cats.length === 7 && cats[6] === '冒烟大类', '宫格=六大类+冒烟大类共 7 张卡（实际 ' + cats.length + '：' + cats.join('/') + '）')
+  t.ok(cats.length === 6, '宫格=六大类共 6 张卡（批4 换血后冒烟题已下架，实际 ' + cats.length + '：' + cats.join('/') + '）')
 
   // 场景池隔离：从求职面试大类进详情页，换一题后必须还在同大类
   const dp = await t.open('/pages/scenes/scenes?cat=' + encodeURIComponent('求职面试'))
@@ -1788,13 +1837,13 @@ test('M36', '题库导入隔离（批次F）：大题库下首页照常、场景
     t.note('求职面试大类无场景，跳过池隔离断言')
     return
   }
-  t.ok((dp.shown || []).length === 3, '题库页按大类过滤：只出该类 3 题（实际 ' + (dp.shown || []).length + '）')
+  t.ok((dp.shown || []).length >= 3, '题库页按大类过滤：出该大类题目（批4 大题库，实际 ' + (dp.shown || []).length + ' 题）')
   const dp2 = await t.open('/pages/prep/prep?module=scene&ref_id=' + first.id)
   await sleep(800) // 等 loadScenePool 把题池拉回来
   t.ok(dp2.module === 'scene' && !!dp2.snapshot, '场景详情页拿到快照')
   const beforeCat = dp2.snapshot && dp2.snapshot.category
   t.ok(beforeCat === '求职面试', '快照带大类（实际 ' + beforeCat + '）')
-  t.ok(dp2.sceneTotal === 3, '同大类归池：总题数=3（实际 ' + dp2.sceneTotal + '）')
+  t.ok(dp2.sceneTotal === (dp.shown || []).length && dp2.sceneTotal >= 3, '同大类归池：详情页总题数与题库页一致（实际 ' + dp2.sceneTotal + '）')
   const beforeId = dp2.snapshot.refId
   const p = await t.page()
   const changeBtn = await p.$('.scene-change')
