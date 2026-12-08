@@ -124,6 +124,8 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 	mux.HandleFunc("GET /admin/api/scenes", s.withAdmin(s.handleAdminScenes))
 	mux.HandleFunc("POST /admin/api/scenes", s.withAdmin(s.handleAdminScenes))
 	mux.HandleFunc("PUT /admin/api/scenes/{id}", s.withAdmin(s.handleAdminScenes))
+	// 批5 PRD §9：题目复制（批量建题）；草稿流走 PUT publish_draft/discard_draft 动作，不加新路由
+	mux.HandleFunc("POST /admin/api/{table}/{id}/copy", s.withAdmin(s.handleAdminCopy))
 	mux.HandleFunc("DELETE /admin/api/scenes/{id}", s.withAdmin(s.handleAdminScenes))
 	mux.HandleFunc("GET /v1/scene-categories", s.withUser(s.withGate(s.handleSceneCategories)))
 	mux.HandleFunc("GET /v1/categories", s.withUser(s.withGate(s.handleCategories)))

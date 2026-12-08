@@ -1,16 +1,18 @@
 package api
 
 import (
-  "io"
-  "bytes"
+	"bytes"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"io"
 
 	"github.com/speakup/server/internal/httpx"
 	"github.com/speakup/server/internal/store"
@@ -345,16 +347,17 @@ func (s *Server) adminList(w http.ResponseWriter, table string) {
 	switch table {
 	case "topics":
 		query = `SELECT id, title, body, COALESCE(tags,'') AS tags, COALESCE(hint,'') AS hint, COALESCE(ref_answer,'') AS ref_answer,
-			COALESCE(category_id,0) AS category_id, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM topics ORDER BY sort, id`
+			COALESCE(category_id,0) AS category_id, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort,
+			COALESCE(draft_json,'') AS draft_json, created_at FROM topics ORDER BY sort, id`
 	case "stories":
 		query = `SELECT id, title, COALESCE(level,'入门') AS level, COALESCE(read_seconds,120) AS read_seconds, content,
 			COALESCE(questions,'[]') AS questions, COALESCE(ref_answer,'') AS ref_answer, COALESCE(category_id,0) AS category_id,
-			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at
+			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, COALESCE(draft_json,'') AS draft_json, created_at
 			FROM stories ORDER BY sort, id`
 	case "scenes":
 		query = `SELECT id, title, description, COALESCE(opener,'') AS opener, COALESCE(category,'') AS category, COALESCE(tips,'[]') AS tips,
 			COALESCE(ref_answer,'') AS ref_answer, COALESCE(category_id,0) AS category_id, COALESCE(sub_category_id,0) AS sub_category_id,
-			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM scenes ORDER BY sort, id`
+			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, COALESCE(draft_json,'') AS draft_json, created_at FROM scenes ORDER BY sort, id`
 	case "scene_categories":
 		// v8 后读 categories(module='scene')（旧表退位为兼容别名，批3）
 		query = `SELECT id, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
@@ -540,6 +543,26 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 				return
 			}
 		}
+		// 批5 PRD §9 草稿流：已上架内容的编辑先落草稿（学员继续看旧版），
+		// 面板预览确认后 publish_draft 发布新版本；publish/discard 是显式动作，enabled/sort 运营开关直接生效。
+		if module := categoryModuleOf(table); module != "" {
+			if _, wantPublish := m["publish_draft"]; wantPublish {
+				s.adminPublishDraft(w, table, id, allowed)
+				return
+			}
+			if _, wantDiscard := m["discard_draft"]; wantDiscard {
+				s.adminDiscardDraft(w, table, id)
+				return
+			}
+			if curEnabled == 1 && hasDraftableField(m, allowed) {
+				if s.adminMaybeSaveDraft(w, table, id, m, allowed, curCat, curSub) {
+					return
+				}
+			}
+			if err := s.validateTagsLimit(w, table, m); err != nil {
+				return
+			}
+		}
 		args := make([]any, 0, len(allowed)+1)
 		sets := make([]string, 0, len(allowed))
 		for key, col := range allowed {
@@ -618,6 +641,11 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 	}
 
 	// POST create
+	if module := categoryModuleOf(table); module != "" {
+		if err := s.validateTagsLimit(w, table, m); err != nil {
+			return
+		}
+	}
 	cols := make([]string, 0, len(allowed)+1)
 	placeholders := make([]string, 0, len(allowed)+1)
 	args := make([]any, 0, len(allowed)+1)
@@ -812,6 +840,212 @@ func (s *Server) handleAdminScenes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.handleAdminContent(w, r, "scenes")
+}
+
+// ---- 批5 PRD §9 草稿流 ----
+
+// draftActions 排除运营开关：只改这些字段的 PUT 不进草稿，直接生效。
+var draftExempt = map[string]bool{"enabled": true, "sort": true, "publish_draft": true, "discard_draft": true}
+
+func hasDraftableField(m map[string]any, allowed map[string]string) bool {
+	for key := range m {
+		if _, isCol := allowed[key]; isCol && !draftExempt[key] {
+			return true
+		}
+	}
+	return false
+}
+
+// validateTagsLimit PRD §9：标签（topics.tags）最多五个；返回 nil 表示通过或无需校验。
+func (s *Server) validateTagsLimit(w http.ResponseWriter, table string, m map[string]any) error {
+	if table != "topics" {
+		return nil
+	}
+	raw, present := mapString(m, "tags")
+	if !present {
+		return nil
+	}
+	if len(listFromText(raw)) > 5 {
+		httpx.Error(w, http.StatusBadRequest, "too_many_tags", "标签最多 5 个")
+		return errHandled
+	}
+	return nil
+}
+
+var errHandled = errors.New("response already written")
+
+// adminMaybeSaveDraft：已上架题目（enabled=1）带内容字段修改 → 存草稿不生效；
+// 返回 true 表示已接管响应。草稿内容用与正式保存相同的校验（归类/子类目/标签数），发布时不再二次卡关。
+func (s *Server) adminMaybeSaveDraft(w http.ResponseWriter, table string, id int64, m map[string]any, allowed map[string]string, curCat, curSub int) bool {
+	draft := make(map[string]any, len(m))
+	for key := range m {
+		if _, isCol := allowed[key]; isCol && !draftExempt[key] {
+			draft[key] = m[key]
+		}
+	}
+	if len(draft) == 0 {
+		return false
+	}
+	// 草稿态校验：叠加草稿到当前态后的归类/子类目（上架态继续生效）
+	effCat := curCat
+	if v, ok := mapInt(draft, "category_id"); ok {
+		effCat = v
+	}
+	if s.rejectUncategorized(w, table, effCat, 1) {
+		return true
+	}
+	if table == "scenes" {
+		effSub := curSub
+		if v, ok := mapInt(draft, "sub_category_id"); ok {
+			effSub = v
+		}
+		if s.validateSceneSub(w, effCat, effSub) {
+			return true
+		}
+	}
+	if err := s.validateTagsLimit(w, table, draft); err != nil {
+		return true
+	}
+	blob, err := json.Marshal(draft)
+	if err != nil {
+		s.writeErr(w, err)
+		return true
+	}
+	if _, err := s.db.Exec("UPDATE "+table+" SET draft_json=? WHERE id=?", string(blob), id); err != nil {
+		s.writeErr(w, err)
+		return true
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "draft_saved": true})
+	return true
+}
+
+// adminPublishDraft：把草稿字段写回正式列并清空草稿（PRD：预览确认后发布新版本）。
+func (s *Server) adminPublishDraft(w http.ResponseWriter, table string, id int64, allowed map[string]string) {
+	var blob string
+	if err := s.db.QueryRow("SELECT COALESCE(draft_json,'') FROM "+table+" WHERE id=?", id).Scan(&blob); err != nil || blob == "" {
+		httpx.Error(w, http.StatusNotFound, "no_draft", "没有待发布的草稿")
+		return
+	}
+	var draft map[string]any
+	if err := json.Unmarshal([]byte(blob), &draft); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "bad_draft", "草稿数据损坏，请丢弃后重新编辑")
+		return
+	}
+	sets := make([]string, 0, len(draft)+1)
+	args := make([]any, 0, len(draft)+1)
+	for key, col := range allowed {
+		val, present := draft[key]
+		if !present {
+			continue
+		}
+		if jsonColumns[key] {
+			enc, err := json.Marshal(val)
+			if err != nil {
+				s.writeErr(w, err)
+				return
+			}
+			val = string(enc)
+		}
+		sets = append(sets, col+"=?")
+		args = append(args, val)
+	}
+	if len(sets) == 0 {
+		httpx.Error(w, http.StatusBadRequest, "no_fields", "草稿没有可发布字段")
+		return
+	}
+	sets = append(sets, "draft_json=''")
+	args = append(args, id)
+	res, err := s.db.Exec("UPDATE "+table+" SET "+strings.Join(sets, ", ")+" WHERE id=?", args...)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "published": true})
+}
+
+// adminDiscardDraft：丢弃草稿，正式内容不变。
+func (s *Server) adminDiscardDraft(w http.ResponseWriter, table string, id int64) {
+	res, err := s.db.Exec("UPDATE "+table+" SET draft_json='' WHERE id=?", id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "discarded": true})
+}
+
+var copyTables = map[string]string{"topics": "话题", "stories": "故事", "scenes": "场景"}
+
+// handleAdminCopy PRD §9 批5：复制题目（新建副本，enabled=0 下架态，标题加后缀，方便批量建题）。
+func (s *Server) handleAdminCopy(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+		return
+	}
+	table := r.PathValue("table")
+	label, ok := copyTables[table]
+	if !ok {
+		httpx.Error(w, http.StatusNotFound, "not_found", "不支持复制的类型")
+		return
+	}
+	id, ok := pathID(r, "id")
+	if !ok {
+		httpx.Error(w, http.StatusBadRequest, "bad_id", "无效的 id")
+		return
+	}
+	cols := make([]string, 0, len(crudColumns[table]))
+	for _, col := range crudColumns[table] {
+		cols = append(cols, col)
+	}
+	sort.Slice(cols, func(i, j int) bool { return cols[i] < cols[j] })
+	query := "SELECT " + strings.Join(cols, ", ") + " FROM " + table + " WHERE id=?"
+	vals := make([]any, len(cols))
+	ptrs := make([]any, len(cols))
+	for i := range vals {
+		ptrs[i] = &vals[i]
+	}
+	if err := s.db.QueryRow(query, id).Scan(ptrs...); err != nil {
+		httpx.Error(w, http.StatusNotFound, "content_not_found", "原题不存在")
+		return
+	}
+	insertCols := make([]string, 0, len(cols)+1)
+	placeholders := make([]string, 0, len(cols)+1)
+	args := make([]any, 0, len(cols)+1)
+	for i, col := range cols {
+		v := vals[i]
+		if b, isBytes := v.([]byte); isBytes {
+			v = string(b)
+		}
+		if col == "title" {
+			if str, isStr := v.(string); isStr {
+				v = str + "（副本）"
+			}
+		}
+		if col == "enabled" {
+			v = 0 // 副本一律下架态，避免未审核内容直接面向学员
+		}
+		insertCols = append(insertCols, col)
+		placeholders = append(placeholders, "?")
+		args = append(args, v)
+	}
+	// 三表 created_at 均 TEXT NOT NULL 无默认值，复制时补当前时间
+	insertCols = append(insertCols, "created_at")
+	placeholders = append(placeholders, "?")
+	args = append(args, store.NowUTC())
+	res, err := s.db.Exec("INSERT INTO "+table+" ("+strings.Join(insertCols, ", ")+") VALUES ("+strings.Join(placeholders, ", ")+")", args...)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	newID, _ := res.LastInsertId()
+	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"ok": true, "id": newID, "copied_from": id, "label": label})
 }
 
 // handleAdminDailyPool 批4：今日推荐专属题池管理（PRD §9：题池由管理员管理；抽取/换题只在本池内）。

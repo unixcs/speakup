@@ -62,6 +62,19 @@ C 端 /v1/categories + stories 页小类目胶囊；admin 面板新增「小类�
 池自锁，批2 埋雷，真实题池才暴露），先读候选再逐个 pickView/upsert。C 端 scenes 页大类+小类目
 两级盟片；admin 面板新增「推荐题池」页 + 类目层级列 + 场景表单小类目 ID 字段。smoke 82 例全绿。
 
+2026-12-09 PRD v2 批5：admin 增强（§9 剩余项 MVP）。迁移 v10：三库 topics/stories/scenes 加
+draft_json 草稿列。草稿流：编辑已上架内容先落草稿（学员端仍看旧版），面板草稿弹窗预览 →
+发布（publish_draft 写回正式列并清空）或丢弃（discard_draft）；运营开关 enabled/sort 直接生效
+不走草稿；未上架记录直接保存。标签限 5（topics.tags 超限 400 too_many_tags，草稿同样校验）。
+题目复制：POST /admin/api/{topics|stories|scenes}/{id}/copy，副本下架态 + 标题「（副本）」后缀。
+面板：行内「复制/草稿」按钮 + 草稿弹窗（预览/发布/丢弃）+ 编辑已上架题存草稿提示 + 上架前
+确认弹窗 + 标签 ≤5 hint。修排期断裂：daily_picks（每日精选）在批2 重构后从未被 C 端消费，
+接入 dailyContent 优先级链（用户已定题 > 当日排期 > 题池 > 年日轮换随机）。修 smoke 31 处
+假绿（ck 四参数把断言表达式当第 4 参数忽略，永远 PASS），清后真 fail 逐个修：copy 漏 created_at
+（三表 NOT NULL 无默认，500）、排期未接链、用例口径（软下架行还在 copy 应 201、排期覆盖用
+确定性断言替代年日轮换撞题的 != 断言、pick 排期新用户独立 token 避免污染 user-search）。
+dev_smoke 加端口预检 fail-fast（残留进程占 8177 时静默打脏库假绿）。smoke 98 例全绿。
+
 ## 3. 录音与提交链路（红线，别改）
 
 1. 只用原生 `wx.getRecorderManager()`（全局单例），全系统绝不再造第二个录音实现。插件（微信同声传译）没有接入，也不需要。

@@ -172,7 +172,7 @@
         { name: 'title', label: '标题', type: 'text', required: true, full: true, placeholder: '例如：最近一次让你改变想法的对话' },
         { name: 'body', label: '正文', type: 'textarea', rows: 4, required: true, full: true, placeholder: '给学员看的题目描述' },
         { name: 'category_id', label: '小类目 ID', type: 'number', default: 0, hint: '未归类不能上架：填「小类目」页里的话题库类目 ID，ID 为 0 时无法启用' },
-        { name: 'tags', label: '标签', type: 'text', full: true, placeholder: '逗号分隔，例如：自我认知, 叙事', hint: '后端按字符串存储，学员端接口会拆成数组返回' },
+        { name: 'tags', label: '标签', type: 'text', full: true, placeholder: '逗号分隔，例如：自我认知, 叙事', hint: '最多 5 个（PRD §9）：逗号分隔，超过会被拒绝' },
         { name: 'hint', label: '方向提示', type: 'textarea', rows: 3, full: true, placeholder: '准备页可展开的提示' },
         { name: 'ref_answer', label: '参考答案', type: 'textarea', rows: 5, full: true, placeholder: '示范稿，报告页「参考答案」展示' },
         { name: 'sort', label: '排序', type: 'number', default: 0, hint: '数字小的排前面' },
@@ -842,13 +842,17 @@
       return '<td' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + c.render(it) + '</td>';
     }).join('');
     var filter = [it.id, it.title, it.name, it.body, it.description, it.hint, it.opener, it.category].filter(Boolean).join(' ');
+    var hasDraft = !!(it.draft_json && String(it.draft_json).trim());
     return '<tr data-row data-filter="' + esc(filter.toLowerCase()) + '">' +
       '<td class="mono nowrap">' + esc(it.id) + '</td>' + cells +
       '<td class="nowrap"><label class="switch">' +
       '<input type="checkbox" data-action="toggle-enabled" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '"' + (enabled ? ' checked' : '') + '>' +
-      '<span class="track"></span><span class="sw-label">' + (enabled ? '启用' : '已下架') + '</span></label></td>' +
+      '<span class="track"></span><span class="sw-label">' + (enabled ? '启用' : '已下架') + '</span></label>' +
+      (hasDraft ? '<div class="pill blue" style="margin-top:4px">有草稿</div>' : '') + '</td>' +
       '<td class="actions"><div class="cell-actions">' +
       '<button class="btn sm" data-action="edit-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">编辑</button>' +
+      '<button class="btn sm" data-action="copy-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">复制</button>' +
+      (hasDraft ? '<button class="btn sm primary" data-action="draft-view" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">草稿</button>' : '') +
       (enabled ? '<button class="btn sm danger" data-action="delete-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">下架</button>' : '') +
       '</div></td></tr>';
   }
@@ -890,7 +894,7 @@
     var enabledCount = items.filter(enabledOf).length;
     var head = '<th style="width:52px">ID</th>' +
       cfg.columns.map(function (c) { return '<th' + (c.cls === 'nowrap' ? ' class="nowrap"' : '') + '>' + esc(c.label) + '</th>'; }).join('') +
-      '<th style="width:96px">状态</th><th style="width:128px">操作</th>';
+      '<th style="width:96px">状态</th><th style="width:200px">操作</th>';
 
     var html = '<div class="fade-in">' +
       '<div class="page-head"><div><h1>' + esc(cfg.name) + '管理</h1><p>' + esc(cfg.desc) + '</p></div>' +
@@ -988,8 +992,12 @@
       submit.textContent = '保存中…';
       try {
         if (isEdit) {
-          await api(cfg.api + '/' + encodeURIComponent(item.id), { method: 'PUT', body: payload });
-          showToast('已保存：' + (payload.title || payload.name || item.id));
+          var saved = await api(cfg.api + '/' + encodeURIComponent(item.id), { method: 'PUT', body: payload });
+          if (saved && saved.draft_saved) {
+            showToast('已存为草稿：学员端仍看旧版，请在列表点「草稿」预览并发布', true);
+          } else {
+            showToast('已保存：' + (payload.title || payload.name || item.id));
+          }
         } else {
           await api(cfg.api, { method: 'POST', body: payload });
           showToast('已创建：' + (payload.title || payload.name || cfg.name));
@@ -1087,6 +1095,15 @@
     var cfg = RESOURCES[key];
     if (!cfg) return;
     var next = input.checked ? 1 : 0;
+    // PRD §9：需要预览前台实际呈现再上架——上架动作加一道确认
+    if (next === 1) {
+      var okUp = await confirmDialog({
+        title: '确认上架',
+        message: '上架前请确认已预览题目内容与小类目归属。确认上架后学员端立即可见。',
+        confirmText: '确认上架'
+      });
+      if (!okUp) { input.checked = false; return; }
+    }
     input.disabled = true;
     try {
       await api(cfg.api + '/' + encodeURIComponent(id), { method: 'PUT', body: { enabled: next } });
@@ -1120,6 +1137,68 @@
       reloadView();
     } catch (err) {
       showToast(err.message || '下架失败', true);
+    }
+  }
+
+  // 批5 PRD §9：复制题目（副本下架态，改几个字即成新题，方便批量建题）
+  async function copyItem(key, id) {
+    var cfg = RESOURCES[key];
+    if (!cfg) return;
+    try {
+      var res = await api(cfg.api + '/' + encodeURIComponent(id) + '/copy', { method: 'POST' });
+      showToast('已复制为新副本（下架态）#' + (res && res.id ? res.id : ''));
+      reloadView();
+    } catch (err) {
+      showToast(err.message || '复制失败', true);
+    }
+  }
+
+  // 批5 PRD §9：草稿预览弹窗（查看草稿内容 → 发布 / 丢弃）
+  function openDraftModal(key, id) {
+    var cfg = RESOURCES[key];
+    var item = (state.lists[key] || []).filter(function (it) { return String(it.id) === String(id); })[0];
+    if (!cfg || !item) return;
+    var root = $('#modalRoot');
+    var draftText = '';
+    try { draftText = prettyJSON(JSON.parse(item.draft_json)); } catch (e) { draftText = item.draft_json; }
+    root.innerHTML = '<div class="overlay" data-overlay>' +
+      '<div class="modal" role="dialog" aria-modal="true">' +
+      '<div class="modal-head"><h3>草稿预览 · #' + esc(id) + ' ' + esc(item.title || item.name || '') + '</h3><span class="spacer"></span>' +
+      '<button class="close" type="button" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<div class="modal-body"><p class="muted" style="margin:0 0 8px">以下是待发布草稿，学员端当前仍看旧版。确认无误后点「发布草稿」生效；不想要就「丢弃」。</p>' +
+      '<pre class="textarea mono" style="max-height:50vh;overflow:auto;white-space:pre-wrap">' + esc(draftText) + '</pre></div>' +
+      '<div class="modal-foot">' +
+      '<button class="btn ghost" type="button" data-action="close-modal">关闭</button>' +
+      '<button class="btn danger" type="button" data-action="draft-discard" data-key="' + esc(key) + '" data-id="' + esc(id) + '">丢弃草稿</button>' +
+      '<button class="btn primary" type="button" data-action="draft-publish" data-key="' + esc(key) + '" data-id="' + esc(id) + '">发布草稿</button>' +
+      '</div></div></div>';
+  }
+
+  async function draftAction(key, id, actionField) {
+    var cfg = RESOURCES[key];
+    if (!cfg) return;
+    if (actionField === 'discard_draft') {
+      var item = (state.lists[key] || []).filter(function (it) { return String(it.id) === String(id); })[0] || {};
+      var ok = await confirmDialog({
+        title: '确认丢弃',
+        message: '丢弃《' + (item.title || item.name || '#' + id) + '》的待发布草稿？丢弃后正式内容不变，草稿不可恢复。',
+        confirmText: '确认丢弃'
+      });
+      if (!ok) return;
+    }
+    try {
+      var body = {};
+      body[actionField] = 1;
+      var res = await api(cfg.api + '/' + encodeURIComponent(id), { method: 'PUT', body: body });
+      if (res && res.published) {
+        showToast('草稿已发布，新版对学员端生效');
+      } else {
+        showToast('草稿已丢弃，正式内容不变');
+      }
+      closeModal();
+      reloadView();
+    } catch (err) {
+      showToast(err.message || '操作失败', true);
     }
   }
 
@@ -1852,6 +1931,22 @@
     }
     if (action === 'delete-item') {
       deleteItem(el.getAttribute('data-key'), el.getAttribute('data-id'));
+      return;
+    }
+    if (action === 'copy-item') {
+      copyItem(el.getAttribute('data-key'), el.getAttribute('data-id'));
+      return;
+    }
+    if (action === 'draft-view') {
+      openDraftModal(el.getAttribute('data-key'), el.getAttribute('data-id'));
+      return;
+    }
+    if (action === 'draft-publish') {
+      draftAction(el.getAttribute('data-key'), el.getAttribute('data-id'), 'publish_draft');
+      return;
+    }
+    if (action === 'draft-discard') {
+      draftAction(el.getAttribute('data-key'), el.getAttribute('data-id'), 'discard_draft');
       return;
     }
     if (action === 'copy-codes') {

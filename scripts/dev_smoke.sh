@@ -8,6 +8,15 @@ PORT=8177
 DATA="$(mktemp -d /tmp/sk-smoke-data.XXXXXX)"
 BIN="$DATA/speakup"
 cd "$ROOT"
+# 端口预检（批5 教训 2026-12-09）：残留进程占 :8177 时，本脚本的服务起不来，
+# healthz 探到的是别人的进程，smoke 全部打在脏库/旧构建上，出现“假绿+灵异失败”。
+# fail-fast 比静默打架好：被占就退出并提示谁在占。
+if ss -tln 2>/dev/null | grep -q ":$PORT "; then
+  echo "端口 $PORT 已被占用（残留进程）：" >&2
+  ss -tlnp 2>/dev/null | grep ":$PORT " >&2 || true
+  echo "先杀掉占用进程（注意别误杀 systemd 联调服务 :8090）再跑" >&2
+  exit 1
+fi
 echo "[1/4] go build ./cmd/speakup -> $BIN"
 (cd "$ROOT/server" && CGO_ENABLED=0 go build -o "$BIN" ./cmd/speakup)
 echo "[2/4] 起临时服务 :$PORT（DATA_DIR=$DATA）"

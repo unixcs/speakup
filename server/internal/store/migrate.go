@@ -265,6 +265,14 @@ var migrations = [][]string{
 		`ALTER TABLE categories ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE scenes ADD COLUMN sub_category_id INTEGER NOT NULL DEFAULT 0`,
 	},
+	// v10: PRD v2 批5（2026-12-09，§9 草稿流）——三库题目表加 draft_json：
+	// 编辑已上架内容时改动先存草稿（正式字段不动，学员看旧版），面板预览确认后发布（draft_json 写回正式字段并清空），
+	// 可丢弃；未上架记录不走草稿（直接保存）。
+	{
+		`ALTER TABLE topics ADD COLUMN draft_json TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE stories ADD COLUMN draft_json TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE scenes ADD COLUMN draft_json TEXT NOT NULL DEFAULT ''`,
+	},
 }
 
 // Migrate applies pending migrations transactionally, driven by PRAGMA user_version.

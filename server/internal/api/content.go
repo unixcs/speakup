@@ -244,6 +244,16 @@ func (s *Server) dailyContent(u *store.User) (map[string]any, error) {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
+	// 批5 修复（2026-12-09）：管理员当日排期 daily_picks 在批2 重构后被绕开，C 端从未消费。
+	// 优先级：用户已定题（换题保持）> 当日排期 > 专属题池 > 年日轮换随机（PRD §2/§9 每日推荐管理员可调）。
+	if pickMod, pickRef, pok := s.scheduledPick(today); pok {
+		if view := s.pickView(pickMod, pickRef); view != nil {
+			if uerr := s.upsertUserDaily(u.ID, today, pickMod, pickRef); uerr != nil {
+				return nil, uerr
+			}
+			return view, nil
+		}
+	}
 	if view, perr := s.pickFromDailyPool(u, today, 0); perr == nil && view != nil {
 		return view, nil
 	} else if perr != nil {
@@ -262,6 +272,17 @@ func (s *Server) dailyContent(u *store.User) (map[string]any, error) {
 		"module": "topic", "id": t.ID, "title": t.Title, "body": t.Body,
 		"tags": t.Tags, "hint": t.Hint, "icon": "💬",
 	}, nil
+}
+
+// scheduledPick 读当日管理员排期（每日精选，daily_picks 同日一条）；
+// 单条 QueryRow 不开游标（单连接纪律，批5 排期接入时沿用）。
+func (s *Server) scheduledPick(today string) (string, int64, bool) {
+	var mod string
+	var ref int64
+	if err := s.db.QueryRow(`SELECT module, ref_id FROM daily_picks WHERE pick_date=?`, today).Scan(&mod, &ref); err != nil {
+		return "", 0, false
+	}
+	return mod, ref, true
 }
 
 // pickFromDailyPool 从专属题池随机抽一道（excludeRef 用于换一题时排除当前题，0=不排除），

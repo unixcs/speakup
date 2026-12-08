@@ -31,7 +31,7 @@ A="Authorization: Bearer $TOKEN"
 
 # 2 需要一个 topic：admin 登录并造一条
 AT=$(curl -s $BASE/admin/api/login -H 'Content-Type: application/json' -d '{"password":"'$PW'"}' | jget "['token']")
-ck admin-login ok ok $([ -n "$AT" ] && echo ok || echo fail)
+ck admin-login ok $([ -n "$AT" ] && echo ok || echo fail)
 
 # 2b 重置门禁三键（脚本须对脏库可重跑：gate 用例会把 free_trial_total 留成 0 且 settings 落盘持久化，
 # 下一次运行的新 dev-login 用户免费额度为 0，review 链路会 402）
@@ -48,7 +48,7 @@ curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type:
 curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
   -d '{"title":"冒烟话题乙","body":"说说你最近学会的一件小事","tags":"日常","hint":"从怎么学会说起","ref_answer":"事件—过程—感受—收尾 的示范稿。","category_id":'$TCAT',"enabled":1}' >/dev/null
 TID=$(curl -s $BASE/v1/topics/random -H "$A" | jget "['topic']['id']")
-ck topic-exists ok ok $([ -n "$TID" ] && [ "$TID" != "None" ] && echo ok || echo fail)
+ck topic-exists ok $([ -n "$TID" ] && [ "$TID" != "None" ] && echo ok || echo fail)
 
 # 3 建 round；重复建返回同一轮
 RID=$(curl -s -X POST $BASE/v1/practice/rounds -H "$A" -H 'Content-Type: application/json' -d '{"module":"topic","ref_id":'$TID'}' | jget "['round']['id']")
@@ -98,7 +98,7 @@ ck report-total-0-100 ok "$(python3 -c "print('ok' if 0<=$TOTAL<=100 else 'bad')
 NDIMS=$(echo "$R" | python3 -c "import sys,json;print(len(json.load(sys.stdin)['report']['dims']))")
 ck report-dims 5 "$NDIMS"
 RA=$(echo "$R" | jget "['report']['ref_answer']")
-ck report-ref-snap ok ok $([ -n "$RA" ] && [ "$RA" != "None" ] && echo ok || echo fail)
+ck report-ref-snap ok $([ -n "$RA" ] && [ "$RA" != "None" ] && echo ok || echo fail)
 
 # 10 免费额度用尽后再 review 新轮次 → 402
 RID3=$(curl -s -X POST $BASE/v1/practice/rounds -H "$A" -H 'Content-Type: application/json' -d '{"module":"topic","ref_id":'$TID'}' | jget "['round']['id']")
@@ -141,7 +141,7 @@ ck committed-in-history 1 "$IN2"
 # 12.6 PRDv2 批2：今日推荐 per-user + 换一题保持到次日
 D0=$(curl -s $BASE/v1/home -H "$A" | jget "['daily_topic']['id']")
 D1=$(curl -s -X POST $BASE/v1/content/daily/swap -H "$A" | jget "['daily']['id']")
-ck daily-swap ok ok $(python3 -c "print('ok' if '$D1' not in ('None','','error') else 'fail')")
+ck daily-swap ok $(python3 -c "print('ok' if '$D1' not in ('None','','error') else 'fail')")
 ck daily-swap-diff False $([ "$D1" = "$D0" ] && echo True || echo False)
 D2=$(curl -s $BASE/v1/home -H "$A" | jget "['daily_topic']['id']")
 ck daily-swap-keeps ok $([ "$D2" = "$D1" ] && echo ok || echo fail)
@@ -150,11 +150,11 @@ ck daily-swap-no-repeat False $([ "$D3" = "$D2" ] && echo True || echo False)
 
 # 13 成长/海报
 R=$(curl -s $BASE/v1/growth/summary -H "$A")
-ck summary ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if 'calendar' in d and 'streak' in d else 'bad')")"
+ck summary ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if 'calendar' in d and 'streak' in d else 'bad')")"
 R=$(curl -s $BASE/v1/growth/poster -H "$A")
-ck poster ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if len(d.get('badges',[]))==3 else 'bad')")"
+ck poster ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if len(d.get('badges',[]))==3 else 'bad')")"
 R=$(curl -s $BASE/v1/growth/history -H "$A")
-ck growth-history ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if len(d.get('history',[]))>=2 else 'bad')")"
+ck growth-history ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if len(d.get('history',[]))>=2 else 'bad')")"
 
 # 13.6 PRDv2 批3：小类目体系 —— 未归类不能上架 / 每库≤10 / 删前迁移 / 空类目前台隐藏
 # ① 未归类不能上架
@@ -177,7 +177,7 @@ C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE $BASE/admin/api/categories/
 ck category-in-use 409 "$C"
 # ④ C 端可见性：话题库有已上架题 → 类目可见；story 库空 → 前台隐藏
 R=$(curl -s "$BASE/v1/categories?module=topic" -H "$A")
-ck c-end-topic-cats ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if any(c.get('name')=='冒烟话题类目' for c in d.get('categories',[])) else 'bad')")"
+ck c-end-topic-cats ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if any(c.get('name')=='冒烟话题类目' for c in d.get('categories',[])) else 'bad')")"
 R=$(curl -s "$BASE/v1/categories?module=story" -H "$A")
 ck c-end-empty-hidden 0 "$(echo "$R" | python3 -c "import sys,json;print(len(json.load(sys.stdin).get('categories',[])))")"
 # ⑤ 老面板别名：scene-categories 读写落到 categories（同一条数据）
@@ -205,11 +205,11 @@ if [ "$HAS_SCENE" != "1" ]; then
     -d '{"title":"冒烟场景","description":"冒烟用场景描述","opener":"周末过得怎么样？","category":"冒烟大类","tips":["先回应再反问"],"enabled":1}' >/dev/null
 fi
 R=$(curl -s $BASE/v1/scene-categories -H "$A")
-ck scene-categories ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);cats=d.get('scene_categories',[]);print('ok' if cats and cats[0].get('description') else 'bad')")"
+ck scene-categories ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);cats=d.get('scene_categories',[]);print('ok' if cats and cats[0].get('description') else 'bad')")"
 R=$(curl -s $BASE/v1/scenes -H "$A")
-ck scenes-category ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);ss=d.get('scenes',[]);print('ok' if any(s.get('category')=='冒烟大类' for s in ss) else 'bad')")"
+ck scenes-category ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);ss=d.get('scenes',[]);print('ok' if any(s.get('category')=='冒烟大类' for s in ss) else 'bad')")"
 R=$(curl -s $BASE/v1/home -H "$A")
-ck home-grid ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if d.get('scene_categories') and 'modules' in d and 'daily_topic' in d else 'bad')")"
+ck home-grid ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if d.get('scene_categories') and 'modules' in d and 'daily_topic' in d else 'bad')")"
 
 # 13.8 PRDv2 批4：题库换血配套 —— 专属题池管理 + 场景两级小类目
 # ① 题池：入池/重复/无效/下架题校验 + 列表回显 + 抽题不紧邻重复 + 出池
@@ -233,7 +233,7 @@ C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/daily-pool -H
   -d '{"module":"topic","ref_id":'$PT2'}')
 ck pool-add-second 200 "$C"
 R=$(curl -s $BASE/admin/api/daily-pool -H "X-Admin-Token: $AT")
-ck pool-list ok ok "$(echo "$R" | python3 -c "
+ck pool-list ok "$(echo "$R" | python3 -c "
 import sys,json
 items=json.load(sys.stdin)['items']
 t=[i for i in items if i.get('title')=='冒烟池题二']
@@ -241,7 +241,7 @@ print('ok' if len(items)>=2 and t else 'bad')")"
 # 池内抽题：swap 结果必须落在池内（不再走话题库随机）
 POOLD=$(curl -s $BASE/admin/api/daily-pool -H "X-Admin-Token: $AT" | python3 -c "import sys,json;print(' '.join(str(i['ref_id']) for i in json.load(sys.stdin)['items'] if i['module']=='topic'))")
 SD1=$(curl -s -X POST $BASE/v1/content/daily/swap -H "$A" | jget "['daily']['id']")
-ck pool-swap-in-pool ok ok "$(python3 -c "print('ok' if '$SD1' in '$POOLD'.split() else 'bad')")"
+ck pool-swap-in-pool ok "$(python3 -c "print('ok' if '$SD1' in '$POOLD'.split() else 'bad')")"
 SD2=$(curl -s $BASE/v1/home -H "$A" | jget "['daily_topic']['id']")
 ck pool-swap-keeps ok $([ "$SD2" = "$SD1" ] && echo ok || echo fail)
 SD3=$(curl -s -X POST $BASE/v1/content/daily/swap -H "$A" | jget "['daily']['id']")
@@ -269,13 +269,13 @@ C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/scenes -H "X-
   -d '{"title":"'$NEWTITLE'","description":"挂上小类目","opener":"你好","category":"冒烟大类","tips":[],"sub_category_id":'$SUBCAT',"enabled":1}')
 ck subcategory-scene-ok 200 "$C"
 R=$(curl -s $BASE/v1/scenes -H "$A")
-ck subcategory-c-end ok ok "$(echo "$R" | python3 -c "
+ck subcategory-c-end ok "$(echo "$R" | python3 -c "
 import sys,json
 ss=json.load(sys.stdin)['scenes']
 m=[s for s in ss if s.get('title')=='$NEWTITLE']
 print('ok' if m and m[0].get('sub_category_id')==$SUBCAT else 'bad')")"
 R=$(curl -s "$BASE/v1/categories?module=scene&parent=$SCID" -H "$A")
-ck subcategory-c-end-list ok ok "$(echo "$R" | python3 -c "
+ck subcategory-c-end-list ok "$(echo "$R" | python3 -c "
 import sys,json
 cs=json.load(sys.stdin)['categories']
 print('ok' if len(cs)==1 and cs[0].get('id')==$SUBCAT else 'bad')")"
@@ -290,13 +290,84 @@ curl -s -X DELETE $BASE/admin/api/scenes/$SUBSCENE_ID -H "X-Admin-Token: $AT" >/
 C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE $BASE/admin/api/categories/$SUBCAT -H "X-Admin-Token: $AT")
 ck subcategory-delete-after-migrate 200 "$C"
 
+# 13.9 PRDv2 批5：草稿流（已上架改先落草稿→预览确认→发布）+ 标签≤5 + 题目复制
+DT=$(curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"冒烟草稿题原题","body":"原正文","tags":"草稿","hint":"原提示","ref_answer":"原示范","category_id":'$TCAT',"enabled":1}' | jget "['id']")
+# ① 已上架改标题 → 存草稿不生效
+R=$(curl -s -X PUT $BASE/admin/api/topics/$DT -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"草稿改后的标题"}')
+ck draft-save True "$(echo "$R" | jget "['draft_saved']")"
+R=$(curl -s $BASE/admin/api/topics -H "X-Admin-Token: $AT")
+ck draft-not-live ok "$(echo "$R" | python3 -c "
+import sys,json
+items=json.load(sys.stdin)['items']
+m=[i for i in items if i['id']==$DT][0]
+print('ok' if m['title']=='冒烟草稿题原题' and m.get('draft_json') else 'bad')")"
+# ② 发布草稿 → 正式字段生效 + 草稿清空
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PUT $BASE/admin/api/topics/$DT -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"publish_draft":1}')
+ck draft-publish 200 "$C"
+R=$(curl -s $BASE/admin/api/topics -H "X-Admin-Token: $AT")
+ck draft-published-live ok "$(echo "$R" | python3 -c "
+import sys,json
+m=[i for i in json.load(sys.stdin)['items'] if i['id']==$DT][0]
+print('ok' if m['title']=='草稿改后的标题' and not m.get('draft_json') else 'bad')")"
+# ③ 丢弃草稿 → 正式内容不变
+curl -s -X PUT $BASE/admin/api/topics/$DT -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"hint":"草稿提示2"}' >/dev/null
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PUT $BASE/admin/api/topics/$DT -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"discard_draft":1}')
+ck draft-discard 200 "$C"
+R=$(curl -s $BASE/admin/api/topics -H "X-Admin-Token: $AT")
+ck draft-discard-clean ok "$(echo "$R" | python3 -c "
+import sys,json
+m=[i for i in json.load(sys.stdin)['items'] if i['id']==$DT][0]
+print('ok' if m['hint']=='原提示' and not m.get('draft_json') else 'bad')")"
+# ④ 标签≤5：PUT/POST 超限 400
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PUT $BASE/admin/api/topics/$DT -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"tags":"一,二,三,四,五,六"}')
+ck tags-limit-put 400 "$C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"超标签","body":"x","tags":"一,二,三,四,五,六","enabled":0}')
+ck tags-limit-post 400 "$C"
+# ⑤ 未上架题直接保存不走草稿
+DT2=$(curl -s -X POST $BASE/admin/api/topics -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"title":"冒烟下架可改","body":"x","category_id":'$TCAT',"enabled":0}' | jget "['id']")
+R=$(curl -s -X PUT $BASE/admin/api/topics/$DT2 -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"title":"直接生效"}')
+ck draft-disabled-direct ok "$(python3 -c "print('ok' if '$R'.find('draft_saved')<0 else 'bad')")"
+# ⑥ 只改运营开关（enabled）不走草稿
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PUT $BASE/admin/api/topics/$DT -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"enabled":0}')
+ck draft-toggle-direct 200 "$C"
+R=$(curl -s $BASE/admin/api/topics -H "X-Admin-Token: $AT")
+ck draft-toggle-no-draft ok "$(echo "$R" | python3 -c "
+import sys,json
+m=[i for i in json.load(sys.stdin)['items'] if i['id']==$DT][0]
+print('ok' if m['enabled']==0 and not m.get('draft_json') else 'bad')")"
+# ⑦ 题目复制：副本下架态 + 标题后缀
+R=$(curl -s -X POST $BASE/admin/api/topics/$DT/copy -H "X-Admin-Token: $AT")
+CPID=$(echo "$R" | jget "['id']")
+ck copy-created ok "$(python3 -c "print('ok' if int('$CPID' or 0)>0 else 'bad')")"
+echo "DBG_COPY_R=[$R] DBG_CPID=[$CPID]" >&2
+R=$(curl -s $BASE/admin/api/topics -H "X-Admin-Token: $AT")
+ck copy-fields ok "$(echo "$R" | python3 -c "
+import sys,json
+m=[i for i in json.load(sys.stdin)['items'] if i['id']==$CPID]
+print('ok' if m and m[0]['enabled']==0 and '副本' in m[0]['title'] else 'bad')")"
+# ⑧ 场景也可复制；复制不存在的 id → 404（注意 13.8 的 DELETE 是软下架，行还在，copy 仍 201）
+LIVESC=$(curl -s $BASE/v1/scenes -H "$A" | python3 -c "import sys,json;ss=json.load(sys.stdin)['scenes'];print(ss[0]['id'] if ss else '')")
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/scenes/$LIVESC/copy -H "X-Admin-Token: $AT")
+ck copy-scene 201 "$C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/scenes/999999/copy -H "X-Admin-Token: $AT")
+ck copy-missing 404 "$C"
+curl -s -X PUT $BASE/admin/api/topics/$DT -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"enabled":1}' >/dev/null
+curl -s -X DELETE $BASE/admin/api/topics/$DT -H "X-Admin-Token: $AT" >/dev/null
+curl -s -X DELETE $BASE/admin/api/topics/$DT2 -H "X-Admin-Token: $AT" >/dev/null
+curl -s -X DELETE $BASE/admin/api/topics/$CPID -H "X-Admin-Token: $AT" >/dev/null
+
 # 13.7 商家后台 P0 四件套：每日精选 / 抽检台 / 额度看板 / 用户下钻
 TODAY=$(date +%F)
 # ④ 每日精选：POST 排期（冒烟话题）→ 同日 upsert → C 端 /v1/home 跟随 → DELETE 回落
 R=$(curl -s -X POST $BASE/admin/api/daily-picks -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
   -d '{"pick_date":"'$TODAY'","module":"topic","ref_id":'$TID',"note":"冒烟排期"}')
 PID0=$(echo "$R" | jget "['id']")
-ck pick-create ok ok "$(python3 -c "print('ok' if int('$PID0' or 0)>0 else 'bad')")"
+ck pick-create ok "$(python3 -c "print('ok' if int('$PID0' or 0)>0 else 'bad')")"
 R=$(curl -s -X POST $BASE/admin/api/daily-picks -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
   -d '{"pick_date":"'$TODAY'","module":"topic","ref_id":'$TID',"note":"覆盖同日"}')
 PID1=$(echo "$R" | jget "['id']")
@@ -304,23 +375,35 @@ ck pick-upsert-same-id "$PID0" "$PID1"
 C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/admin/api/daily-picks -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
   -d '{"pick_date":"'$TODAY'","module":"topic","ref_id":999999}')
 ck pick-invalid-ref 400 "$C"
-R=$(curl -s $BASE/v1/home -H "$A")
-ck pick-follow ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);dt=d.get('daily_topic') or {};print('ok' if dt.get('module')=='topic' and dt.get('id')==$TID else 'bad')")"
+# 排期对新用户生效；原 token 已在 13.8 swap 过（用户选择优先于排期），换新 token 验证
+NT=$(curl -s $BASE/v1/auth/dev-login -H 'Content-Type: application/json' -d '{"device_id":"picksess-'$RANDOM'"}' | jget "['token']")
+R=$(curl -s $BASE/v1/home -H "Authorization: Bearer $NT")
+ck pick-follow ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);dt=d.get('daily_topic') or {};print('ok' if dt.get('module')=='topic' and dt.get('id')==$TID else 'bad')")"
 curl -s -X DELETE $BASE/admin/api/daily-picks/$PID1 -H "X-Admin-Token: $AT" >/dev/null
-R=$(curl -s $BASE/v1/home -H "$A")
-ck pick-fallback ok ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);dt=d.get('daily_topic') or {};print('ok' if dt.get('module')=='topic' and dt.get('id')!=$TID else 'bad')")"
+# 已看过排期题的用户当日保持（user_daily 固定）；排期删除对新进用户生效
+R=$(curl -s $BASE/v1/home -H "Authorization: Bearer $NT")
+ck pick-follow-keep ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);dt=d.get('daily_topic') or {};print('ok' if dt.get('module')=='topic' and dt.get('id')==$TID else 'bad')")"
+# 删除后新用户不再被排期强制：改用「同日换题覆盖」做确定性验证（年日轮换有 1/N 概率撞 TID，!= 断言不稳）
+ALT=$(curl -s $BASE/v1/topics -H "$A" | python3 -c "import sys,json;ts=json.load(sys.stdin)['topics'];print(next((t['id'] for t in ts if t['id']!=$TID), ''))")
+R=$(curl -s -X POST $BASE/admin/api/daily-picks -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' \
+  -d '{"pick_date":"'$TODAY'","module":"topic","ref_id":'$ALT',"note":"覆盖同日"}')
+PID2=$(echo "$R" | jget "['id']")
+NT2=$(curl -s $BASE/v1/auth/dev-login -H 'Content-Type: application/json' -d '{"device_id":"picksess2-'$RANDOM'"}' | jget "['token']")
+R=$(curl -s $BASE/v1/home -H "Authorization: Bearer $NT2")
+ck pick-follow-override ok "$(echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);dt=d.get('daily_topic') or {};print('ok' if dt.get('module')=='topic' and dt.get('id')==$ALT else 'bad')")"
+curl -s -X DELETE $BASE/admin/api/daily-picks/$PID2 -H "X-Admin-Token: $AT" >/dev/null
 
 # ② 抽检台：flag 标注 → 筛选 → 清除（轮 $RID3 已 reviewed）
 R=$(curl -s -X PUT $BASE/admin/api/rounds/$RID3/flag -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"flag":"ok"}')
 ck audit-flag ok "$(echo "$R" | jget "['flag']")" ok
 R=$(curl -s "$BASE/admin/api/audit/rounds?flag=ok" -H "X-Admin-Token: $AT")
-ck audit-filter-ok ok ok "$(echo "$R" | python3 -c "
+ck audit-filter-ok ok "$(echo "$R" | python3 -c "
 import sys,json
 rs=json.load(sys.stdin)['rounds']
 m=[r for r in rs if r['id']==$RID3]
 print('ok' if m and m[0]['admin_flag']=='ok' and m[0].get('report') else 'bad')")"
 R=$(curl -s "$BASE/admin/api/audit/rounds?flag=none" -H "X-Admin-Token: $AT")
-ck audit-filter-none ok ok "$(echo "$R" | python3 -c "
+ck audit-filter-none ok "$(echo "$R" | python3 -c "
 import sys,json
 rs=json.load(sys.stdin)['rounds']
 print('ok' if all(r['id']!=$RID3 for r in rs) else 'bad')")"
@@ -328,20 +411,20 @@ curl -s -X PUT $BASE/admin/api/rounds/$RID3/flag -H "X-Admin-Token: $AT" -H 'Con
 
 # ③ 额度与兑换看板
 R=$(curl -s $BASE/admin/api/quota-stats -H "X-Admin-Token: $AT")
-ck quota-stats ok ok "$(echo "$R" | python3 -c "
+ck quota-stats ok "$(echo "$R" | python3 -c "
 import sys,json
 d=json.load(sys.stdin)
 print('ok' if all(k in d for k in ('today','codes','users','heavy_users','recent_redeems')) and d['today'].get('charges',0)>=2 else 'bad')")"
 
 # ① 用户下钻：服务端搜索 + 详情（轮次史 + 额度流水）
 R=$(curl -s "$BASE/admin/api/users?q=smoke-" -H "X-Admin-Token: $AT")
-ck user-search ok ok "$(echo "$R" | python3 -c "
+ck user-search ok "$(echo "$R" | python3 -c "
 import sys,json
 us=json.load(sys.stdin)['users']
 print('ok' if len(us)==1 else 'bad')")"
 DUID=$(echo "$R" | jget "['users'][0]['id']")
 R=$(curl -s $BASE/admin/api/users/$DUID -H "X-Admin-Token: $AT")
-ck user-detail ok ok "$(echo "$R" | python3 -c "
+ck user-detail ok "$(echo "$R" | python3 -c "
 import sys,json
 d=json.load(sys.stdin)
 u=d.get('user') or {}
