@@ -138,22 +138,44 @@
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(body);
     }
-    var res = await fetch(ADMIN_BASE + path, {
-      method: options.method || 'GET',
-      headers: headers,
-      body: body,
-      credentials: 'same-origin'
-    });
+    var controller = new AbortController();
+    var timeoutId = setTimeout(function () { controller.abort(); }, 30000); // 审查 B7：后端挂起时别永久停在加载中
+    var res;
+    try {
+      res = await fetch(ADMIN_BASE + path, {
+        method: options.method || 'GET',
+        headers: headers,
+        body: body,
+        credentials: 'same-origin',
+        signal: controller.signal
+      });
+    } catch (fetchErr) {
+      clearTimeout(timeoutId);
+      throw new Error(fetchErr.name === 'AbortError' ? '请求超时（30 秒），请重试' : '网络错误，请检查连接');
+    }
+    clearTimeout(timeoutId);
     var text = await res.text();
     var data = null;
     try { data = text ? JSON.parse(text) : null; } catch (err) { data = null; }
 
     if (res.status === 401) {
-      saveToken('');
-      renderLogin('登录已失效，请重新输入后台密码');
-      var authErr = new Error('登录已失效');
-      authErr.status = 401;
-      throw authErr;
+      // 401 分语义（审查 S1）：只有会话真失效（admin_unauthorized / 老格式无 code）
+      // 才清 token 跳登录；业务 401（如改密码时旧密码错 bad_password）原样抛给
+      // 调用方展示，否则输错旧密码也会被强制登出+提示词误导。
+      var code401 = data && data.error && data.error.code ? data.error.code : '';
+      if (code401 === 'admin_unauthorized' || code401 === '') {
+        saveToken('');
+        renderLogin('登录已失效，请重新输入后台密码');
+        var authErr = new Error('登录已失效');
+        authErr.status = 401;
+        authErr.code = code401;
+        throw authErr;
+      }
+      var bizMsg = data && data.error && data.error.message ? data.error.message : '操作失败（401）';
+      var bizErr = new Error(bizMsg);
+      bizErr.status = 401;
+      bizErr.code = code401;
+      throw bizErr;
     }
     if (!res.ok) {
       var msg = data && data.error && data.error.message ? data.error.message : '请求失败（' + res.status + '）';
@@ -417,6 +439,7 @@
   function renderLogin(message) {
     state.token = '';
     state.view = '';
+    closeModal(); // 审查 B8：401 若发生在弹层打开时，先清掉残层，别叠在登录页上
     var app = $('#app');
     app.innerHTML =
       '<div class="login-wrap">' +
@@ -431,7 +454,7 @@
       '<li><b>3</b><span>看板展示今日指标，并比对缓存额度与账本求和</span></li>' +
       '</ul>' +
       '</div>' +
-      '<p class="side-foot">SpeakUp Admin · 单机单写 · 密码来自 ADMIN_PASSWORD</p>' +
+      '<p class="side-foot">SpeakUp Admin · 单机单写 · 密码初始来自 env ADMIN_PASSWORD；改密后以 settings 哈希为准（破窗需保留 env）</p>' +
       '</aside>' +
       '<main class="login-main">' +
       '<div class="login-card">' +
@@ -1060,6 +1083,16 @@
       submit.textContent = '保存中…';
       try {
         if (isEdit) {
+          // 审查 A4：已有草稿时先确认——保存会把 draft_json 整块替换，
+          // 静默覆盖会让之前写的其它字段（标题/正文…）无声丢失
+          if (item.draft_json && String(item.draft_json).trim()) {
+            var overwrite = await confirmDialog({
+              title: '将覆盖已有草稿',
+              message: '这条内容已有一份待发布草稿。继续保存会用本次填写的内容整块替换它（未填写的字段恢复默认值）。确定继续吗？',
+              confirmText: '覆盖草稿'
+            });
+            if (!overwrite) return;
+          }
           var saved = await api(cfg.api + '/' + encodeURIComponent(item.id), { method: 'PUT', body: payload });
           if (saved && saved.draft_saved) {
             showToast('已存为草稿：学员端仍看旧版，请在列表点「草稿」预览并发布', true);
@@ -1193,31 +1226,40 @@
     if (!cfg) return;
     var item = (state.lists[key] || []).filter(function (it) { return String(it.id) === String(id); })[0] || {};
     var label = item.title || item.name || ('#' + id);
+    // 文案按资源分流（审查 S2）：推荐题池是物理删除（配置不是内容），别再说「软删除可恢复」
+    var isPool = key === 'daily_pool';
     var ok = await confirmDialog({
-      title: '确认下架',
-      message: '确定要下架《' + label + '》吗？这是软删除：记录保留，enabled 置 0，学员端不再展示，可随时在编辑里重新启用。',
-      confirmText: '确认下架'
+      title: isPool ? '确认移出题池' : '确认下架',
+      message: isPool
+        ? '确定把《' + label + '》移出今日推荐题池吗？移出后立即生效（首页今日推荐/换一题不再抽到它），池条目会物理删除。'
+        : '确定要下架《' + label + '》吗？这是软删除：记录保留，enabled 置 0，学员端不再展示，可随时在编辑里重新启用。',
+      confirmText: isPool ? '确认移出' : '确认下架'
     });
     if (!ok) return;
     try {
       await api(cfg.api + '/' + encodeURIComponent(id), { method: 'DELETE' });
-      showToast('已下架：' + label);
+      showToast((isPool ? '已移出：' : '已下架：') + label);
       reloadView();
     } catch (err) {
-      showToast(err.message || '下架失败', true);
+      showToast(err.message || (isPool ? '移出失败' : '下架失败'), true);
     }
   }
 
   // 批5 PRD §9：复制题目（副本下架态，改几个字即成新题，方便批量建题）
+  var _copying = false;
   async function copyItem(key, id) {
     var cfg = RESOURCES[key];
     if (!cfg) return;
+    if (_copying) return; // 审查 B9：飞行中挡重复请求，防双击出两个副本
+    _copying = true;
     try {
       var res = await api(cfg.api + '/' + encodeURIComponent(id) + '/copy', { method: 'POST' });
       showToast('已复制为新副本（下架态）#' + (res && res.id ? res.id : ''));
       reloadView();
     } catch (err) {
       showToast(err.message || '复制失败', true);
+    } finally {
+      _copying = false;
     }
   }
 
@@ -1242,9 +1284,12 @@
       '</div></div></div>';
   }
 
+  var _draftActing = false;
   async function draftAction(key, id, actionField) {
     var cfg = RESOURCES[key];
     if (!cfg) return;
+    if (_draftActing) return; // 审查 B9：防双击重复发布/丢弃
+    _draftActing = true;
     if (actionField === 'discard_draft') {
       var item = (state.lists[key] || []).filter(function (it) { return String(it.id) === String(id); })[0] || {};
       var ok = await confirmDialog({
@@ -1267,6 +1312,8 @@
       reloadView();
     } catch (err) {
       showToast(err.message || '操作失败', true);
+    } finally {
+      _draftActing = false;
     }
   }
 

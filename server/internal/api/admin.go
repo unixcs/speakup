@@ -920,6 +920,18 @@ func (s *Server) adminMaybeSaveDraft(w http.ResponseWriter, table string, id int
 }
 
 // adminPublishDraft：把草稿字段写回正式列并清空草稿（PRD：预览确认后发布新版本）。
+// draftFieldLimits：发布前文本字段长度上限（rune 数，审查 A6）。按内容实际容量定：
+// 标题 100，正文/内容 5000，提示/描述 2000——超过的都是录入错误而非正常数据。
+var draftFieldLimits = map[string]int{
+	"title":       100,
+	"body":        5000,
+	"content":     20000,
+	"hint":        2000,
+	"description": 2000,
+	"opener":      2000,
+	"ref_answer":  10000,
+}
+
 func (s *Server) adminPublishDraft(w http.ResponseWriter, table string, id int64, allowed map[string]string) {
 	var blob string
 	if err := s.db.QueryRow("SELECT COALESCE(draft_json,'') FROM "+table+" WHERE id=?", id).Scan(&blob); err != nil || blob == "" {
@@ -930,6 +942,18 @@ func (s *Server) adminPublishDraft(w http.ResponseWriter, table string, id int64
 	if err := json.Unmarshal([]byte(blob), &draft); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "bad_draft", "草稿数据损坏，请丢弃后重新编辑")
 		return
+	}
+	// 发布前校验（审查 A6）：标题必填非空 + 文本字段长度上限，别让空标题/超长内容
+	// 直接上架到学员端（保存侧只验归类/标签，直调 API 可绕过前端 required）
+	if title, _ := draft["title"].(string); strings.TrimSpace(title) == "" {
+		httpx.Error(w, http.StatusBadRequest, "empty_title", "草稿标题为空，发布前请先补上标题")
+		return
+	}
+	for key, limit := range draftFieldLimits {
+		if raw, ok := draft[key].(string); ok && len([]rune(raw)) > limit {
+			httpx.Error(w, http.StatusBadRequest, "field_too_long", "草稿字段过长（"+key+"），请精简后再发布")
+			return
+		}
 	}
 	sets := make([]string, 0, len(draft)+1)
 	args := make([]any, 0, len(draft)+1)

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -147,7 +148,21 @@ func (l *Limiter) AllowNow(key string) bool {
 // ClientIP returns the TCP peer address from r.RemoteAddr, with the port
 // stripped. X-Forwarded-For is deliberately ignored: it is client-controlled
 // and trusting it would let anyone bypass the IP-keyed rate limiters.
+//
+// TRUST_PROXY=1（审查 A5）：部署在受信反代（nginx）后时 RemoteAddr 恒为代理 IP，
+// 登录限速会退化成全局桶——任何人 5 次错密码可锁死管理员（持续 DoS）。此时改读
+// nginx 设置的 X-Real-IP（$remote_addr 直接覆盖，客户端伪造不了）。直连部署保持
+// 默认 0，维持「忽略代理头」的安全口径。
+var trustProxy = os.Getenv("TRUST_PROXY") == "1"
+
 func ClientIP(r *http.Request) string {
+	if trustProxy {
+		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+			if ip := net.ParseIP(xri); ip != nil {
+				return ip.String()
+			}
+		}
+	}
 	host := strings.TrimSpace(r.RemoteAddr)
 	if host == "" {
 		return "unknown"
