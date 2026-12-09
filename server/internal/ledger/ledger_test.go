@@ -331,3 +331,102 @@ func TestMemberRetryAfterRefundCountsOnce(t *testing.T) {
 		t.Fatalf("member today left = %d, want %d", q.MemberTodayLeft, MemberDailyLimit-1)
 	}
 }
+
+// grantBonus writes an admin_grant row (the same way handleAdminUserUpdate does).
+func grantBonus(t *testing.T, db *sql.DB, userID int64, n int, today string) {
+	t.Helper()
+	if _, err := db.Exec(`INSERT INTO quota_ledger
+		(user_id, round_id, bucket, delta, reason, free_left, member_left_today, local_date, created_at)
+		VALUES (?, NULL, 'bonus', ?, 'admin_grant', 0, 0, ?, ?)`, userID, n, today, store.NowUTC()); err != nil {
+		t.Fatalf("grant bonus: %v", err)
+	}
+}
+
+// TestBonusCreditCoversExhaustedTrial verifies the admin-grant waterfall:
+// trial exhausted → bonus covers the charge; refund restores the bonus balance.
+func TestBonusCreditCoversExhaustedTrial(t *testing.T) {
+	db, uid := setupDB(t)
+	today := store.Today()
+	grantBonus(t, db, uid, 5, today) // 运营赠送 5 次
+
+	// 试用 1 次用掉（DefaultFreeTotal=1），第 2 次应落到 bonus。
+	if !charge(t, db, uid, 101, today) {
+		t.Fatal("trial charge should succeed")
+	}
+	if !charge(t, db, uid, 102, today) {
+		t.Fatal("bonus charge should cover exhausted trial")
+	}
+	q, err := Quota(db, uid, today, DefaultFreeTotal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.BonusRemaining != 4 {
+		t.Fatalf("bonus remaining = %d, want 4", q.BonusRemaining)
+	}
+	if q.FreeRemaining != 0 {
+		t.Fatalf("free remaining = %d, want 0", q.FreeRemaining)
+	}
+
+	// 退款按原路恢复 bonus。
+	if !refund(t, db, uid, 102, today) {
+		t.Fatal("bonus refund should succeed")
+	}
+	q, _ = Quota(db, uid, today, DefaultFreeTotal)
+	if q.BonusRemaining != 5 {
+		t.Fatalf("bonus remaining after refund = %d, want 5", q.BonusRemaining)
+	}
+
+	// 用光 bonus 后回到 exhausted。
+	for i := 0; i < 5; i++ {
+		if !charge(t, db, uid, int64(200+i), today) {
+			t.Fatalf("bonus charge %d should succeed", i)
+		}
+	}
+	if charge(t, db, uid, 999, today) {
+		t.Fatal("charge after bonus exhausted should fail")
+	}
+}
+
+// TestBonusCoversMemberDailyLimit verifies a member whose daily 10 reviews are
+// used up can keep going on admin-granted credits.
+func TestBonusCoversMemberDailyLimit(t *testing.T) {
+	db, uid := setupDB(t)
+	today := store.Today()
+	grantBonus(t, db, uid, 3, today)
+	if _, err := db.Exec(`UPDATE users SET member_until=? WHERE id=?`, today, uid); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < MemberDailyLimit; i++ {
+		if !charge(t, db, uid, int64(300+i), today) {
+			t.Fatalf("member charge %d should succeed", i)
+		}
+	}
+	// 会员当日 10 次用完 → bonus 顶上。
+	if !charge(t, db, uid, 400, today) {
+		t.Fatal("bonus should cover member beyond daily limit")
+	}
+	q, _ := Quota(db, uid, today, DefaultFreeTotal)
+	if q.BonusRemaining != 2 {
+		t.Fatalf("bonus remaining = %d, want 2", q.BonusRemaining)
+	}
+}
+
+// TestBonusGrantSurvivesSchemaRebuild exercises the v11 migration path: the
+// table is rebuilt with a CHECK constraint that must accept admin_grant rows.
+func TestBonusGrantSurvivesSchemaRebuild(t *testing.T) {
+	db, uid := setupDB(t)
+	today := store.Today()
+	grantBonus(t, db, uid, 9999, today) // 上限值也要能落账
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(1) FROM quota_ledger WHERE bucket='bonus' AND reason='admin_grant'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("grant rows = %d, want 1", n)
+	}
+	if _, err := db.Exec(`INSERT INTO quota_ledger
+		(user_id, bucket, delta, reason, free_left, member_left_today, local_date, created_at)
+		VALUES (?, 'bonus', 2, 'charge', 0, 0, ?, ?)`, uid, today, store.NowUTC()); err == nil {
+		t.Fatal("non-grant row with delta>1 must be rejected by CHECK (grant rows only)")
+	}
+}

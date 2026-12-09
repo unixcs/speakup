@@ -273,6 +273,32 @@ var migrations = [][]string{
 		`ALTER TABLE stories ADD COLUMN draft_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE scenes ADD COLUMN draft_json TEXT NOT NULL DEFAULT ''`,
 	},
+	// v11: 后台订阅与次数管理（2026-12-10）——quota_ledger 加 bonus 桶：
+	// 管理员给用户赠送次数（bucket='bonus', reason='admin_grant', delta>0）落账，
+	// 扣次顺序 member → free → bonus（赠送次数永久不过期）；
+	// SQLite 无法 ALTER CHECK，按标准流程建新表拷数据换名并重建两个索引。
+	{
+		`CREATE TABLE quota_ledger_v11 (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  round_id INTEGER,
+  bucket TEXT NOT NULL CHECK(bucket IN ('free','member','bonus')),
+  delta INTEGER NOT NULL CHECK(delta IN (-1,1) OR (reason='admin_grant' AND delta > 1)),
+  reason TEXT NOT NULL,
+  free_left INTEGER NOT NULL,
+  member_left_today INTEGER NOT NULL,
+  local_date TEXT NOT NULL,
+  created_at TEXT NOT NULL
+)`,
+		`INSERT INTO quota_ledger_v11 (id, user_id, round_id, bucket, delta, reason, free_left, member_left_today, local_date, created_at)
+			SELECT id, user_id, round_id, bucket, delta, reason, free_left, member_left_today, local_date, created_at FROM quota_ledger`,
+		`DROP TABLE quota_ledger`,
+		`ALTER TABLE quota_ledger_v11 RENAME TO quota_ledger`,
+		// 索引与 v2 降级后的最终态对齐：round_id 可多次 charge（退款后重试），
+		// 幂等由 ledger.Charge 的 charges>refunds 分支保证，不能建 UNIQUE。
+		`CREATE INDEX ix_ledger_round_reason ON quota_ledger(round_id, bucket, reason)`,
+		`CREATE INDEX ix_ledger_user_date ON quota_ledger(user_id, local_date)`,
+	},
 }
 
 // Migrate applies pending migrations transactionally, driven by PRAGMA user_version.

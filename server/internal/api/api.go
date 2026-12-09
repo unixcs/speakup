@@ -155,6 +155,8 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 
 	// 商家后台 P0 四件套（2026-12-02）：用户下钻 / 抽检台 / 额度看板 / 每日精选
 	mux.HandleFunc("GET /admin/api/users/{id}", s.withAdmin(s.handleAdminUserByID))
+	// 订阅与次数管理（2026-12-10）：月卡/年卡/自定义天数/自定义次数/撤销会员
+	mux.HandleFunc("PATCH /admin/api/users/{id}", s.withAdmin(s.handleAdminUserUpdate))
 	mux.HandleFunc("GET /admin/api/audit/rounds", s.withAdmin(s.handleAdminAuditRounds))
 	mux.HandleFunc("PUT /admin/api/rounds/{id}/flag", s.withAdmin(s.handleAdminRoundFlag))
 	mux.HandleFunc("GET /admin/api/quota-stats", s.withAdmin(s.handleAdminQuotaStats))

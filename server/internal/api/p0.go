@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/speakup/server/internal/httpx"
+	"github.com/speakup/server/internal/ledger"
 	"github.com/speakup/server/internal/settings"
 	"github.com/speakup/server/internal/store"
 )
@@ -283,6 +284,19 @@ func (s *Server) handleAdminUserByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 管理员赠送次数余量（grant 总量减净消耗，与 /v1/quota 的 bonus_remaining 同口径）。
+	var bonusRemaining int
+	if err := s.db.QueryRow(`SELECT
+			COALESCE(SUM(CASE WHEN reason='admin_grant' THEN delta ELSE 0 END),0)
+			- COALESCE(SUM(CASE WHEN reason!='admin_grant' THEN delta ELSE 0 END),0)
+		FROM quota_ledger WHERE user_id=? AND bucket='bonus'`, id).Scan(&bonusRemaining); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if bonusRemaining < 0 {
+		bonusRemaining = 0
+	}
+
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"user": map[string]any{
 			"id": id, "openid": openid, "device_id": deviceID, "is_demo": isDemo != 0,
@@ -291,6 +305,7 @@ func (s *Server) handleAdminUserByID(w http.ResponseWriter, r *http.Request) {
 			"free_used":         freeUsed,
 			"member_day":        memberDay,
 			"member_used_today": memberUsed,
+			"bonus_remaining":   bonusRemaining,
 			"plan_start_date":   planStart, "created_at": createdAt,
 		},
 		"stats": map[string]any{
@@ -299,6 +314,162 @@ func (s *Server) handleAdminUserByID(w http.ResponseWriter, r *http.Request) {
 		},
 		"rounds": rounds,
 		"ledger": ledger,
+	})
+}
+
+// ---------------- 订阅与次数管理（2026-12-10） ----------------
+
+// adminUserUpdateReq 全字段可选，按需组合：
+//   - member_days: N（1–3650）追加会员天数，非会员从今天起算，已是会员从现有到期日叠加续期；
+//   - member_set: "YYYY-MM-DD" 直接指定到期日（与 member_days 互斥）；
+//   - member_revoke: true 撤销会员（member_until 清空）；
+//   - grant_quota: N（1–9999）赠送次数，落 quota_ledger（bucket=bonus, reason=admin_grant），
+//     永久不过期，扣次顺序 member → free → bonus。
+type adminUserUpdateReq struct {
+	MemberDays   int64  `json:"member_days"`
+	MemberSet    string `json:"member_set"`
+	MemberRevoke bool   `json:"member_revoke"`
+	GrantQuota   int64  `json:"grant_quota"`
+}
+
+func (s *Server) handleAdminUserUpdate(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if id <= 0 {
+		s.err(w, http.StatusBadRequest, "invalid_id", "bad id")
+		return
+	}
+	var req adminUserUpdateReq
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	today := store.Today()
+
+	// 预检请求组合：revoke 与 days/set 互斥；days 与 set 互斥；至少一个动作。
+	if req.MemberDays > 0 && req.MemberSet != "" {
+		s.err(w, http.StatusBadRequest, "conflict", "member_days 与 member_set 只能二选一")
+		return
+	}
+	if req.MemberRevoke && (req.MemberDays > 0 || req.MemberSet != "") {
+		s.err(w, http.StatusBadRequest, "conflict", "member_revoke 不能与 member_days/member_set 同时使用")
+		return
+	}
+	if req.MemberDays < 0 || req.MemberDays > 3650 {
+		s.err(w, http.StatusBadRequest, "invalid_days", "追加天数需在 1–3650 之间")
+		return
+	}
+	if req.MemberSet != "" {
+		if _, err := time.Parse("2006-01-02", req.MemberSet); err != nil {
+			s.err(w, http.StatusBadRequest, "invalid_date", "member_set 需为 YYYY-MM-DD 格式")
+			return
+		}
+	}
+	if req.GrantQuota < 0 || req.GrantQuota > 9999 {
+		s.err(w, http.StatusBadRequest, "invalid_quota", "赠送次数需在 1–9999 之间")
+		return
+	}
+	if req.MemberDays == 0 && req.MemberSet == "" && !req.MemberRevoke && req.GrantQuota == 0 {
+		s.err(w, http.StatusBadRequest, "empty_request", "至少提供一个操作：member_days / member_set / member_revoke / grant_quota")
+		return
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	defer tx.Rollback()
+
+	// 锁定行并读当前到期日（single-conn 规则：事务内不做并发查询）。
+	var current string
+	err = tx.QueryRow(`SELECT COALESCE(member_until,'') FROM users WHERE id=?`, id).Scan(&current)
+	if errors.Is(err, sql.ErrNoRows) {
+		s.err(w, http.StatusNotFound, "not_found", "用户不存在")
+		return
+	}
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+
+	// 会员天数：追加续期（叠加到现有到期日；已过期/未开过则从今天起算）。
+	if req.MemberDays > 0 {
+		base := current
+		if base == "" || base < today {
+			base = today
+		}
+		newUntil := store.AddDays(base, int(req.MemberDays))
+		if _, err := tx.Exec(`UPDATE users SET member_until=?, plan_start_date=CASE WHEN plan_start_date='' THEN ? ELSE plan_start_date END WHERE id=?`,
+			newUntil, today, id); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		current = newUntil
+	}
+
+	// 直接指定到期日。
+	if req.MemberSet != "" {
+		if _, err := tx.Exec(`UPDATE users SET member_until=?, plan_start_date=CASE WHEN plan_start_date='' THEN ? ELSE plan_start_date END WHERE id=?`,
+			req.MemberSet, today, id); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		current = req.MemberSet
+	}
+
+	// 撤销会员。
+	if req.MemberRevoke {
+		if _, err := tx.Exec(`UPDATE users SET member_until='' WHERE id=?`, id); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		current = ""
+	}
+
+	// 赠送次数：一条 ledger 行落账（bucket=bonus, reason=admin_grant, delta=N）。
+	var grantTotal, bonusUsed int
+	if req.GrantQuota > 0 {
+		if _, err := tx.Exec(`INSERT INTO quota_ledger
+			(user_id, round_id, bucket, delta, reason, free_left, member_left_today, local_date, created_at)
+			VALUES (?, NULL, 'bonus', ?, 'admin_grant', 0, 0, ?, ?)`,
+			id, req.GrantQuota, today, store.NowUTC()); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+	}
+	if err := tx.QueryRow(`SELECT
+			COALESCE(SUM(CASE WHEN reason='admin_grant' THEN delta ELSE 0 END),0),
+			COALESCE(SUM(CASE WHEN reason!='admin_grant' THEN delta ELSE 0 END),0)
+		FROM quota_ledger WHERE user_id=? AND bucket='bonus'`, id).Scan(&grantTotal, &bonusUsed); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	grantLeft := grantTotal - bonusUsed
+	if grantLeft < 0 {
+		grantLeft = 0
+	}
+	if err := tx.Commit(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+
+	// 响应：调整后的用户快照 + 实时余量（C 端 /v1/quota 同口径）。
+	q, err := ledger.Quota(s.db, id, today, settings.FreeTrialTotal())
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"ok": true,
+		"user": map[string]any{
+			"id": id, "member_until": current, "is_member": current != "" && current >= today,
+		},
+		"quota": map[string]any{
+			"is_member":         q.IsMember,
+			"member_until":      q.MemberUntil,
+			"free_remaining":    q.FreeRemaining,
+			"member_today_left": q.MemberTodayLeft,
+			"bonus_remaining":   q.BonusRemaining,
+		},
 	})
 }
 

@@ -88,11 +88,22 @@
   </view>
   </block>
 
-  <!-- 帮助与设置（批1）：仅留意见反馈 / 账号 ID / 关于 / 隐私 / 清理缓存 -->
+  <!-- 帮助与设置（批1）：意见反馈 / 账号 ID / 关于 / 隐私 / 清理缓存；头部按需插入激活与兑换入口 -->
   <view class="sec">
     <view class="sec-title">帮助与设置</view>
   </view>
   <view class="card card-flat">
+    <!-- 激活与兑换（2026-12-10）：后台 member_ui_visible 开关驱动，review_mode/开关关时自动隐藏（任务A + 龙哥反馈） -->
+    <block wx:if="{{gate && !gate.memberUiHidden}}">
+      <view class="set-item" bindtap="goRedeem">
+        <view class="set-icon">🎟️</view>
+        <view class="set-main">
+          <view class="set-title">激活与兑换</view>
+          <view class="set-desc">输入兑换码开通会员，次数立即到账</view>
+        </view>
+        <view class="set-arrow">›</view>
+      </view>
+    </block>
     <!-- 微信原生「意见反馈」页：不依赖任何后台配置，用户能发文字和截图 -->
     <button class="set-btn" open-type="feedback" hover-class="set-press">
       <view class="set-item">

@@ -695,3 +695,7 @@ tr.group-row > td {
   padding: 10px 14px;
 }
 tr.group-row > td .muted { font-weight: 400; margin-left: 6px; }
+
+/* 订阅与次数管理（2026-12-10） */
+.sub-manage { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.sub-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

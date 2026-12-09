@@ -128,8 +128,12 @@ Page({
       if (quota && !quota.error) {
         patch.quotaFailed = false
         const isMember = !!quota.is_member
-        const total = isMember ? config.MEMBER_DAILY : config.FREE_TOTAL
-        const left = isMember ? Number(quota.member_today_left || 0) : Number(quota.free_remaining || 0)
+        // bonus = 后台赠送次数（2026-12-10）：永久不过期，叠加进余量展示
+        const bonus = Math.max(0, Number(quota.bonus_remaining || 0))
+        const baseTotal = isMember ? config.MEMBER_DAILY : config.FREE_TOTAL
+        const baseLeft = isMember ? Number(quota.member_today_left || 0) : Number(quota.free_remaining || 0)
+        const total = baseTotal + bonus
+        const left = baseLeft + bonus
         patch.isMember = isMember
         patch.memberUntil = fmt.fmtDateCn(quota.member_until)
         patch.quotaLeft = left
@@ -141,7 +145,7 @@ Page({
         patch.quotaPill = uiHidden
           ? '剩余 ' + left + '/' + total + ' 次'
           : isMember
-          ? '会员 · 今日剩余 ' + left + ' 次'
+          ? '会员 · 今日剩余 ' + baseLeft + ' 次' + (bonus ? '，另赠 ' + bonus + ' 次' : '')
           : '免费用户 · 剩余 ' + left + '/' + total + ' 次'
       }
       // err 形状（{code,message,status:0}）没有 error 字段，status===0 才是断网/请求失败
@@ -238,6 +242,11 @@ Page({
   },
 
   /* ---------- 帮助与设置 ---------- */
+
+  /** 激活与兑换（2026-12-10）：跳会员页兑换码流程；入口由后台 member_ui_visible 开关驱动显隐 */
+  goRedeem() {
+    wx.navigateTo({ url: '/pages/member/member' })
+  },
 
   showPrivacy() {
     wx.showModal({

@@ -25,6 +25,7 @@ type QuotaInfo struct {
 	MemberUntil     string `json:"member_until"`
 	FreeRemaining   int    `json:"free_remaining"`
 	MemberTodayLeft int    `json:"member_today_left"`
+	BonusRemaining  int    `json:"bonus_remaining"` // 管理员赠送次数余量（永不过期）
 	ResetAt         string `json:"reset_at"`
 }
 
@@ -33,6 +34,7 @@ type ChargeResult struct {
 	Bucket          string
 	FreeLeft        int
 	MemberLeftToday int
+	BonusLeft       int
 }
 
 func clamp(v, lo, hi int) int {
@@ -100,6 +102,29 @@ func userMemberUntil(tx *sql.Tx, userID int64) (string, error) {
 	return memberUntil, err
 }
 
+// bonusLeftFromLedger reports the admin-granted credits still available.
+// Bookkeeping mirrors the free bucket: charge rows are delta=+1 (consumed),
+// refund rows -1 (restored); admin_grant rows carry delta=N and are excluded
+// from the consumed sum. Bonus credits never expire.
+func bonusLeftFromLedger(q queryRower, userID int64) (int, error) {
+	var grantTotal, used int
+	err := q.QueryRow(`SELECT
+			COALESCE(SUM(CASE WHEN reason='admin_grant' THEN delta ELSE 0 END),0),
+			COALESCE(SUM(CASE WHEN reason!='admin_grant' THEN delta ELSE 0 END),0)
+		FROM quota_ledger WHERE user_id=? AND bucket='bonus'`, userID).Scan(&grantTotal, &used)
+	if err != nil {
+		return 0, err
+	}
+	if used < 0 {
+		used = 0
+	}
+	left := grantTotal - used
+	if left < 0 {
+		left = 0
+	}
+	return left, nil
+}
+
 // Charge consumes one review credit for roundID. It returns ok=false when no
 // quota is available (nothing is written in that case). The caller must own the
 // transaction; the rounds status UPDATE happens in the same transaction.
@@ -142,6 +167,9 @@ func Charge(tx *sql.Tx, userID, roundID int64, today string, freeTotal int) (*Ch
 		if isMemberOn(memberUntil, today) {
 			res.MemberLeftToday = MemberDailyLimit - memberUsed
 		}
+		if res.BonusLeft, err = bonusLeftFromLedger(tx, userID); err != nil {
+			return nil, false, err
+		}
 		return res, true, nil
 	}
 
@@ -155,26 +183,55 @@ func Charge(tx *sql.Tx, userID, roundID int64, today string, freeTotal int) (*Ch
 	}
 
 	member := isMemberOn(memberUntil, today)
-	bucket := "free"
+	bucket := ""
 	memberLeft := 0
+	bonusLeft := 0
 	if member {
-		if memberUsed >= MemberDailyLimit {
-			return nil, false, nil
+		// 会员当日额度用完不消耗一次性试用（留给会员过期后），直接用管理员赠送。
+		if memberUsed < MemberDailyLimit {
+			memberUsed++
+			bucket = "member"
+			memberLeft = MemberDailyLimit - memberUsed
+		} else {
+			var err2 error
+			bonusLeft, err2 = bonusLeftFromLedger(tx, userID)
+			if err2 != nil {
+				return nil, false, err2
+			}
+			if bonusLeft <= 0 {
+				return nil, false, nil
+			}
+			bonusLeft--
+			bucket = "bonus"
 		}
-		memberUsed++
-		bucket = "member"
-		memberLeft = MemberDailyLimit - memberUsed
 	} else {
-		if freeUsed >= freeTotal {
-			return nil, false, nil
+		// 非会员：先扣一次性试用，再扣管理员赠送（bonus 永不过期）。
+		if freeUsed < freeTotal {
+			freeUsed++
+			bucket = "free"
+		} else {
+			var err2 error
+			bonusLeft, err2 = bonusLeftFromLedger(tx, userID)
+			if err2 != nil {
+				return nil, false, err2
+			}
+			if bonusLeft <= 0 {
+				return nil, false, nil
+			}
+			bonusLeft--
+			bucket = "bonus"
 		}
-		freeUsed++
+	}
+	if bucket == "" {
+		return nil, false, nil
 	}
 
 	freeLeft := freeTotal - freeUsed
-	if _, err := tx.Exec(`UPDATE users SET free_used=?, member_day=?, member_used_today=? WHERE id=?`,
-		freeUsed, today, memberUsed, userID); err != nil {
-		return nil, false, err
+	if bucket != "bonus" {
+		if _, err := tx.Exec(`UPDATE users SET free_used=?, member_day=?, member_used_today=? WHERE id=?`,
+			freeUsed, today, memberUsed, userID); err != nil {
+			return nil, false, err
+		}
 	}
 	if _, err := tx.Exec(`INSERT INTO quota_ledger
 		(user_id, round_id, bucket, delta, reason, free_left, member_left_today, local_date, created_at)
@@ -182,7 +239,7 @@ func Charge(tx *sql.Tx, userID, roundID int64, today string, freeTotal int) (*Ch
 		userID, roundID, bucket, freeLeft, memberLeft, today, store.NowUTC()); err != nil {
 		return nil, false, err
 	}
-	return &ChargeResult{Bucket: bucket, FreeLeft: freeLeft, MemberLeftToday: memberLeft}, true, nil
+	return &ChargeResult{Bucket: bucket, FreeLeft: freeLeft, MemberLeftToday: memberLeft, BonusLeft: bonusLeft}, true, nil
 }
 
 // Refund returns the credit charged for roundID. It is idempotent: at most one
@@ -236,6 +293,8 @@ func Refund(tx *sql.Tx, userID, roundID int64, today string, freeTotal int) (boo
 		if chargedDate == today {
 			memberUsed = clamp(memberUsed-1, 0, MemberDailyLimit)
 		}
+	case "bonus":
+		// 原路退回：bonus 无当日限制，退款直接 +1 恢复余额；users 缓存列不涉及 bonus。
 	default:
 		return false, nil
 	}
@@ -248,7 +307,8 @@ func Refund(tx *sql.Tx, userID, roundID int64, today string, freeTotal int) (boo
 			freeUsed, today, memberUsed, userID); err != nil {
 			return false, err
 		}
-	} else {
+	} else if bucket != "bonus" {
+		// bonus 桶扣减不影响 free/member 缓存列，无需回写。
 		if _, err := tx.Exec(`UPDATE users SET free_used=? WHERE id=?`, freeUsed, userID); err != nil {
 			return false, err
 		}
@@ -274,7 +334,9 @@ func Quota(db *sql.DB, userID int64, today string, freeTotal int) (QuotaInfo, er
 		freeTotal = DefaultFreeTotal
 	}
 	var q QuotaInfo
-	if err := db.QueryRow(`SELECT COALESCE(member_until,'') FROM users WHERE id=?`, userID).Scan(&q.MemberUntil); err != nil {
+	var err error
+	err = db.QueryRow(`SELECT COALESCE(member_until,'') FROM users WHERE id=?`, userID).Scan(&q.MemberUntil)
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return q, store.ErrNotFound
 		}
@@ -289,6 +351,9 @@ func Quota(db *sql.DB, userID int64, today string, freeTotal int) (QuotaInfo, er
 		return q, err
 	}
 	q.FreeRemaining = clamp(freeTotal-freeUsed, 0, freeTotal)
+	if q.BonusRemaining, err = bonusLeftFromLedger(db, userID); err != nil {
+		return q, err
+	}
 	if q.IsMember {
 		used, err := memberUsedOnFromLedger(db, userID, today)
 		if err != nil {

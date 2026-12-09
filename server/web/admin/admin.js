@@ -1413,6 +1413,7 @@
     var st = d.stats || {};
     var pills = '<span class="pill ' + (u.is_demo ? 'gray' : 'green') + '">' + (u.is_demo ? '演示' : '真实') + '</span>' +
       (u.is_member ? '<span class="pill orange">会员 · 至 ' + esc(u.member_until || '—') + '</span>' : '<span class="pill gray">非会员</span>');
+    var uid = esc(u.id);
     var html = '<div class="round-detail">' +
       '<div><h4>账号' + pills + '</h4>' +
       '<div class="kv-inline">' +
@@ -1423,6 +1424,23 @@
       '<span>累计打卡 <b>' + esc(st.checkins_total || 0) + '</b> 天</span>' +
       '<span>免费已用 <b>' + esc(u.free_used || 0) + '</b></span>' +
       '<span>今日会员已用 <b>' + esc(u.member_used_today || 0) + '</b>（' + esc(u.member_day || '—') + '）</span>' +
+      '<span>赠送余量 <b>' + esc(u.bonus_remaining || 0) + '</b> 次</span>' +
+      '</div></div>' +
+      // 订阅与次数管理（2026-12-10）：月卡/年卡快捷、自定义天数、自定义次数、撤销会员
+      '<div><h4>订阅与次数管理</h4>' +
+      '<div class="sub-manage" data-uid="' + uid + '">' +
+      '<div class="sub-row">' +
+      '<button class="btn sm" data-action="u-add-days" data-uid="' + uid + '" data-days="31">月卡 +31 天</button>' +
+      '<button class="btn sm" data-action="u-add-days" data-uid="' + uid + '" data-days="365">年卡 +365 天</button>' +
+      '<input class="input" type="number" min="1" max="3650" placeholder="自定义天数" id="u-days-' + uid + '" style="width:120px">' +
+      '<button class="btn sm" data-action="u-add-days-custom" data-uid="' + uid + '">追加会员</button>' +
+      '</div>' +
+      '<div class="sub-row">' +
+      '<input class="input" type="number" min="1" max="9999" placeholder="自定义次数" id="u-quota-' + uid + '" style="width:120px">' +
+      '<button class="btn sm" data-action="u-grant-quota" data-uid="' + uid + '">赠送次数</button>' +
+      '<span class="muted" style="font-size:12px">赠送次数永久不过期，扣完试用后自动抵扣</span>' +
+      '</div>' +
+      (u.is_member ? '<div class="sub-row"><button class="btn sm danger" data-action="u-revoke-member" data-uid="' + uid + '">撤销会员</button></div>' : '') +
       '</div></div>' +
       '<div><h4>最近练习（' + esc((d.rounds || []).length) + ' / ' + esc(st.rounds_total || 0) + '）</h4>';
     var rounds = d.rounds || [];
@@ -1997,6 +2015,38 @@
       uDetail.style.display = uOpen ? 'none' : '';
       el.textContent = uOpen ? '详情' : '收起';
       if (!uOpen) fetchUserDetail(el.getAttribute('data-id'));
+      return;
+    }
+    // 订阅与次数管理（2026-12-10）：追加会员天数 / 赠送次数 / 撤销会员
+    if (action === 'u-add-days' || action === 'u-add-days-custom' || action === 'u-grant-quota' || action === 'u-revoke-member') {
+      var mUid = el.getAttribute('data-uid');
+      var body = {};
+      if (action === 'u-add-days') body.member_days = parseInt(el.getAttribute('data-days'), 10) || 0;
+      if (action === 'u-add-days-custom') {
+        var daysInput = document.getElementById('u-days-' + mUid);
+        body.member_days = daysInput ? parseInt(daysInput.value, 10) || 0 : 0;
+        if (!body.member_days) { showToast('请先填写自定义天数（1–3650）', true); return; }
+      }
+      if (action === 'u-grant-quota') {
+        var quotaInput = document.getElementById('u-quota-' + mUid);
+        body.grant_quota = quotaInput ? parseInt(quotaInput.value, 10) || 0 : 0;
+        if (!body.grant_quota) { showToast('请先填写赠送次数（1–9999）', true); return; }
+      }
+      if (action === 'u-revoke-member') {
+        if (!window.confirm('确认撤销该用户的会员？（member_until 将清空，操作不可自动恢复）')) return;
+        body.member_revoke = true;
+      }
+      el.disabled = true;
+      api('/admin/api/users/' + encodeURIComponent(mUid), 'PATCH', body).then(function (res) {
+        var q = (res && res.quota) || {};
+        var u = (res && res.user) || {};
+        var msg = u.is_member ? '会员已更新（至 ' + (u.member_until || '—') + '）' : '会员已撤销';
+        if (body.grant_quota) msg += '；已赠送 ' + body.grant_quota + ' 次（余量 ' + (q.bonus_remaining || 0) + '）';
+        showToast(msg);
+        fetchUserDetail(mUid);
+      }).catch(function (err) {
+        showToast(err.message || '操作失败', true);
+      }).finally(function () { el.disabled = false; });
       return;
     }
     if (action === 'audit-flag') {
