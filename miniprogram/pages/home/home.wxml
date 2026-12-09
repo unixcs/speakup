@@ -61,7 +61,7 @@
         </view>
         <view class="daily-change {{swapping ? 'daily-change-busy' : ''}}" catchtap="swapDaily">
           <image class="daily-ico" src="{{icons.refresh}}" mode="aspectFit"/>
-          <text>{{swapping ? '换题中…' : '换一题'}}</text>
+          <text>{{swapping ? '换题中…' : '换一道题'}}</text>
         </view>
       </view>
     </view>
@@ -90,8 +90,8 @@
       <view class="cat-card" wx:for="{{sceneCats}}" wx:key="name" data-cat="{{item.name}}" bindtap="goSceneCat">
         <view class="tile-head">
           <image class="tile-ico" src="{{item.iconSvg}}" mode="aspectFit"/>
-          <view class="tile-new" wx:if="{{item.isNew}}">New</view>
           <text class="tile-name">{{item.name}}</text>
+          <view class="tile-new" wx:if="{{item.isNew}}">New</view>
         </view>
         <view class="tile-desc">{{item.description}}</view>
       </view>

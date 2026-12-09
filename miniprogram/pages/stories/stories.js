@@ -200,7 +200,12 @@ Page({
   },
 
   applyFilter() {
-    this.setData({ shown: this.filterRows(this.data.list || []) })
+    // 需求 8（审查 S3）：列表卡带「已练」状态——practicedSet 同步到行数据
+    const rows = (this.data.list || []).map((row) => {
+      if (row.done === (this.practicedSet && this.practicedSet.has(String(row.id)))) return row
+      return Object.assign({}, row, { done: !!(this.practicedSet && this.practicedSet.has(String(row.id))) })
+    })
+    this.setData({ shown: this.filterRows(rows) })
   },
 
   // 搜索实时过滤（输入即过滤）；不保存搜索历史

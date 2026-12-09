@@ -65,7 +65,7 @@
     wx:if="{{module === 'scene' && snapshot}}"
     bindtap="switchScene"
     hover-class="scene-change-press"
-  >{{switchingScene ? '换题中…' : '换一题'}}</view>
+  >{{switchingScene ? '换题中…' : '换一道题'}}</view>
 
   <view class="card" wx:if="{{directions.length}}">
     <view class="card-title">脑袋空白时的展开方向</view>

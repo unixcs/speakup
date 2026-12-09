@@ -76,6 +76,7 @@
         <view class="story-title">{{item.title}}</view>
         <view class="story-brief" wx:if="{{item.brief}}">{{item.brief}}</view>
         <view class="story-meta">
+          <text class="story-done" wx:if="{{item.done}}">已练</text>
           <text class="story-cat" wx:if="{{item.category}}">{{item.category}}</text>
           <text>约 {{item.chars}} 字</text>
         </view>

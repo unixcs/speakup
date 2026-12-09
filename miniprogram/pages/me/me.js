@@ -30,14 +30,17 @@ function gateView(gate) {
   return {
     locked: enabled && !activated && left <= 0,
     showTrial: enabled && !activated && left > 0,
-    memberUiHidden: !!g.review_mode || g.member_ui_visible === false
+    memberUiHidden: !!g.review_mode || g.member_ui_visible === false,
+    trialLeft: left // 审查 S2：门禁卡「剩余 N 次」与额度卡同源，不再写死 0
   }
 }
 
 /** 把 gate 结果并进本页 patch；查询失败不影响其它区块（locked 只在有明确结果时才显示） */
 function patchGate(patch, gate) {
   if (!gate || gate.error) return
-  patch.gate = gateView(gate)
+  const view = gateView(gate)
+  patch.gate = view
+  patch.gateTrialLeft = view.trialLeft
 }
 
 Page({

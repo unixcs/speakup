@@ -86,6 +86,17 @@ page {
   font-size: 25rpx;
 }
 
+/* 已练胶囊（审查 S3：需求 8 要求列表卡带状态，同 scenes row-done 口径） */
+.story-done {
+  flex: 0 0 auto;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
 /* 需求 8：列表卡左侧序号（同 scenes row-no 口径） */
 .row-no {
   flex: 0 0 auto;

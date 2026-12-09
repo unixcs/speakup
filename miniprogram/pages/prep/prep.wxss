@@ -80,7 +80,7 @@
   gap: 14rpx;
   padding: 10rpx 0;
   font-size: 28rpx;
-  color: #2C4238;
+  color: var(--text);
 }
 
 .dir-check {
@@ -123,10 +123,10 @@
   width: 100%;
   min-height: 88rpx;
   box-sizing: border-box;
-  border: 1px solid #ACC8B8;
+  border: 1px solid var(--line);
   border-radius: 28rpx;
   background: transparent;
-  color: #205A47;
+  color: var(--green-deep);
   font-size: 30rpx;
   font-weight: 750;
 }
@@ -173,7 +173,7 @@
 /* 提问卡：浅绿底 + 深绿字 */
 .page-scene .topic-card-scene {
   padding: 24rpx 26rpx 28rpx;
-  background: #D8E7DF;
+  background: var(--green-soft);
 }
 
 .page-scene .topic-card-scene .topic-tag {
