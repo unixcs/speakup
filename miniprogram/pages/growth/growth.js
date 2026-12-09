@@ -19,6 +19,20 @@ function addDays(dateStr, n) {
   return fmt.todayStr(new Date(y, m - 1, d + n))
 }
 
+// 练习记录筛选 chips：固定全套（2026-12-10 对齐审计，demo 0 条也显示；逐字与 demo 一致）
+const HIST_CHIPS = [
+  { name: '全部' },
+  { name: '今日推荐' },
+  { name: '复述总结' },
+  { name: '随机话题' },
+  { name: '求职面试' },
+  { name: '职场沟通' },
+  { name: '公开表达' },
+  { name: '日常聊天' },
+  { name: '商务对接' },
+  { name: '冲突处理' }
+]
+
 Page({
   data: {
     loading: true,
@@ -35,7 +49,7 @@ Page({
     plan: { started: false, day: 0, totalDays: config.PLAN_TOTAL_DAYS, startDate: '', endDate: '' },
     shownHistory: [],
     historyFailed: false,
-    histChips: [{ name: '全部' }],
+    histChips: HIST_CHIPS,
     activeHistChip: '全部',
     monthLoading: false, // 切月请求在途：日历略降透明度，别让旧月份的格子看起来像新月份
     // 批次D：门禁态（locked 时整页只出未激活卡）
@@ -152,17 +166,9 @@ Page({
         score: Number(r.total) || 0
       }
     })
-    const chips = [{ name: '全部' }]
-    const seen = {}
-    for (let i = 0; i < history.length; i++) {
-      const m = history[i].moduleLabel
-      if (!seen[m]) {
-        seen[m] = true
-        chips.push({ name: m })
-      }
-    }
+    // 2026-12-10 对齐审计：筛选 chips 固定全套（demo 0 条记录也显示全部筛选标签），不再随历史动态增减
     this._history = history
-    this.setData({ histChips: chips })
+    this.setData({ histChips: HIST_CHIPS })
     this.filterHistory(this.data.activeHistChip)
   },
 

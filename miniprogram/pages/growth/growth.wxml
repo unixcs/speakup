@@ -74,7 +74,7 @@
       <view class="sec-title">练习记录</view>
       <view class="sec-more">{{shownHistory.length}} 条</view>
     </view>
-    <scroll-view class="chips" scroll-x enhanced show-scrollbar="{{false}}" wx:if="{{histChips.length > 1}}">
+    <scroll-view class="chips" scroll-x enhanced show-scrollbar="{{false}}">
       <view
         class="chip {{activeHistChip === item.name ? 'chip-on' : ''}}"
         wx:for="{{histChips}}"
