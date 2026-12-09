@@ -27,6 +27,9 @@ type gateView struct {
 	FreeTrialTotal int    `json:"free_trial_total"`
 	FreeTrialLeft  int    `json:"free_trial_left"`
 	MemberUntil    string `json:"member_until"`
+	// 任务A 审核联动：review_mode 或后台关「会员入口显示」时为 true，
+	// 小程序据此隐藏所有会员/付费相关 UI。服务端放行逻辑不变（gateLocked 不读它）。
+	MemberUIVisible bool `json:"member_ui_visible"`
 }
 
 func isActivated(memberUntil, today string) bool {
@@ -92,12 +95,13 @@ func (s *Server) handleGate(w http.ResponseWriter, r *http.Request, u *store.Use
 	used := s.freeTrialUsed(u.ID)
 	today := store.Today()
 	httpx.WriteJSON(w, http.StatusOK, gateView{
-		GateEnabled:    settings.GateEnabled(),
-		ReviewMode:     settings.ReviewMode(),
-		Activated:      isActivated(u.MemberUntil, today),
-		FreeTrialTotal: freeTotal,
-		FreeTrialLeft:  clampTrialLeft(used, freeTotal),
-		MemberUntil:    u.MemberUntil,
+		GateEnabled:     settings.GateEnabled(),
+		ReviewMode:      settings.ReviewMode(),
+		Activated:       isActivated(u.MemberUntil, today),
+		FreeTrialTotal:  freeTotal,
+		FreeTrialLeft:   clampTrialLeft(used, freeTotal),
+		MemberUntil:     u.MemberUntil,
+		MemberUIVisible: settings.MemberUIVisible(),
 	})
 }
 
@@ -105,16 +109,18 @@ func (s *Server) handleGate(w http.ResponseWriter, r *http.Request, u *store.Use
 
 // adminSettingsView is the payload of GET /admin/api/settings.
 type adminSettingsView struct {
-	GateEnabled    bool `json:"gate_enabled"`
-	ReviewMode     bool `json:"review_mode"`
-	FreeTrialTotal int  `json:"free_trial_total"`
+	GateEnabled     bool `json:"gate_enabled"`
+	ReviewMode      bool `json:"review_mode"`
+	FreeTrialTotal  int  `json:"free_trial_total"`
+	MemberUIVisible bool `json:"member_ui_visible"`
 }
 
 func (s *Server) handleAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, adminSettingsView{
-		GateEnabled:    settings.GateEnabled(),
-		ReviewMode:     settings.ReviewMode(),
-		FreeTrialTotal: settings.FreeTrialTotal(),
+		GateEnabled:     settings.GateEnabled(),
+		ReviewMode:      settings.ReviewMode(),
+		FreeTrialTotal:  settings.FreeTrialTotal(),
+		MemberUIVisible: settings.MemberUIVisible(),
 	})
 }
 
@@ -123,9 +129,10 @@ func (s *Server) handleAdminSettingsGet(w http.ResponseWriter, r *http.Request) 
 // switch at a time and the homepage fast-approval button can toggle just
 // review_mode.
 type adminSettingsReq struct {
-	GateEnabled    *bool `json:"gate_enabled"`
-	ReviewMode     *bool `json:"review_mode"`
-	FreeTrialTotal *int  `json:"free_trial_total"`
+	GateEnabled     *bool `json:"gate_enabled"`
+	ReviewMode      *bool `json:"review_mode"`
+	FreeTrialTotal  *int  `json:"free_trial_total"`
+	MemberUIVisible *bool `json:"member_ui_visible"`
 }
 
 func (s *Server) handleAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
@@ -157,10 +164,17 @@ func (s *Server) handleAdminSettingsPut(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	if req.MemberUIVisible != nil {
+		if err := settings.Set(s.db, settings.KeyMemberUIVisible, boolStr(*req.MemberUIVisible)); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+	}
 	httpx.WriteJSON(w, http.StatusOK, adminSettingsView{
-		GateEnabled:    settings.GateEnabled(),
-		ReviewMode:     settings.ReviewMode(),
-		FreeTrialTotal: settings.FreeTrialTotal(),
+		GateEnabled:     settings.GateEnabled(),
+		ReviewMode:      settings.ReviewMode(),
+		FreeTrialTotal:  settings.FreeTrialTotal(),
+		MemberUIVisible: settings.MemberUIVisible(),
 	})
 }
 

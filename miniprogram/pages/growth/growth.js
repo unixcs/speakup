@@ -219,6 +219,7 @@ Page({
   },
 
   // 门禁态派生（与 home 同口径）：locked=门禁开+未激活+试用尽（wxml 只出未激活卡）
+  // memberUiHidden = 2026-12-10 审核联动（任务A）：隐藏会员/付费 UI（口径见 home.js gateView）
   gateView(gate) {
     const g = gate || {}
     const enabled = !!g.gate_enabled
@@ -227,6 +228,7 @@ Page({
     return {
       locked: enabled && !activated && left <= 0,
       showTrial: enabled && !activated && left > 0,
+      memberUiHidden: !!g.review_mode || g.member_ui_visible === false,
       trialLeft: left
     }
   },

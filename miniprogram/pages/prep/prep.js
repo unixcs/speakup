@@ -33,16 +33,31 @@ Page({
     // 场景详情页（PRD 2.4）：第 X / 总题数、换一题
     sceneIndex: 0,
     sceneTotal: 0,
-    switchingScene: false
+    switchingScene: false,
+    // 2026-12-10 对齐审计：场景卡说话人标签（面试官问/同事问/现场要求…）+ 参考回应折叠
+    sceneSpeaker: '对方说',
+    sceneGuidance: '',
+    showRef: false,
+    hasRef: false,
+    // 复述准备屏（demo preparing 屏）：固定切入点三行
+    retellEntry: copy.RETELL_ENTRY
   },
 
   onLoad(options) {
     const module = (options && options.module) || 'topic'
     const refId = Number((options && options.ref_id) || 0)
     const meta = copy.MODULE_META[module] || copy.MODULE_META.topic
-    // 只有随机话题有硬倒计时（默认 60s；今日推荐入口传 limit=30），其它模块准备不限时
+    // 硬倒计时：随机话题 60s（今日推荐入口传 limit=30）；复述 30s（2026-12-10 对齐审计：demo
+    // preparing 屏「29 秒后进入录音页」，准备提前要权限，倒计时走完直接开录）；场景不限时
     const argLimit = Number((options && options.limit) || 0)
-    const limitSec = module === 'topic' ? (argLimit > 0 ? argLimit : TOPIC_COUNTDOWN) : 0
+    const limitSec =
+      module === 'topic'
+        ? argLimit > 0
+          ? argLimit
+          : TOPIC_COUNTDOWN
+        : module === 'story'
+        ? copy.RETELL_PREP_SECONDS
+        : 0
     this.refId = refId
     this._hidden = false
     this._unloaded = false
@@ -58,7 +73,7 @@ Page({
       directions: module === 'topic' ? copy.PREP_DIRECTIONS : [],
       unlimitedNote:
         module === 'scene'
-          ? '先接住对方的话，再说自己的立场（目标 60–120 秒）'
+          ? '' // 场景回应建议由数据驱动（snapshot 后回填 demo guidance）
           : '想好一个观点 + 一个例子，就可以开口了（目标 60–120 秒）',
       limitSec: limitSec,
       limited: limitSec > 0,
@@ -91,12 +106,26 @@ Page({
     this.clearTimer()
   },
 
+  /** 场景元信息回填：说话人标签 / demo guidance / 参考回应有无（换题也复用） */
+  applySceneMeta(snap) {
+    if (!snap || this.data.module !== 'scene') return
+    const meta = copy.SCENE_COPY[snap.category] || {}
+    this.setData({
+      sceneSpeaker: meta.speaker || '对方说',
+      sceneGuidance: meta.guidance || '',
+      unlimitedNote: meta.guidance || '先接住对方的话，再说自己的立场（目标 60–120 秒）',
+      hasRef: Boolean(snap.refAnswer),
+      showRef: false
+    })
+  },
+
   hydrate() {
     const that = this
     const seq = ++this._loadSeq
     const cached = session.getPractice()
     if (cached && Number(cached.refId) === Number(this.refId) && cached.module === this.data.module) {
       this.setData({ snapshot: cached, loading: false, failed: false })
+      this.applySceneMeta(cached)
       this.startCountdown()
       this.loadScenePool()
       return
@@ -115,6 +144,7 @@ Page({
         }
         session.setPractice(snap)
         that.setData({ snapshot: snap, loading: false, failed: false })
+        that.applySceneMeta(snap)
         that.startCountdown()
         that.loadScenePool()
       })
@@ -187,7 +217,13 @@ Page({
     session.setPractice(snap)
     session.cacheRef('scene:' + snap.refId, snap)
     that.setData({ snapshot: snap, switchingScene: false, loading: false, failed: false })
+    that.applySceneMeta(snap)
     that.applySceneIndex()
+  },
+
+  /** 参考回应（demo question 页折叠块）：默认收起，点击展开/收起 */
+  toggleRef() {
+    this.setData({ showRef: !this.data.showRef })
   },
 
   startCountdown() {

@@ -21,7 +21,7 @@ function realVersion() {
   }
 }
 
-/** 门禁态派生（与 home/growth 同口径）：locked=门禁开+未激活+试用用尽 */
+/** 门禁态派生（与 home/growth 同口径）：locked=门禁开+未激活+试用用尽；memberUiHidden=审核联动（任务A） */
 function gateView(gate) {
   const g = gate || {}
   const enabled = !!g.gate_enabled
@@ -29,7 +29,8 @@ function gateView(gate) {
   const left = Math.max(0, Number(g.free_trial_left || 0))
   return {
     locked: enabled && !activated && left <= 0,
-    showTrial: enabled && !activated && left > 0
+    showTrial: enabled && !activated && left > 0,
+    memberUiHidden: !!g.review_mode || g.member_ui_visible === false
   }
 }
 
@@ -134,8 +135,12 @@ Page({
         patch.quotaLeft = left
         patch.quotaTotal = total
         patch.quotaPercent = total ? Math.round((left / total) * 100) : 0
+        // 审核联动（任务A）：隐藏会员入口时头像下方 pill 用中性口径，不露会员/免费身份
+        const uiHidden = !!(patch.gate && patch.gate.memberUiHidden)
         patch.quotaLabel = isMember ? '今日会员剩余' : '免费体验剩余'
-        patch.quotaPill = isMember
+        patch.quotaPill = uiHidden
+          ? '剩余 ' + left + '/' + total + ' 次'
+          : isMember
           ? '会员 · 今日剩余 ' + left + ' 次'
           : '免费用户 · 剩余 ' + left + '/' + total + ' 次'
       }

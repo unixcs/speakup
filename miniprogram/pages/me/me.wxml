@@ -17,8 +17,8 @@
           <text class="edit-ico" wx:if="{{user}}">✎</text>
         </view>
         <view class="user-sub" wx:if="{{failed}}" bindtap="onRetry">加载失败，点击重试</view>
-        <!-- 会员到期时间：预留累加（多次兑换后取 quota.member_until 最新值） -->
-        <view class="user-sub member-badge" wx:elif="{{isMember}}">会员有效期至 {{memberUntil}}</view>
+        <!-- 会员到期时间：预留累加（多次兑换后取 quota.member_until 最新值）；审核联动（任务A）时隐藏 -->
+        <view class="user-sub member-badge" wx:elif="{{isMember && !(gate && gate.memberUiHidden)}}">会员有效期至 {{memberUntil}}</view>
         <view class="user-sub" wx:elif="{{quotaPill}}">{{quotaPill}}</view>
         <view class="user-sub" wx:else>正在加载…</view>
       </view>
@@ -44,7 +44,7 @@
     <view class="bar mt24" wx:if="{{!quotaFailed}}">
       <view class="bar-fill bar-fill-green" style="width: {{quotaPercent}}%"></view>
     </view>
-    <view class="quota-note">{{quotaFailed ? '暂时拿不到次数信息，请稍后重试' : (isMember ? '会员有效期至 ' + memberUntil + '，每天 10 次' : '免费次数只有 1 次，用完即止，卸载重装也不会重置')}}</view>
+    <view class="quota-note">{{quotaFailed ? '暂时拿不到次数信息，请稍后重试' : (isMember ? ((gate && gate.memberUiHidden) ? '体验模式：每天 10 次' : '会员有效期至 ' + memberUntil + '，每天 10 次') : ((gate && gate.memberUiHidden) ? '体验模式：次数用完即止' : '免费次数只有 1 次，用完即止，卸载重装也不会重置'))}}</view>
   </view>
 
   <!-- 我的训练数据 -->

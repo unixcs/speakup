@@ -206,3 +206,53 @@
   background: var(--green-deep);
   color: #FFFFFF;
 }
+
+/* ---------- 参考回应折叠卡（2026-12-10 对齐审计，demo question 页折叠块 1:1） ---------- */
+.ref-card {
+  padding: 24rpx 28rpx;
+}
+
+.ref-head {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.ref-head-press {
+  opacity: 0.7;
+}
+
+.ref-arrow {
+  font-size: 20rpx;
+  color: var(--green);
+}
+
+.ref-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ref-body {
+  margin-top: 18rpx;
+  font-size: 26rpx;
+  line-height: 1.7;
+  color: var(--muted);
+  white-space: pre-line;
+}
+
+/* ---------- 复述准备屏：切入点三行 ---------- */
+.entry-item {
+  margin-top: 14rpx;
+  font-size: 27rpx;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+/* ---------- 复述准备屏页标题（demo preparing 屏无 hero 大卡） ---------- */
+.prep-h2 {
+  margin: 6rpx 0 22rpx;
+  font-size: 38rpx;
+  font-weight: 700;
+  color: var(--text);
+}

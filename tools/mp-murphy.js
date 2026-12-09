@@ -709,8 +709,8 @@ test('M10', '全站导航入口连点 ×5：栈深只 +1、无跳转失败', asy
     ['故事详情·读完了', async () => {
       await root('/pages/stories/stories')
       await tapFirst('.story-card')
-      // 2026-12-07 拍板：60s 倒计时直进录音，CTA 是 nav.redirect——栈深 2 而非 3
-    }, '.cta-bar .btn-primary', 'pages/record/record', 2],
+      // 2026-12-10 对齐审计：读完了先进复述准备页（demo preparing 屏），CTA 是 nav.redirect——栈深 2
+    }, '.cta-bar .btn-primary', 'pages/prep/prep', 2],
     // PRD v2 批1：me 页激活码入口已删（次数规则/页内重复入口一并删除），导航用例不再覆盖
   ]
   for (const [label, prepare, sel, wantTop, depth] of entries) {
@@ -997,12 +997,24 @@ test('M30', '自选材料（PRD 2.2）：导入校验（30–800 字 / 标题 80
   t.ok(sk.length === 1 && /先抓住核心观点/.test(sk[0].text || ''), '自选材料骨架换成提示句（无故事骨架）')
   await t.shot('m30-import-reading')
 
-  // 读完了 → 录音页（ref_id=0）→ 建轮次带材料（服务端校验口径一致）
+  // 读完了 → 复述准备页（2026-12-10：demo preparing 屏）→ 点「跳过准备，直接开口」进录音页
   await t.clearStat()
   const rp = await t.page()
   await (await rp.$('.cta-bar .btn-primary')).tap()
+  // 新页首次编译可能慢于 6s（devtools 首开 prep），放宽到 15s；打印前 5 轮实际 path 定位时序
+  for (let i = 0; i < 75; i++) {
+    const p = await t.path()
+    if (p === 'pages/prep/prep') break
+    if (i < 5 || i % 10 === 0) t.note('M30 debug path[' + i + ']=' + p)
+    await sleep(200)
+  }
+  t.ok((await t.path()) === 'pages/prep/prep', '读完直达复述准备页')
+  const dprep = await t.data()
+  t.ok(dprep.module === 'story' && dprep.snapshot && Number(dprep.snapshot.refId) === 0 && dprep.snapshot.custom === true, '准备页 story 模块 + 快照 refId=0 + custom')
+  const prp = await t.page()
+  await (await prp.$('.cta-bar .btn-primary')).tap() // 跳过准备，直接开口
   for (let i = 0; i < 30 && (await t.path()) !== 'pages/record/record'; i++) await sleep(200)
-  t.ok((await t.path()) === 'pages/record/record', '读完直达录音页')
+  t.ok((await t.path()) === 'pages/record/record', '跳过准备后进入录音页')
   const drec = await t.data()
   t.ok(drec.snapshot && Number(drec.snapshot.refId) === 0 && drec.snapshot.custom === true, '录音页快照 refId=0 + custom')
   for (let i = 0; i < 30; i++) {

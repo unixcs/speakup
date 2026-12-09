@@ -170,7 +170,8 @@ Page({
     }
   },
 
-  /** 读完了（按钮 / 倒计时归零）：redirectTo 录音页，本页不进返回栈 */
+  /** 读完了（按钮 / 倒计时归零）：redirectTo 复述准备页（2026-12-10 对齐审计：demo preparing 屏，
+   *  30 秒倒计时 + 切入点 + 跳过准备），本页不进返回栈 */
   goRecord() {
     const that = this
     const snap = this.snap
@@ -178,7 +179,7 @@ Page({
     this.clearTimer()
     this.setData({ leaving: true })
     session.setPractice(snap)
-    nav.redirect('/pages/record/record?module=story&ref_id=' + snap.refId, (ok) => {
+    nav.redirect('/pages/prep/prep?module=story&ref_id=' + snap.refId, (ok) => {
       // 真跳不过去就复位闩锁，否则页面会卡成「按钮全灭」
       if (!ok && !that._unloaded) that.setData({ leaving: false })
     })

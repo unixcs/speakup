@@ -58,7 +58,9 @@ function normalizeStory(data) {
     hint: '',
     refAnswer: data.ref_answer || '',
     level: data.level || '入门',
-    readSeconds: data.read_seconds || 120
+    readSeconds: data.read_seconds || 120,
+    // 小类目名称（2026-12-10 对齐审计：复述准备页任务卡 tag，demo 逐字如「团队协作」）
+    category: data.category || ''
   }
 }
 

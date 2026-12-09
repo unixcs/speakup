@@ -466,5 +466,20 @@ ck gate-restore-off false "$(echo "$R" | jget "['gate_enabled']" | tr 'A-Z' 'a-z
 C=$(curl -s -o /dev/null -w '%{http_code}' $BASE/v1/topics -H "$A")
 ck gate-restore-topics 200 "$C"
 
+# 17 任务A 审核联动：member_ui_visible 第四键（2026-12-10）
+# 默认显示（老库无该行时 Ensure 预种 true）
+GATE=$(curl -s $BASE/v1/gate -H "$A")
+ck gate-member-ui-default true "$(echo "$GATE" | jget "['member_ui_visible']" | tr 'A-Z' 'a-z')"
+# 关 → /v1/gate 下发 false（小程序据此隐藏会员 UI），服务端放行逻辑不变
+curl -s -X PUT $BASE/admin/api/settings -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"member_ui_visible":false}' >/dev/null
+GATE=$(curl -s $BASE/v1/gate -H "$A")
+ck gate-member-ui-hidden false "$(echo "$GATE" | jget "['member_ui_visible']" | tr 'A-Z' 'a-z')"
+C=$(curl -s -o /dev/null -w '%{http_code}' $BASE/v1/topics -H "$A")
+ck gate-member-ui-no-lock 200 "$C"
+# 归位 + 原子回包带新值
+curl -s -X PUT $BASE/admin/api/settings -H "X-Admin-Token: $AT" -H 'Content-Type: application/json' -d '{"member_ui_visible":true}' >/dev/null
+GATE=$(curl -s $BASE/v1/gate -H "$A")
+ck gate-member-ui-restored true "$(echo "$GATE" | jget "['member_ui_visible']" | tr 'A-Z' 'a-z')"
+
 echo; echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" = "0" ]

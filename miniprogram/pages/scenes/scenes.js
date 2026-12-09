@@ -12,6 +12,7 @@ const api = require('../../utils/api')
 const session = require('../../utils/session')
 const refUtil = require('../../utils/ref')
 const nav = require('../../utils/nav')
+const copy = require('../../utils/copy')
 
 /**
  * 「已练」集合（完成打卡口径）。
@@ -38,7 +39,9 @@ Page({
     subCats: [],
     subId: 0, // 0=全部小类目
     list: [],
-    shown: []
+    shown: [],
+    // 2026-12-10 对齐审计：题库页深绿 hero 大卡（demo sceneHero 逐字：overline/title/sub + 题库数量/表达建议）
+    hero: { overline: '场景模拟', title: '练习真实场景中的表达', sub: '挑一道题，练习清楚回应', count: 0, advice: '30–180 秒' }
   },
 
   onLoad(options) {
@@ -127,6 +130,7 @@ Page({
         rawById[s.id] = s
         list.push({
           id: s.id,
+          no: i + 1, // demo 题行序号方块：题库内序号（过滤/搜索保持原序号）
           title: s.title || '',
           preview: preview,
           category: s.category || '',
@@ -137,7 +141,22 @@ Page({
       }
       that.rawById = rawById
       that.all = list
-      that.setData({ loading: false, failed: false, total: list.length, rootCats: rootCats, rootId: rootId })
+      const heroMeta = copy.SCENE_COPY[cat] || {}
+      const heroFallback = copy.SCENE_HERO_FALLBACK
+      that.setData({
+        loading: false,
+        failed: false,
+        total: list.length,
+        rootCats: rootCats,
+        rootId: rootId,
+        hero: {
+          overline: '场景模拟 · ' + catLabel,
+          title: heroMeta.heroTitle || heroFallback.title,
+          sub: heroMeta.heroSub || heroFallback.sub,
+          count: list.length,
+          advice: '30–180 秒'
+        }
+      })
       if (rootId) that.loadSubCats(rootId)
       that.applyDone(records)
     }).catch(() => that.setData({ loading: false, failed: true }))
@@ -198,6 +217,7 @@ Page({
     this.setData({
       shown: shown.map((s) => ({
         id: s.id,
+        no: s.no || 0,
         title: s.title,
         preview: s.preview,
         category: s.category,

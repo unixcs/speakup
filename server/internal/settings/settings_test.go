@@ -34,6 +34,9 @@ func TestDefaults(t *testing.T) {
 	if ReviewMode() {
 		t.Fatal("review_mode 默认应为 false")
 	}
+	if !MemberUIVisible() {
+		t.Fatal("member_ui_visible 默认应为 true（任务A：不隐藏会员入口）")
+	}
 }
 
 func TestSetAndRead(t *testing.T) {
@@ -77,6 +80,19 @@ func TestSetAndRead(t *testing.T) {
 	}
 	if !ReviewMode() {
 		t.Fatal("review_mode 应为 true")
+	}
+	// 任务A 审核联动：member_ui_visible 关→开，写库即刷缓存
+	if err := Set(db, KeyMemberUIVisible, "false"); err != nil {
+		t.Fatalf("Set member_ui_visible: %v", err)
+	}
+	if MemberUIVisible() {
+		t.Fatal("member_ui_visible 应为 false")
+	}
+	if err := Set(db, KeyMemberUIVisible, "true"); err != nil {
+		t.Fatalf("Set member_ui_visible: %v", err)
+	}
+	if !MemberUIVisible() {
+		t.Fatal("member_ui_visible 应恢复 true")
 	}
 }
 

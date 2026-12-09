@@ -711,7 +711,7 @@
     var html = '<div class="fade-in">';
 
     html += '<div class="page-head"><div><h1>审核与门禁</h1>' +
-      '<p>三个开关即时生效（无需发版）：客户端启动时拉取 /v1/gate；免费试用次数走账本实时核算。</p></div>' +
+      '<p>四个开关即时生效（无需发版）：客户端启动时拉取 /v1/gate；免费试用次数走账本实时核算。</p></div>' +
       '<span class="spacer"></span>' +
       '<button class="btn" data-action="reload-view">刷新</button></div>';
 
@@ -742,6 +742,10 @@
       '<p class="muted">开启时门禁对全员放行。与上方大按钮联动，同一个开关。</p></div>' +
       '<label class="switch"><input type="checkbox" id="reviewModeSw"' + (data.review_mode ? ' checked' : '') + '><span class="track"></span></label></div>' +
 
+      '<div class="gate-row"><div><b>会员入口显示（member_ui_visible）</b>' +
+      '<p class="muted">任务A 审核联动：关闭后，小程序首页/成长/我的页的会员徽章、激活会员按钮、免费试用提示等付费相关 UI 自动隐藏（服务端放行逻辑不变）；开启后恢复显示。快速过审开启时也会自动隐藏。</p></div>' +
+      '<label class="switch"><input type="checkbox" id="memberUiSw"' + (data.member_ui_visible !== false ? ' checked' : '') + '><span class="track"></span></label></div>' +
+
       '<div class="gate-row"><div><b>免费试用次数</b>' +
       '<p class="muted">每位用户一次性赠送的 AI 点评次数（0 = 不赠送，上限 99）。修改只影响之后注册的用户；已消耗记录以 quota_ledger 为准。</p></div>' +
       '<div class="gate-trial"><input type="number" id="freeTrialTotal" class="input" min="0" max="99" step="1" value="' + esc(trial) + '">' +
@@ -752,7 +756,7 @@
     // 操作说明卡
     html += '<div class="card"><div class="card-head"><h3>上线流程备忘</h3></div><div class="card-body">' +
       '<ol class="gate-steps">' +
-      '<li>提审前：开启「快速过审」，门禁全员放行。</li>' +
+      '<li>提审前：开启「快速过审」，门禁全员放行；如需隐藏会员/付费入口，可同时关闭「会员入口显示」（或依赖快速过审自动隐藏）。</li>' +
       '<li>过审后：关闭「快速过审」；如需正式运营付费墙，再开启「激活门禁」并配置免费试用次数。</li>' +
       '<li>开关改动即时生效，客户端下次请求即感知，无需重新发版。</li>' +
       '</ol>' +
@@ -767,6 +771,8 @@
         if (gateSw) gateSw.addEventListener('change', onGateSwitch);
         var reviewSw = $('#reviewModeSw');
         if (reviewSw) reviewSw.addEventListener('change', onReviewSwitch);
+        var memberUiSw = $('#memberUiSw');
+        if (memberUiSw) memberUiSw.addEventListener('change', onMemberUiSwitch);
       }
     };
   }
@@ -803,6 +809,11 @@
   function onReviewSwitch(ev) {
     patchSettings({ review_mode: ev.target.checked },
       ev.target.checked ? '审核模式已开启（门禁全员放行）' : '审核模式已关闭');
+  }
+
+  function onMemberUiSwitch(ev) {
+    patchSettings({ member_ui_visible: ev.target.checked },
+      ev.target.checked ? '会员入口已恢复显示' : '会员入口已隐藏（小程序付费相关 UI 不再露出）');
   }
 
   async function saveTrialTotal() {

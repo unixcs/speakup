@@ -32,19 +32,20 @@ type storyView struct {
 	Content     json.RawMessage `json:"content"`
 	Questions   json.RawMessage `json:"questions"`
 	RefAnswer   string          `json:"ref_answer,omitempty"`
-	CategoryID  int64           `json:"category_id"` // 小类目（PRD v2 §3/§9，批3）
+	CategoryID  int64           `json:"category_id"`        // 小类目（PRD v2 §3/§9，批3）
+	Category    string          `json:"category,omitempty"` // 小类目名称（2026-12-10 对齐审计：复述准备页任务卡 tag，demo 逐字）
 }
 
 type sceneView struct {
-	ID           int64           `json:"id"`
-	Title        string          `json:"title"`
-	Description  string          `json:"description"`
-	Opener       string          `json:"opener,omitempty"`
-	RefAnswer    string          `json:"ref_answer,omitempty"`
-	Category     string          `json:"category,omitempty"`
-	CategoryID   int64           `json:"category_id"`         // 大类（库级小类目）
-	SubCategoryID int64          `json:"sub_category_id"`     // 小类目（大类内二级，批4）
-	Tips         json.RawMessage `json:"tips"`
+	ID            int64           `json:"id"`
+	Title         string          `json:"title"`
+	Description   string          `json:"description"`
+	Opener        string          `json:"opener,omitempty"`
+	RefAnswer     string          `json:"ref_answer,omitempty"`
+	Category      string          `json:"category,omitempty"`
+	CategoryID    int64           `json:"category_id"`     // 大类（库级小类目）
+	SubCategoryID int64           `json:"sub_category_id"` // 小类目（大类内二级，批4）
+	Tips          json.RawMessage `json:"tips"`
 }
 
 // sceneCategoryView is one tile of the home scene grid; the pain-point copy
@@ -112,7 +113,7 @@ func scanTopic(s interface{ Scan(...any) error }) (*topicView, error) {
 func scanStory(s interface{ Scan(...any) error }) (*storyView, error) {
 	var st storyView
 	var content, questions string
-	if err := s.Scan(&st.ID, &st.Title, &st.Level, &st.ReadSeconds, &content, &questions, &st.RefAnswer, &st.CategoryID); err != nil {
+	if err := s.Scan(&st.ID, &st.Title, &st.Level, &st.ReadSeconds, &content, &questions, &st.RefAnswer, &st.CategoryID, &st.Category); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, store.ErrNotFound
 		}
@@ -227,7 +228,9 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request, u *store.Use
 // ① user_daily 有当日记录且题目仍上架 → 原样返回（刷新/重进保持最后看到，含换一题结果）；
 // ② 无记录或当前题被下架 → 从 daily_pool 已上架题池随机抽一道落库（下架即时重抽，PRD §2）；
 // ③ 池空/全下架 → 回落随机话题（原 dailyTopic 年日轮换逻辑），回落题也落 user_daily，
-//    保证「换一题保持」语义一致。
+//
+//	保证「换一题保持」语义一致。
+//
 // 返回 shape 统一为 {module,id,title,desc,...}，兼容小程序 goDaily 的 module 分流。
 func (s *Server) dailyContent(u *store.User) (map[string]any, error) {
 	today := store.Today()
@@ -437,7 +440,6 @@ func (s *Server) pickView(module string, refID int64) map[string]any {
 	}
 	return nil
 }
-
 
 // excludeDailyBank SQL 片段：把「今日推荐」专属题库排除出随机抽题/话题列表（九库互不串题，PRD v2 §10）。
 // 导入脚本把网站 daily 11 题建为 topics 并挂「今日推荐」类目，专属题池（daily_pool）从这里取。
@@ -665,9 +667,10 @@ func (s *Server) handleTopicByID(w http.ResponseWriter, r *http.Request, u *stor
 }
 
 func (s *Server) handleStories(w http.ResponseWriter, r *http.Request, u *store.User) {
-	rows, err := s.db.Query(`SELECT id, title, COALESCE(level,'入门'), COALESCE(read_seconds,120),
-		COALESCE(content,'[]'), COALESCE(questions,'[]'), COALESCE(ref_answer,''), COALESCE(category_id,0)
-		FROM stories WHERE enabled=1 ORDER BY sort, id`)
+	rows, err := s.db.Query(`SELECT s.id, s.title, COALESCE(s.level,'入门'), COALESCE(s.read_seconds,120),
+		COALESCE(s.content,'[]'), COALESCE(s.questions,'[]'), COALESCE(s.ref_answer,''), COALESCE(s.category_id,0), COALESCE(c.name,'')
+		FROM stories s LEFT JOIN categories c ON c.id = s.category_id
+		WHERE s.enabled=1 ORDER BY s.sort, s.id`)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -695,9 +698,10 @@ func (s *Server) handleStoryByID(w http.ResponseWriter, r *http.Request, u *stor
 		httpx.Error(w, http.StatusBadRequest, "bad_id", "无效的故事 id")
 		return
 	}
-	st, err := scanStory(s.db.QueryRow(`SELECT id, title, COALESCE(level,'入门'), COALESCE(read_seconds,120),
-		COALESCE(content,'[]'), COALESCE(questions,'[]'), COALESCE(ref_answer,''), COALESCE(category_id,0)
-		FROM stories WHERE id=? AND enabled=1`, id))
+	st, err := scanStory(s.db.QueryRow(`SELECT s.id, s.title, COALESCE(s.level,'入门'), COALESCE(s.read_seconds,120),
+		COALESCE(s.content,'[]'), COALESCE(s.questions,'[]'), COALESCE(s.ref_answer,''), COALESCE(s.category_id,0), COALESCE(c.name,'')
+		FROM stories s LEFT JOIN categories c ON c.id = s.category_id
+		WHERE s.id=? AND s.enabled=1`, id))
 	if errors.Is(err, store.ErrNotFound) {
 		httpx.Error(w, http.StatusNotFound, "story_not_found", "故事不存在")
 		return

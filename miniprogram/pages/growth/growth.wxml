@@ -11,28 +11,34 @@
     <button class="btn btn-primary btn-sm mt16" bindtap="onRetry">重新加载</button>
   </view>
 
-  <!-- 门禁未激活卡（批次D）：试用用尽时成长接口 403，整页只出这张卡 -->
-  <view class="card gate-card" wx:elif="{{gate.locked}}">
+  <!-- 门禁未激活卡（批次D）：试用用尽时成长接口 403，整页只出这张卡；
+       审核联动（任务A）：review_mode / 后台隐藏会员入口时隐藏激活按钮，保留中性提示 -->
+  <view class="card gate-card" wx:elif="{{gate.locked && !gate.memberUiHidden}}">
     <view class="gate-ico">🔒</view>
     <view class="gate-title">开启表达练习</view>
     <view class="gate-desc">激活会员后解锁成长记录、打卡日历与 21 天计划</view>
     <button class="btn btn-primary gate-btn" bindtap="goActivate">激活会员</button>
+  </view>
+  <view class="card gate-card" wx:elif="{{gate.locked && gate.memberUiHidden}}">
+    <view class="gate-ico">🔒</view>
+    <view class="gate-title">成长记录暂不可用</view>
+    <view class="gate-desc">当前无法查看成长数据，请稍后再试</view>
   </view>
 
   <block wx:elif="{{!loading || hasData}}">
     <!-- 已有内容、这次刷新失败：顶部轻提示 -->
     <view class="notice" wx:if="{{failed}}" bindtap="onRetry">刷新失败，显示的可能不是最新 · 点击重试</view>
 
-    <!-- 试用余量轻提示（门禁开 + 未激活 + 还有免费次数）：内容照常放行 -->
-    <view class="trial-tip" wx:if="{{gate.showTrial}}">新用户福利：还剩 {{gate.trialLeft}} 次免费 AI 点评 · <text class="trial-link" bindtap="goActivate">激活会员不限次</text></view>
+    <!-- 试用余量轻提示（门禁开 + 未激活 + 还有免费次数）：内容照常放行；审核联动时隐藏 -->
+    <view class="trial-tip" wx:if="{{gate.showTrial && !gate.memberUiHidden}}">新用户福利：还剩 {{gate.trialLeft}} 次免费 AI 点评 · <text class="trial-link" bindtap="goActivate">激活会员不限次</text></view>
 
     <view class="hero">
       <view class="astro">
         <view class="ar ar1"></view><view class="ar ar2"></view><view class="ar ar3"></view><view class="ar ar4"></view>
       </view>
       <view class="hero-overline">你的表达训练轨迹</view>
-      <view class="hero-title">{{streak > 0 ? '坚持 ' + streak + ' 天，每次开口都算数' : '今天开口，每次都算数'}}</view>
-      <view class="hero-sub">{{streak > 0 ? '连续打卡 ' + streak + ' 天 · ' : ''}}完成练习 {{totalRounds}} 轮</view>
+      <view class="hero-title">坚持 {{streak}} 天，每次开口都算数</view>
+      <view class="hero-sub">连续打卡 {{streak}} 天 · 完成练习 {{totalRounds}} 轮</view>
     </view>
 
     <!-- 21 天计划 -->
@@ -45,11 +51,11 @@
       <view class="plan-end plan-cta">开始 ›</view>
     </view>
 
-    <!-- 三指标 -->
+    <!-- 三指标（2026-12-10 对齐审计：demo 逐字 label） -->
     <view class="card metrics">
       <view class="metric">
         <view class="metric-num">{{streak}}</view>
-        <view class="metric-label">连续打卡</view>
+        <view class="metric-label">连续天数</view>
       </view>
       <view class="metric-line"></view>
       <view class="metric">
@@ -59,7 +65,7 @@
       <view class="metric-line"></view>
       <view class="metric">
         <view class="metric-num metric-orange">{{avgScore}}</view>
-        <view class="metric-label">平均分</view>
+        <view class="metric-label">平均参考分</view>
       </view>
     </view>
 

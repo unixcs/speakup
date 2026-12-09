@@ -176,20 +176,24 @@ Page({
       })
   },
 
-  // 门禁态派生字段：wxml 只看 locked/showTrial，不直接比数字
+  // 门禁态派生字段：wxml 只看 locked/showTrial/memberUiHidden，不直接比数字
   // locked = 门禁开 && 未激活 && 试用用尽（此时内容接口 403，页面只剩未激活卡）
   // showTrial = 门禁开 && 未激活 && 还有试用余量（内容照常放行，只挂轻提示）
+  // memberUiHidden = 2026-12-10 审核联动（任务A）：review_mode 开启，或后台手动关「会员入口显示」，
+  //   小程序隐藏所有会员/付费相关 UI（门禁卡、激活按钮、试用余量、会员徽章）；老后端无该字段视为显示
   gateView(gate) {
     const g = gate || {}
     const enabled = !!g.gate_enabled
     const activated = !!g.activated
     const total = Number(g.free_trial_total || 0)
     const left = Math.max(0, Number(g.free_trial_left || 0))
+    const memberUiHidden = !!g.review_mode || g.member_ui_visible === false
     return {
       enabled: enabled,
       activated: activated,
       locked: enabled && !activated && left <= 0,
       showTrial: enabled && !activated && left > 0,
+      memberUiHidden: memberUiHidden,
       trialLeft: left,
       trialTotal: total
     }
@@ -235,9 +239,12 @@ Page({
       if (seen[name] || !counts[name]) return
       seen[name] = true
       const meta = CAT_META[name] || {}
+      // 2026-12-10 对齐审计：场景卡两行痛点文案以 copy.SCENE_COPY 为准（demo bank line1/line2 逐字），
+      // 后端 description（原「场景大类（网站 xx）」占位文案）不再露出
+      const hook = (copy.SCENE_COPY[name] || {}).hooks || description || '对方先开口，你来接话'
       sceneCats.push({
         name: name,
-        description: description || '对方先开口，你来接话',
+        description: hook,
         iconSvg: icons.ICONS[iconKey || meta.icon] || icons.ICONS[CAT_ICON_FALLBACK[0]] || ''
       })
     }

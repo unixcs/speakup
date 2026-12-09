@@ -1,4 +1,22 @@
 <view class="page">
+  <!-- 2026-12-10 对齐审计：深绿 hero 大卡（demo bank 页 1:1：overline/标题/副题 + 题库数量/表达建议双格） -->
+  <view class="bank-hero" wx:if="{{!loading && !failed}}">
+    <view class="bank-hero-deco">✳</view>
+    <view class="bank-hero-overline">{{hero.overline}}</view>
+    <view class="bank-hero-title">{{hero.title}}</view>
+    <view class="bank-hero-sub">{{hero.sub}}</view>
+    <view class="bank-hero-stats">
+      <view class="bank-hero-stat">
+        <view class="bank-hero-stat-label">题库数量</view>
+        <view class="bank-hero-stat-value">{{hero.count}} 题</view>
+      </view>
+      <view class="bank-hero-stat">
+        <view class="bank-hero-stat-label">表达建议</view>
+        <view class="bank-hero-stat-value">{{hero.advice}}</view>
+      </view>
+    </view>
+  </view>
+
   <!-- 随机一题条：轻量白卡 + 主色胶囊 -->
   <view class="bank-split">
     <view class="bank-split-main">
@@ -55,11 +73,12 @@
   <!-- 题卡列表：左对齐白卡（题干 + 简述 + 小类目/已练 tiny 标记） -->
   <view class="scene-list" wx:if="{{shown.length}}">
     <view class="scene-row" wx:for="{{shown}}" wx:key="id" data-id="{{item.id}}" bindtap="tapScene">
+      <view class="row-no">{{item.no}}</view>
       <view class="row-main">
         <view class="row-title">{{item.title}}</view>
         <view class="row-preview" wx:if="{{item.preview}}">{{item.preview}}</view>
         <view class="row-meta" wx:if="{{item.category || item.done}}">
-          <text class="row-cat" wx:if="{{showCat && item.category}}">{{item.category}}</text>
+          <text class="row-cat" wx:if="{{item.category}}">{{item.category}}</text>
           <text class="row-done" wx:if="{{item.done}}">已练</text>
         </view>
       </view>
