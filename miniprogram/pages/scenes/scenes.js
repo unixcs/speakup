@@ -150,7 +150,7 @@ Page({
         rootCats: rootCats,
         rootId: rootId,
         hero: {
-          overline: '场景模拟 · ' + catLabel,
+          overline: '场景模拟 · ' + cat,
           title: heroMeta.heroTitle || heroFallback.title,
           sub: heroMeta.heroSub || heroFallback.sub,
           count: list.length,
