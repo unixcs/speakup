@@ -67,7 +67,7 @@
 
   <!-- 结果计数：只在筛选/搜索生效时显示（不再重复列总题数/已练数） -->
   <view class="list-summary" wx:if="{{!loading && !failed && (query || status !== 'all')}}">
-    <text class="list-count">共 {{shown.length}} 题</text>
+    <text class="list-count">共 {{shownTotal || shown.length}} 题{{shownTruncated ? '（当前显示前 100，输入关键词缩小范围）' : ''}}</text>
   </view>
 
   <!-- 题卡列表：左对齐白卡（题干 + 简述 + 小类目/已练 tiny 标记） -->

@@ -1020,9 +1020,12 @@
     state.homeTopic = topic;
     var modules = null; // 八卡由 PRAC_MODULES 正本驱动（home.modules 接口字段保留兼容）
     void modules;
+    // 审查 S1：/v1/home 不再下发场景全量（scene_counts 计数代替），demo 场景池走 loadScenes
     var scenes = asArray(home.scenes);
-    if (scenes.length) state.scenes = scenes;
-    var sceneTotal = scenes.length;
+    var sceneTotal = 0;
+    if (home.scene_counts) {
+      Object.keys(home.scene_counts).forEach(function (k) { sceneTotal += home.scene_counts[k]; });
+    }
     var banner = home.member_banner || {};
     var streak = Number(home.streak) || 0;
     var freeLeft = banner.free_remaining == null ? 1 : banner.free_remaining;

@@ -216,15 +216,22 @@ Page({
           (s.category || '').toLowerCase().indexOf(query) >= 0
       )
     }
+    this._shownTotal = shown.length
+    // 性能（第 5 轮 S2）：600 行全量 setData 每键 100-150KB、首开 600 节点重建。
+    // 截断前 100 条 + 底部提示，用户靠搜索不靠滑；输入再加 250ms debounce。
+    const LIMIT = 100
+    const rows = shown.slice(0, LIMIT).map((s) => ({
+      id: s.id,
+      no: s.no || 0,
+      title: s.title,
+      preview: s.preview,
+      category: s.category,
+      done: s.done
+    }))
     this.setData({
-      shown: shown.map((s) => ({
-        id: s.id,
-        no: s.no || 0,
-        title: s.title,
-        preview: s.preview,
-        category: s.category,
-        done: s.done
-      }))
+      shown: rows,
+      shownTotal: this._shownTotal,
+      shownTruncated: shown.length > LIMIT
     })
   },
 
@@ -234,9 +241,16 @@ Page({
     this.setData({ status: status }, () => this.apply())
   },
 
-  // 搜索实时过滤（输入即过滤）；不保存搜索历史
+  // 搜索实时过滤（输入即过滤）；不保存搜索历史。
+  // 250ms debounce（审查 S2）：大题库每键全量重建太重，停顿后一次算。
   onSearch(e) {
-    this.setData({ query: e.detail.value || '' }, () => this.apply())
+    this.setData({ query: e.detail.value || '' })
+    if (this._searchTimer) clearTimeout(this._searchTimer)
+    this._searchTimer = setTimeout(() => this.apply(), 250)
+  },
+
+  onUnload() {
+    if (this._searchTimer) clearTimeout(this._searchTimer)
   },
 
   onSearchTap() {

@@ -235,16 +235,14 @@ Page({
     const streak = Number(home.streak || 0)
 
     // 场景宫格：大类（两行无标点文案在库）+ 线性图标
-    const scenes = home.scenes || []
+    // 性能（第 5 轮 S1）：服务端不再全量下发场景，只回每类计数 scene_counts
     const counts = {}
     const order = []
-    for (let i = 0; i < scenes.length; i++) {
-      const c = scenes[i].category || '其他场景'
-      if (!counts[c]) {
-        counts[c] = 0
-        order.push(c)
-      }
-      counts[c] += 1
+    const sceneCounts = home.scene_counts || {}
+    for (const c in sceneCounts) {
+      const name = c || '其他场景'
+      counts[name] = Number(sceneCounts[c]) || 0
+      order.push(name)
     }
     // 龙哥需求 11：服务端 new_modules（新题模块键列表）→ New 徽标 + 点击上报基准
     this._newSet = new Set(home.new_modules || [])

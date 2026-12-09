@@ -168,7 +168,10 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request, u *store.Use
 		s.writeErr(w, err)
 		return
 	}
-	scenes, err := s.enabledScenes()
+	// 性能（第 5 轮 S1）：home 原本全量下发 600 条场景（含 tips/ref_answer，350-500KB），
+	// 客户端只用它数每类个数。改为一条 GROUP BY 计数（scene_counts），响应降到 ~5KB。
+	// demo 站场景池改走 /v1/scenes（loadScenes 已存在）。题库页/准备页不受影响。
+	sceneCounts, err := s.sceneCountsByCategory()
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -212,7 +215,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request, u *store.Use
 			{"key": "topic", "title": "随机话题", "description": "就一个话题开口说 1–3 分钟"},
 			{"key": "story", "title": "复述总结", "description": "读完故事，用自己的话复述"},
 		},
-		"scenes":           scenes,
+		"scene_counts":     sceneCounts,
 		"scene_categories": sceneCats,
 		"new_modules":      newModules,
 		"member_banner": map[string]any{
@@ -540,6 +543,26 @@ func (s *Server) dailyTopic() (*topicView, error) {
 	t.RefAnswer = "" // don't leak reference answers on the home card
 	return &t, nil
 }
+// sceneCountsByCategory：启用场景按大类计数（审查 S1：home 只需要个数）。
+func (s *Server) sceneCountsByCategory() (map[string]int, error) {
+	rows, err := s.db.Query(`SELECT COALESCE(category,''), COUNT(*) FROM scenes
+		WHERE enabled=1 GROUP BY COALESCE(category,'')`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]int)
+	for rows.Next() {
+		var c string
+		var n int
+		if err := rows.Scan(&c, &n); err != nil {
+			return nil, err
+		}
+		out[c] = n
+	}
+	return out, rows.Err()
+}
+
 func (s *Server) enabledScenes() ([]sceneView, error) {
 	rows, err := s.db.Query(`SELECT id, title, description, COALESCE(opener,''), COALESCE(category,''), COALESCE(tips,'[]'), COALESCE(ref_answer,''),
 		COALESCE(category_id,0), COALESCE(sub_category_id,0)

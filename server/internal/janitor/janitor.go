@@ -27,6 +27,10 @@ const (
 	// 会话内可看，离开不可恢复）。窗口之后即作废 + 清音频/报告，避免数据残留。48h 足够
 	// 覆盖“推后台几小时后回来报告页还在栈里”的场景，同时不长期占用存储。
 	pendingGrace = 48 * time.Hour
+	// deadRoundGrace 是废弃轮次（void/failed，committed=0）的落库保留窗口（审查第5轮 A3：
+	// rounds 原先只增不删，每行带 1-4KB 快照，千级用户一年 1.5M 行/2-5GB）。90 天留足
+	// 客服排查窗口，之后物理删除；索引 ix_rounds_status_upd 覆盖本查询。
+	deadRoundGrace = 90 * 24 * time.Hour
 )
 
 // Start runs one sweep immediately and then every interval until ctx is done.
@@ -61,6 +65,16 @@ func StartWith(ctx context.Context, db *sql.DB, audioDir string, interval, stale
 			log.Printf("janitor: pending sweep: %v", perr)
 		} else if n2 > 0 {
 			log.Printf("janitor: voided %d uncommitted report round(s)", n2)
+		}
+		if n3, derr := SweepDeadRounds(db, deadRoundGrace); derr != nil {
+			log.Printf("janitor: dead-round sweep: %v", derr)
+		} else if n3 > 0 {
+			log.Printf("janitor: pruned %d dead round(s)", n3)
+		}
+		if n4, uerr := SweepStaleUserDaily(db); uerr != nil {
+			log.Printf("janitor: user_daily sweep: %v", uerr)
+		} else if n4 > 0 {
+			log.Printf("janitor: pruned %d stale user_daily row(s)", n4)
 		}
 	}
 	sweep()
@@ -181,6 +195,36 @@ func SweepPending(db *sql.DB, grace time.Duration) (int, error) {
 			return int(n), derr
 		}
 	}
+	return int(n), nil
+}
+
+// SweepDeadRounds 物理删除废弃轮次（审查第 5 轮 A3）：void/failed 且未打卡的行带
+// topic_snapshot/transcript 常驻膨胀；committed=1 的历史轮不动（成长记录）。
+func SweepDeadRounds(db *sql.DB, grace time.Duration) (int, error) {
+	threshold := store.FormatUTC(time.Now().Add(-grace))
+	// 先回收残留报告（正常路径 SweepPending 已删，这里兜底 failed 态）
+	if _, err := db.Exec(`DELETE FROM reports WHERE round_id IN
+		(SELECT id FROM rounds WHERE status IN ('void','failed') AND committed=0 AND updated_at < ?)`, threshold); err != nil {
+		return 0, err
+	}
+	res, err := db.Exec(`DELETE FROM rounds
+		WHERE status IN ('void','failed') AND committed=0 AND updated_at < ?`, threshold)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+// SweepStaleUserDaily 清过期用户日推荐行（user_daily 每用户每日 1 行只增不删，
+// 与 rounds 同模式）。保留当天与昨天（换题「结果保持到再次换题或次日」语义）。
+func SweepStaleUserDaily(db *sql.DB) (int, error) {
+	today := store.Today()
+	res, err := db.Exec(`DELETE FROM user_daily WHERE pick_date < date(?, '-1 day')`, today)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
 	return int(n), nil
 }
 
