@@ -12,13 +12,16 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/speakup/server/internal/asr"
 	"github.com/speakup/server/internal/auth"
 	"github.com/speakup/server/internal/config"
 	"github.com/speakup/server/internal/httpx"
 	"github.com/speakup/server/internal/review"
+	"github.com/speakup/server/internal/settings"
 	"github.com/speakup/server/internal/store"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Server holds every dependency used by the HTTP handlers.
@@ -106,87 +109,97 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 	mux.HandleFunc("GET /v1/growth/encouragement/next", s.withUser(s.handleEncouragement))
 	mux.HandleFunc("POST /v1/member/redeem", s.withUser(s.handleRedeem))
 	mux.HandleFunc("POST /v1/subscriptions", s.withUser(s.handleSubscription))
-
-	// Admin
-	mux.HandleFunc("POST /admin/api/login", s.handleAdminLogin)
-	mux.HandleFunc("GET /admin/api/stats", s.withAdmin(s.handleAdminStats))
-	mux.HandleFunc("GET /admin/api/reconcile", s.withAdmin(s.handleAdminReconcile))
-	mux.HandleFunc("GET /admin/api/users", s.withAdmin(s.handleAdminUsers))
-	mux.HandleFunc("GET /admin/api/rounds", s.withAdmin(s.handleAdminRounds))
-	mux.HandleFunc("GET /admin/api/topics", s.withAdmin(s.handleAdminTopics))
-	mux.HandleFunc("POST /admin/api/topics", s.withAdmin(s.handleAdminTopics))
-	mux.HandleFunc("PUT /admin/api/topics/{id}", s.withAdmin(s.handleAdminTopics))
-	mux.HandleFunc("DELETE /admin/api/topics/{id}", s.withAdmin(s.handleAdminTopics))
-	mux.HandleFunc("GET /admin/api/stories", s.withAdmin(s.handleAdminStories))
-	mux.HandleFunc("POST /admin/api/stories", s.withAdmin(s.handleAdminStories))
-	mux.HandleFunc("PUT /admin/api/stories/{id}", s.withAdmin(s.handleAdminStories))
-	mux.HandleFunc("DELETE /admin/api/stories/{id}", s.withAdmin(s.handleAdminStories))
-	mux.HandleFunc("GET /admin/api/scenes", s.withAdmin(s.handleAdminScenes))
-	mux.HandleFunc("POST /admin/api/scenes", s.withAdmin(s.handleAdminScenes))
-	mux.HandleFunc("PUT /admin/api/scenes/{id}", s.withAdmin(s.handleAdminScenes))
-	// 批5 PRD §9：题目复制（批量建题）；草稿流走 PUT publish_draft/discard_draft 动作，不加新路由
-	mux.HandleFunc("POST /admin/api/{table}/{id}/copy", s.withAdmin(s.handleAdminCopy))
-	mux.HandleFunc("DELETE /admin/api/scenes/{id}", s.withAdmin(s.handleAdminScenes))
+	mux.HandleFunc("POST /v1/modules/visit", s.withUser(s.handleModuleVisit))
+	mux.HandleFunc("POST /v1/materials/check", s.withUser(s.handleMaterialCheck))
 	mux.HandleFunc("GET /v1/scene-categories", s.withUser(s.withGate(s.handleSceneCategories)))
 	mux.HandleFunc("GET /v1/categories", s.withUser(s.withGate(s.handleCategories)))
-	mux.HandleFunc("GET /admin/api/scene-categories", s.withAdmin(s.handleAdminSceneCategories))
-	mux.HandleFunc("POST /admin/api/scene-categories", s.withAdmin(s.handleAdminSceneCategories))
-	mux.HandleFunc("PUT /admin/api/scene-categories/{id}", s.withAdmin(s.handleAdminSceneCategories))
-	mux.HandleFunc("DELETE /admin/api/scene-categories/{id}", s.withAdmin(s.handleAdminSceneCategories))
+
+	// Admin：独立 adminMux + 前缀变量（主人需求 3，隐藏路径）。生产部署 ADMIN_PATH=/admin-<随机串>，
+	// 未配置前缀一律 404 落 demo SPA（不暴露后台存在）。内部相对路径 /api/...，逐条对照旧表迁移。
+	prefix := s.cfg.AdminPath
+	if prefix == "" {
+		prefix = "/admin" // 零值 config（测试）防御：空 pattern 会让 ServeMux panic
+	}
+	adminMux := http.NewServeMux()
+	adminMux.HandleFunc("POST /api/login", s.handleAdminLogin)
+	adminMux.HandleFunc("PUT /api/password", s.withAdmin(s.handleAdminPassword))
+	adminMux.HandleFunc("GET /api/stats", s.withAdmin(s.handleAdminStats))
+	adminMux.HandleFunc("GET /api/reconcile", s.withAdmin(s.handleAdminReconcile))
+	adminMux.HandleFunc("GET /api/users", s.withAdmin(s.handleAdminUsers))
+	adminMux.HandleFunc("GET /api/rounds", s.withAdmin(s.handleAdminRounds))
+	adminMux.HandleFunc("GET /api/topics", s.withAdmin(s.handleAdminTopics))
+	adminMux.HandleFunc("POST /api/topics", s.withAdmin(s.handleAdminTopics))
+	adminMux.HandleFunc("PUT /api/topics/{id}", s.withAdmin(s.handleAdminTopics))
+	adminMux.HandleFunc("DELETE /api/topics/{id}", s.withAdmin(s.handleAdminTopics))
+	adminMux.HandleFunc("GET /api/stories", s.withAdmin(s.handleAdminStories))
+	adminMux.HandleFunc("POST /api/stories", s.withAdmin(s.handleAdminStories))
+	adminMux.HandleFunc("PUT /api/stories/{id}", s.withAdmin(s.handleAdminStories))
+	adminMux.HandleFunc("DELETE /api/stories/{id}", s.withAdmin(s.handleAdminStories))
+	adminMux.HandleFunc("GET /api/scenes", s.withAdmin(s.handleAdminScenes))
+	adminMux.HandleFunc("POST /api/scenes", s.withAdmin(s.handleAdminScenes))
+	adminMux.HandleFunc("PUT /api/scenes/{id}", s.withAdmin(s.handleAdminScenes))
+	// 批5 PRD §9：题目复制（批量建题）；草稿流走 PUT publish_draft/discard_draft 动作，不加新路由
+	adminMux.HandleFunc("POST /api/{table}/{id}/copy", s.withAdmin(s.handleAdminCopy))
+	adminMux.HandleFunc("DELETE /api/scenes/{id}", s.withAdmin(s.handleAdminScenes))
+	adminMux.HandleFunc("GET /api/scene-categories", s.withAdmin(s.handleAdminSceneCategories))
+	adminMux.HandleFunc("POST /api/scene-categories", s.withAdmin(s.handleAdminSceneCategories))
+	adminMux.HandleFunc("PUT /api/scene-categories/{id}", s.withAdmin(s.handleAdminSceneCategories))
+	adminMux.HandleFunc("DELETE /api/scene-categories/{id}", s.withAdmin(s.handleAdminSceneCategories))
 	// 批3 PRD §3/§9：小类目通用 CRUD（三库，每库≤10，删前迁移）
-	mux.HandleFunc("GET /admin/api/categories", s.withAdmin(s.handleAdminCategories))
-	mux.HandleFunc("POST /admin/api/categories", s.withAdmin(s.handleAdminCategories))
-	mux.HandleFunc("PUT /admin/api/categories/{id}", s.withAdmin(s.handleAdminCategories))
-	mux.HandleFunc("DELETE /admin/api/categories/{id}", s.withAdmin(s.handleAdminCategories))
+	adminMux.HandleFunc("GET /api/categories", s.withAdmin(s.handleAdminCategories))
+	adminMux.HandleFunc("POST /api/categories", s.withAdmin(s.handleAdminCategories))
+	adminMux.HandleFunc("PUT /api/categories/{id}", s.withAdmin(s.handleAdminCategories))
+	adminMux.HandleFunc("DELETE /api/categories/{id}", s.withAdmin(s.handleAdminCategories))
 	// 批4 PRD §9：今日推荐专属题池管理
-	mux.HandleFunc("GET /admin/api/daily-pool", s.withAdmin(s.handleAdminDailyPool))
-	mux.HandleFunc("POST /admin/api/daily-pool", s.withAdmin(s.handleAdminDailyPool))
-	mux.HandleFunc("DELETE /admin/api/daily-pool/{id}", s.withAdmin(s.handleAdminDailyPool))
-	mux.HandleFunc("GET /admin/api/templates", s.withAdmin(s.handleAdminTemplates))
-	mux.HandleFunc("POST /admin/api/templates", s.withAdmin(s.handleAdminTemplates))
-	mux.HandleFunc("PUT /admin/api/templates/{id}", s.withAdmin(s.handleAdminTemplates))
-	mux.HandleFunc("DELETE /admin/api/templates/{id}", s.withAdmin(s.handleAdminTemplates))
-	mux.HandleFunc("POST /admin/api/codes/generate", s.withAdmin(s.handleAdminCodeGenerate))
-	mux.HandleFunc("GET /admin/api/codes", s.withAdmin(s.handleAdminCodes))
+	adminMux.HandleFunc("GET /api/daily-pool", s.withAdmin(s.handleAdminDailyPool))
+	adminMux.HandleFunc("POST /api/daily-pool", s.withAdmin(s.handleAdminDailyPool))
+	adminMux.HandleFunc("DELETE /api/daily-pool/{id}", s.withAdmin(s.handleAdminDailyPool))
+	adminMux.HandleFunc("GET /api/templates", s.withAdmin(s.handleAdminTemplates))
+	adminMux.HandleFunc("POST /api/templates", s.withAdmin(s.handleAdminTemplates))
+	adminMux.HandleFunc("PUT /api/templates/{id}", s.withAdmin(s.handleAdminTemplates))
+	adminMux.HandleFunc("DELETE /api/templates/{id}", s.withAdmin(s.handleAdminTemplates))
+	adminMux.HandleFunc("POST /api/codes/generate", s.withAdmin(s.handleAdminCodeGenerate))
+	adminMux.HandleFunc("GET /api/codes", s.withAdmin(s.handleAdminCodes))
 
 	// 批次D：审核与门禁面板——三开关 + 免费试用次数（D1/D3/D4）
-	mux.HandleFunc("GET /admin/api/settings", s.withAdmin(s.handleAdminSettingsGet))
-	mux.HandleFunc("PUT /admin/api/settings", s.withAdmin(s.handleAdminSettingsPut))
+	adminMux.HandleFunc("GET /api/settings", s.withAdmin(s.handleAdminSettingsGet))
+	adminMux.HandleFunc("PUT /api/settings", s.withAdmin(s.handleAdminSettingsPut))
 
 	// 商家后台 P0 四件套（2026-12-02）：用户下钻 / 抽检台 / 额度看板 / 每日精选
-	mux.HandleFunc("GET /admin/api/users/{id}", s.withAdmin(s.handleAdminUserByID))
+	adminMux.HandleFunc("GET /api/users/{id}", s.withAdmin(s.handleAdminUserByID))
 	// 订阅与次数管理（2026-12-10）：月卡/年卡/自定义天数/自定义次数/撤销会员
-	mux.HandleFunc("PATCH /admin/api/users/{id}", s.withAdmin(s.handleAdminUserUpdate))
-	mux.HandleFunc("GET /admin/api/audit/rounds", s.withAdmin(s.handleAdminAuditRounds))
-	mux.HandleFunc("PUT /admin/api/rounds/{id}/flag", s.withAdmin(s.handleAdminRoundFlag))
-	mux.HandleFunc("GET /admin/api/quota-stats", s.withAdmin(s.handleAdminQuotaStats))
-	mux.HandleFunc("GET /admin/api/daily-picks", s.withAdmin(s.handleAdminDailyPicks))
-	mux.HandleFunc("POST /admin/api/daily-picks", s.withAdmin(s.handleAdminDailyPicks))
-	mux.HandleFunc("PUT /admin/api/daily-picks/{id}", s.withAdmin(s.handleAdminDailyPickByID))
-	mux.HandleFunc("DELETE /admin/api/daily-picks/{id}", s.withAdmin(s.handleAdminDailyPickByID))
+	adminMux.HandleFunc("PATCH /api/users/{id}", s.withAdmin(s.handleAdminUserUpdate))
+	adminMux.HandleFunc("GET /api/audit/rounds", s.withAdmin(s.handleAdminAuditRounds))
+	adminMux.HandleFunc("PUT /api/rounds/{id}/flag", s.withAdmin(s.handleAdminRoundFlag))
+	adminMux.HandleFunc("GET /api/quota-stats", s.withAdmin(s.handleAdminQuotaStats))
+	adminMux.HandleFunc("GET /api/daily-picks", s.withAdmin(s.handleAdminDailyPicks))
+	adminMux.HandleFunc("POST /api/daily-picks", s.withAdmin(s.handleAdminDailyPicks))
+	adminMux.HandleFunc("PUT /api/daily-picks/{id}", s.withAdmin(s.handleAdminDailyPickByID))
+	adminMux.HandleFunc("DELETE /api/daily-picks/{id}", s.withAdmin(s.handleAdminDailyPickByID))
 
 	// JSON 404 for unknown API paths (more specific than the static handlers).
 	mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
 	})
-	mux.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {
+	// Admin API 未知路径一律 JSON 404（含无尾斜杠形态，避免落到 demo SPA 返 200 HTML）。
+	adminMux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
 	})
-	// /admin/api without the trailing slash must 404 as JSON too, instead of
-	// falling through to the admin SPA fallback.
-	mux.HandleFunc("/admin/api", func(w http.ResponseWriter, r *http.Request) {
+	adminMux.HandleFunc("/api", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
 	})
+	mux.Handle(prefix+"/api/", http.StripPrefix(prefix, adminMux))
+	mux.Handle(prefix+"/api", http.StripPrefix(prefix, adminMux))
 
 	// Embedded static apps.
 	if demoFS != nil {
 		mux.Handle("/", staticHeaders(spaHandler(demoFS, ""), "SAMEORIGIN"))
 	}
 	if adminFS != nil {
-		mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, "/admin/", http.StatusFound)
+		mux.HandleFunc("GET "+prefix, func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, prefix+"/", http.StatusFound)
 		})
-		mux.Handle("/admin/", staticHeaders(spaHandler(adminFS, "/admin"), "DENY"))
+		mux.Handle(prefix+"/", staticHeaders(spaHandler(adminFS, prefix), "DENY"))
 	}
 
 	return recoverMW(mux)
@@ -409,4 +422,49 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"token": token})
+}
+
+// handleAdminPassword 后台改密码（主人需求 3）：验旧密码 → bcrypt 新密码写 settings →
+// 热更新 auth 内哈希 → 吊销全部后台会话（含当前请求的，前端需立即跳登录页）。
+// 破窗：DELETE FROM settings WHERE key='admin_password_hash' 后重启回 env 引导密码。
+func (s *Server) handleAdminPassword(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		OldPassword string `json:"old_password"`
+		NewPassword string `json:"new_password"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	old := strings.TrimSpace(req.OldPassword)
+	next := req.NewPassword
+	if old == "" || next == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "请填写旧密码和新密码")
+		return
+	}
+	if old == next {
+		httpx.Error(w, http.StatusBadRequest, "same_password", "新密码不能与旧密码相同")
+		return
+	}
+	if utf8.RuneCountInString(next) < 10 || utf8.RuneCountInString(next) > 64 {
+		httpx.Error(w, http.StatusBadRequest, "weak_password", "新密码长度需为 10–64 位")
+		return
+	}
+	// 验旧密码：直接走 compareAdminPassword（不消耗登录限流窗口）
+	if err := s.auth.CompareAdminPassword(old); err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "bad_password", "旧密码错误")
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "服务暂时不可用")
+		return
+	}
+	if err := settings.Set(s.db, "admin_password_hash", string(hash)); err != nil {
+		log.Printf("api: save admin password hash: %v", err)
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "服务暂时不可用")
+		return
+	}
+	s.auth.SetAdminDBHash(hash)
+	s.auth.RevokeAdminTokens()
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "密码已修改，请重新登录"})
 }

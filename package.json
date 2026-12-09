@@ -1,5 +1,26 @@
 {
   "dependencies": {
     "miniprogram-automator": "^0.13.0"
-  }
+  },
+  "name": "speakup",
+  "version": "1.0.0",
+  "description": "Go 单二进制后端 + 原生微信小程序 + H5 演示站 + 商家后台。需求正本 docs/PRD.md，接口 docs/API.md，库表 docs/SCHEMA.sql，施工规范 docs/ARCHITECTURE.md。验收晨报 docs/DELIVERY.md。",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/unixcs/speakup.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/unixcs/speakup/issues"
+  },
+  "homepage": "https://github.com/unixcs/speakup#readme"
 }

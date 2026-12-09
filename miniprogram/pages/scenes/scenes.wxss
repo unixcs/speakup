@@ -152,13 +152,15 @@ page {
   margin-top: 4rpx;
 }
 
+/* 龙哥需求 8（2026-12-10）：场景列表卡紧凑化——间距收紧、预览一行，
+ * 与题库页 story-card 同一口径 */
 .scene-row {
   display: flex;
   align-items: center;
   gap: 16rpx;
   box-sizing: border-box;
-  margin-top: 14rpx;
-  padding: 24rpx 26rpx;
+  margin-top: 10rpx;
+  padding: 18rpx 22rpx;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--card);
@@ -178,10 +180,10 @@ page {
 
 .row-preview {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  margin-top: 8rpx;
+  margin-top: 6rpx;
   font-size: 24rpx;
   line-height: 1.5;
   color: var(--muted);

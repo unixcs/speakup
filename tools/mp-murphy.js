@@ -709,8 +709,8 @@ test('M10', '全站导航入口连点 ×5：栈深只 +1、无跳转失败', asy
     ['故事详情·读完了', async () => {
       await root('/pages/stories/stories')
       await tapFirst('.story-card')
-      // 2026-12-10 对齐审计：读完了先进复述准备页（demo preparing 屏），CTA 是 nav.redirect——栈深 2
-    }, '.cta-bar .btn-primary', 'pages/prep/prep', 2],
+      // 龙哥需求 6（2026-12-10）：复述独立准备页删除——读完直达录音页，nav.redirect 栈深 2
+    }, '.cta-bar .btn-primary', 'pages/record/record', 2],
     // PRD v2 批1：me 页激活码入口已删（次数规则/页内重复入口一并删除），导航用例不再覆盖
   ]
   for (const [label, prepare, sel, wantTop, depth] of entries) {
@@ -978,6 +978,19 @@ test('M30', '自选材料（PRD 2.2）：导入校验（30–800 字 / 标题 80
   di = await t.data()
   t.ok(di.importTitle.length === 80, '标题超 80 字被截到 80（实际 ' + di.importTitle.length + '）')
 
+  // 龙哥需求 12：违规材料导入预检前置——提交含违规词的正文当场提示，不进阅读页。
+  // 违规词来自服务端词表（援交/召妓类目命中），正式词表不在前端仓库维护。
+  const VIOLATION = '这篇材料里出现了援交这样的表述，用来验证导入预检能不能当场拦住违规内容不让用户读到一半才发现，凑够三十个非空白字符的门槛长度。'
+  await t.call('onImportTitle', { detail: { value: '违规材料' } })
+  await t.call('onImportArticle', { detail: { value: VIOLATION } })
+  await t.call('submitImport')
+  for (let i = 0; i < 20 && !(await t.data()).importError; i++) await sleep(200)
+  di = await t.data()
+  t.ok(
+    di.importing === true && di.importError && di.importError.indexOf('不符合平台规范') >= 0,
+    '违规材料当场提示「不符合平台规范」（实际「' + String(di.importError || '').slice(0, 30) + '」）'
+  )
+
   // 字数统计是非空白口径
   await t.call('onImportArticle', { detail: { value: M30_ARTICLE } })
   di = await t.data()
@@ -997,24 +1010,18 @@ test('M30', '自选材料（PRD 2.2）：导入校验（30–800 字 / 标题 80
   t.ok(sk.length === 1 && /先抓住核心观点/.test(sk[0].text || ''), '自选材料骨架换成提示句（无故事骨架）')
   await t.shot('m30-import-reading')
 
-  // 读完了 → 复述准备页（2026-12-10：demo preparing 屏）→ 点「跳过准备，直接开口」进录音页
+  // 读完了 → 直达录音页（龙哥需求 6，2026-12-10：复述独立准备页删除）
   await t.clearStat()
   const rp = await t.page()
   await (await rp.$('.cta-bar .btn-primary')).tap()
-  // 新页首次编译可能慢于 6s（devtools 首开 prep），放宽到 15s；打印前 5 轮实际 path 定位时序
+  // 新页首次编译可能慢于 6s（devtools 首开 record），放宽到 15s；打印前 5 轮实际 path 定位时序
   for (let i = 0; i < 75; i++) {
     const p = await t.path()
-    if (p === 'pages/prep/prep') break
+    if (p === 'pages/record/record') break
     if (i < 5 || i % 10 === 0) t.note('M30 debug path[' + i + ']=' + p)
     await sleep(200)
   }
-  t.ok((await t.path()) === 'pages/prep/prep', '读完直达复述准备页')
-  const dprep = await t.data()
-  t.ok(dprep.module === 'story' && dprep.snapshot && Number(dprep.snapshot.refId) === 0 && dprep.snapshot.custom === true, '准备页 story 模块 + 快照 refId=0 + custom')
-  const prp = await t.page()
-  await (await prp.$('.cta-bar .btn-primary')).tap() // 跳过准备，直接开口
-  for (let i = 0; i < 30 && (await t.path()) !== 'pages/record/record'; i++) await sleep(200)
-  t.ok((await t.path()) === 'pages/record/record', '跳过准备后进入录音页')
+  t.ok((await t.path()) === 'pages/record/record', '读完直达录音页（不经准备页）')
   const drec = await t.data()
   t.ok(drec.snapshot && Number(drec.snapshot.refId) === 0 && drec.snapshot.custom === true, '录音页快照 refId=0 + custom')
   for (let i = 0; i < 30; i++) {
@@ -1874,6 +1881,66 @@ test('M36', '题库导入隔离（批次F·批4口径）：大题库下首页照
   const r1 = await t.open('/pages/topic-detail/topic-detail')
   t.ok(!!r1.topic && !!r1.topic.id, '话题详情页照常出题（id=' + (r1.topic && r1.topic.id) + '）')
   await cleanupRound('topic', r1.topic && r1.topic.id)
+})
+
+test('M37', '今日推荐全链路（龙哥需求 1/3/10）：src=daily 进题目页 → 标题/文案/换题池 → 准备/录音页名称', async (t) => {
+  const d = await t.open('/pages/home/home')
+  const daily = d.dailyTopic
+  t.ok(daily && daily.id, '首页今日推荐下发（id=' + (daily && daily.id) + '）')
+  if (!daily || daily.module !== 'topic') {
+    t.note('今日推荐是 ' + ((daily && daily.module) || '无') + '（scene/story 跳对应页面），topic 分支断言跳过')
+    return
+  }
+  // src=daily 进题目页：todayMode 三件套（导航标题 json 外的页面内文案）
+  const dp = await t.open('/pages/topic-detail/topic-detail?id=' + daily.id + '&src=daily')
+  t.ok(dp.todayMode === true, 'todayMode 生效（src=daily）')
+  t.ok(dp.fixedTitle === '今天的推荐话题', '栏目标题固定「今天的推荐话题」')
+  t.ok(Number(dp.prepSeconds) === 30, '今日推荐准备仍 30 秒')
+  const p1 = await t.page()
+  const h2 = await p1.$('.page-h2')
+  t.ok(/今日推荐/.test(await h2.text()), '页面主标题「今日推荐」')
+  const over = await p1.$('.hero-overline')
+  t.ok(/今日推荐 · 每日精选/.test(await over.text()), '绿卡 overline 换今日推荐文案')
+  const sub = await p1.$('.hero-sub')
+  t.ok(/精选表达话题/.test(await sub.text()), '绿卡 sub 换今日推荐文案')
+  // 换题走专属池（服务端 user_daily 改写；可能换出 scene/story——只验证请求成功与仍在今日推荐语境）
+  await t.clearStat()
+  const change = await p1.$('.topic-change')
+  await change.tap()
+  await sleep(2000)
+  const dp2 = await (await t.page()).data()
+  if (dp2.switching === false && dp2.topic && dp2.topic.id !== daily.id) {
+    t.ok(true, '换题成功（' + daily.id + ' → ' + dp2.topic.id + '）且 todayMode 保持')
+    t.ok(dp2.fixedTitle === '今天的推荐话题', '换题后栏目标题仍是「今天的推荐话题」')
+    t.ok(Number(dp2.prepSeconds) === 30, '换题后仍 30 秒（不回落 60）')
+    const post = (await t.stat()).log.filter((u) => u.indexOf('POST /v1/content/daily/swap') >= 0)
+    t.ok(post.length >= 1, '换题走 /v1/content/daily/swap 专属池（不落 rounds，仅换 user_daily）')
+  } else {
+    t.note('换题被跳过或时序未完成（switching=' + dp2.switching + '），跳过换题断言')
+  }
+  // 链路：开始准备 → 准备页模块名「今日推荐」→ 跳过准备 → 录音页模块名「今日推荐」。
+  // 前提仍在 topic-detail（换题换出 scene/story 时页面已 redirect，链路断言只对 topic 分支成立）
+  if ((await t.path()) !== 'pages/topic-detail/topic-detail') {
+    t.note('换题换出了非 topic 模块（分流跳走），准备/录音链路断言跳过')
+    return
+  }
+  const p2 = await t.page()
+  await (await p2.$('.btn-start')).tap()
+  for (let i = 0; i < 25 && (await t.path()) !== 'pages/prep/prep'; i++) await sleep(200)
+  const dprep = await (await t.page()).data()
+  t.ok(dprep.moduleLabel === '今日推荐', '准备页模块名「今日推荐」')
+  const pp = await t.page()
+  await (await pp.$('.cta-bar .btn-primary')).tap() // 跳过准备，直接开口
+  for (let i = 0; i < 30 && (await t.path()) !== 'pages/record/record'; i++) await sleep(200)
+  const drec = await (await t.page()).data()
+  t.ok(drec.moduleLabel === '今日推荐', '录音页模块名「今日推荐」')
+  t.ok(drec.snapshot && drec.snapshot.source === 'daily', '快照带 source=daily（建轮次随请求上报）')
+  // 报告页名称断言放 M14/M31 已覆盖的报告链路之外：这里只验到录音页为止（提交链路共享，不重复扣次数）
+  await mini.evaluate(() => {
+    const s = require('utils/session.js')
+    s.clearPractice()
+  })
+  await cleanupRound('topic', drec.snapshot && drec.snapshot.refId)
 })
 
 /* ---------------- 主流程 ---------------- */

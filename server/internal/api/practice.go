@@ -305,6 +305,30 @@ func roundSource(raw string) string {
 	return ""
 }
 
+// handleMaterialCheck 导入材料违规预检（龙哥需求 12）：复用建轮次同款 checkModeration
+// （标题+正文都审），把原本录音阶段才首次出现的违规提醒提前到导入页「开始练习」处。
+// 422 的 message/category/excerpt/suggestion 与建轮次口径完全一致。
+// 网络层失败由客户端 fail-open（服务端建轮次时还有一次兜底检查）。
+func (s *Server) handleMaterialCheck(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var req struct {
+		Title   string `json:"title"`
+		Article string `json:"article"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	if v := checkModeration(req.Title, req.Article); v != nil {
+		httpx.ErrorWithDetails(w, http.StatusUnprocessableEntity, "material_violation",
+			moderationMessage(v), map[string]any{
+				"category":   v.Category,
+				"excerpt":    v.Excerpt,
+				"suggestion": v.Suggestion,
+			})
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
 func (s *Server) handleRoundCreate(w http.ResponseWriter, r *http.Request, u *store.User) {
 	if !s.createLimiter.Allow(strconv.FormatInt(u.ID, 10)) {
 		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "创建轮次过于频繁，请稍后再试")

@@ -19,13 +19,15 @@
   color: var(--text);
 }
 
+/* 龙哥需求 4（2026-12-10）：准备页首屏压缩——收紧间距与倒计时字号，
+ * 让 hero + 题目卡 + 倒计时卡一屏看全；倒计时归零自动进录音的行为不变 */
 .count-card {
   text-align: center;
-  padding: 40rpx 34rpx 44rpx;
+  padding: 20rpx 34rpx 24rpx;
 }
 
 .count-num {
-  font-size: 140rpx;
+  font-size: 104rpx;
   line-height: 1;
   font-weight: 800;
   color: var(--green);
@@ -33,11 +35,44 @@
 }
 
 .count-note {
-  margin: 26rpx auto 0;
+  margin: 12rpx auto 0;
   max-width: 560rpx;
-  font-size: 26rpx;
-  line-height: 1.7;
+  font-size: 24rpx;
+  line-height: 1.6;
   color: var(--muted);
+}
+
+/* 首屏压缩：hero 与题目卡的内边距/间距在本页收紧（app.wxss 全局值不复写其他页） */
+.hero {
+  padding: 26rpx 30rpx 28rpx;
+  margin-bottom: 4rpx;
+}
+
+.hero-title {
+  font-size: 36rpx;
+}
+
+.hero-sub {
+  margin-top: 10rpx;
+}
+
+.topic-card {
+  padding: 20rpx 26rpx 22rpx;
+}
+
+.topic-title {
+  margin-top: 14rpx;
+  font-size: 32rpx;
+}
+
+/* 龙哥需求 9：原「准备不限时」卡删除后，场景 guidance 改挂在说话人卡底部小字 */
+.scene-guidance {
+  margin-top: 16rpx;
+  padding-top: 14rpx;
+  border-top: 2rpx solid var(--line);
+  font-size: 24rpx;
+  color: var(--muted);
+  line-height: 1.65;
 }
 
 .dir {

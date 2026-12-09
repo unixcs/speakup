@@ -259,6 +259,7 @@ Page({
 
   submitImport() {
     if (this.data.importBusy) return
+    const that = this
     const title = String(this.data.importTitle || '').trim()
     const article = String(this.data.importArticle || '').trim()
     const count = countNonSpace(article)
@@ -268,14 +269,37 @@ Page({
       })
       return
     }
-    // 组快照 → cacheRef（阅读页 load 优先走缓存）→ setPractice → 阅读页（读 60s → 录音 → 报告）
-    const snap = buildCustomSnapshot(title, article)
-    session.cacheRef('story:0', snap)
-    session.setPractice(snap)
+    // 龙哥需求 12（2026-12-10）：导入预检前置——先过一遍服务端审核词表，
+    // 违规当场提示，别让用户读到一半 / 提交失败才发现内容不能练。
     this.setData({ importBusy: true })
-    nav.push('/pages/story-detail/story-detail?id=0', () => {
-      if (!this._unloaded) this.setData({ importBusy: false })
-    })
+    api
+      .materialCheck(article)
+      .catch((err) => {
+        if (err && err.code === 'material_violation') {
+          // 422：details 是 {category, excerpt, suggestion}，把类别/建议拼进提示，用户知道往哪改
+          const d = err.details || {}
+          const label = d.category ? '（' + d.category + '）' : ''
+          const sug = d.suggestion ? '建议：' + d.suggestion : '请调整后重试。'
+          that.setData({
+            importBusy: false,
+            importError: '材料' + label + '包含不符合平台规范的内容。' + sug
+          })
+          return null
+        }
+        // 预检接口不可用：不阻断导入（finish 时服务端仍会兜底），控制台留痕
+        console.warn('[stories] material check unavailable, fallback to server-side check', err)
+        return true
+      })
+      .then((pass) => {
+        if (pass !== true) return // 违规已提示 / Promise 链已结束
+        // 组快照 → cacheRef（阅读页 load 优先走缓存）→ setPractice → 阅读页（读 60s → 录音 → 报告）
+        const snap = buildCustomSnapshot(title, article)
+        session.cacheRef('story:0', snap)
+        session.setPractice(snap)
+        nav.push('/pages/story-detail/story-detail?id=0', () => {
+          if (!that._unloaded) that.setData({ importBusy: false })
+        })
+      })
   },
 
   onRetry() {

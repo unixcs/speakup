@@ -42,7 +42,9 @@ function greeting() {
   return '晚上好'
 }
 
-function enrichModules(list) {
+// 龙哥需求 11（2026-12-10）：new_modules 键集合 → 「New」徽标判定。
+// scene 的键是 'scene:<大类名>'（宫格大类逐个判）；模块卡里的 scene 入口不显示（精确到大类才有意义）。
+function enrichModules(list, newSet) {
   const out = (list || []).map((m) => {
     const key = m.module || m.key || m.name || ''
     const meta = copy.MODULE_META[key] || {}
@@ -51,7 +53,8 @@ function enrichModules(list) {
       title: m.title || meta.label || key,
       // demo 两行痛点文案优先（copy.js homeDesc = demo 逐字），后端单行 description 不再用
       desc: meta.homeDesc || m.desc || m.description || m.subtitle || '',
-      iconSvg: icons.ICONS[meta.icon || 'book'] || ''
+      iconSvg: icons.ICONS[meta.icon || 'book'] || '',
+      isNew: Boolean(newSet && newSet.has(key))
     }
   })
   // 按 MODULE_ORDER 重排（未列出的模块排在后面，且保持服务端原序）
@@ -232,6 +235,10 @@ Page({
       }
       counts[c] += 1
     }
+    // 龙哥需求 11：服务端 new_modules（新题模块键列表）→ New 徽标 + 点击上报基准
+    this._newSet = new Set(home.new_modules || [])
+    const newSet = this._newSet
+
     const catsIn = home.scene_categories || []
     const seen = {}
     const sceneCats = []
@@ -245,7 +252,8 @@ Page({
       sceneCats.push({
         name: name,
         description: hook,
-        iconSvg: icons.ICONS[iconKey || meta.icon] || icons.ICONS[CAT_ICON_FALLBACK[0]] || ''
+        iconSvg: icons.ICONS[iconKey || meta.icon] || icons.ICONS[CAT_ICON_FALLBACK[0]] || '',
+        isNew: newSet.has('scene:' + name)
       })
     }
     // 正本顺序优先（求职面试 C 位起），库里配置好的大类随后，其余按场景归组兜底
@@ -275,7 +283,7 @@ Page({
       gate: gv,
       dailyTopic: home.daily_topic || null,
       dailyTags: tagsOf(home.daily_topic),
-      modules: enrichModules(home.modules),
+      modules: enrichModules(home.modules, this._newSet),
       sceneCats: sceneCats
     })
   },
@@ -292,6 +300,16 @@ Page({
     if (!meta) {
       wx.showToast({ title: '这个模块即将上线', icon: 'none' })
       return
+    }
+    // 龙哥需求 11：进入题库 = 已经看过新题，上报基准并摘掉 New 徽标（上报失败不阻断跳转）
+    if (key === 'topic' || key === 'story') {
+      api.moduleVisit(key).catch(() => {})
+      if (this._newSet && this._newSet.has(key)) {
+        this._newSet.delete(key)
+        this.setData({
+          modules: enrichModules(this.data.modules, this._newSet)
+        })
+      }
     }
     nav.push(meta.route)
   },
@@ -315,6 +333,18 @@ Page({
 
   goSceneCat(e) {
     const cat = e.currentTarget.dataset.cat || ''
+    // 龙哥需求 11：场景大类同口径上报（键 = scene:<大类名>），摘掉该大类的 New 徽标
+    const key = 'scene:' + cat
+    if (this._newSet && this._newSet.has(key)) {
+      api.moduleVisit(key).catch(() => {})
+      this._newSet.delete(key)
+      this.setData({
+        sceneCats: (this.data.sceneCats || []).map((c) => {
+          if (c.name !== cat) return c
+          return Object.assign({}, c, { isNew: false })
+        })
+      })
+    }
     nav.push('/pages/scenes/scenes?cat=' + encodeURIComponent(cat))
   },
 

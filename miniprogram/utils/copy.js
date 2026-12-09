@@ -106,9 +106,7 @@ const SCENE_COPY = {
 // 场景题库 hero 兜底（大类没配文案时）
 const SCENE_HERO_FALLBACK = { title: '练习真实场景中的表达', sub: '挑一道题，练习清楚回应' }
 
-// 复述·独立准备页（demo preparing 屏）：30 秒自动进录音 + 固定切入点三行
-const RETELL_PREP_SECONDS = 30
-const RETELL_ENTRY = ['交代发生了什么', '讲清两条关键信息', '用一句话收尾']
+// 复述·独立准备页已删除（龙哥需求 6，2026-12-10）：阅读页读后直达录音，此组常量退役
 
 // 准备页「脑袋空白时的展开方向」
 const PREP_DIRECTIONS = [
@@ -116,12 +114,6 @@ const PREP_DIRECTIONS = [
   '为什么会有这样的情况',
   '可以怎么办',
   '给我的感受是什么'
-]
-
-const STORY_PREP_TIPS = [
-  '先讲清人物、冲突，再说行动和结局',
-  '试着用自己的话，不要背原文',
-  '最后补一句这个故事说明了什么'
 ]
 
 const PREP_TIPS = {
@@ -148,11 +140,8 @@ module.exports = {
   HERO_COPY,
   SCENE_COPY,
   SCENE_HERO_FALLBACK,
-  RETELL_PREP_SECONDS,
-  RETELL_ENTRY,
   PREP_DIRECTIONS,
   PREP_TIPS,
-  STORY_PREP_TIPS,
   QUOTA_RULES,
   QUOTA_SHORT,
   REMIND_TIP

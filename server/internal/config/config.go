@@ -22,6 +22,9 @@ type Config struct {
 	WXAppID       string
 	WXSecret      string
 	MockAI        bool
+	// AdminPath 后台 SPA 与 API 的挂载前缀（隐藏路径，主人需求 3）。
+	// 默认 /admin 兼容本地/演示；生产部署设为长随机路径（如 /admin-8xk2mfhq93vw）。
+	AdminPath string
 }
 
 // Load reads configuration from the process environment.
@@ -40,7 +43,23 @@ func Load() Config {
 		WXAppID:       env("WX_APPID", ""),
 		WXSecret:      env("WX_SECRET", ""),
 		MockAI:        envBool("MOCK_AI", false),
+		AdminPath:     normalizeAdminPath(env("ADMIN_PATH", "/admin")),
 	}
+}
+
+// normalizeAdminPath 校验后台前缀：必须以 / 开头、不以 / 结尾，字符限小写字母数字和短横线，
+// 长度 1–64。非法值直接回退 /admin（ServeMux pattern 拼错会 panic，宁回退勿崩）。
+func normalizeAdminPath(p string) string {
+	p = strings.TrimSpace(p)
+	if !strings.HasPrefix(p, "/") || strings.HasSuffix(p, "/") || len(p) < 1 || len(p) > 64 {
+		return "/admin"
+	}
+	for _, r := range p[1:] {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+			return "/admin"
+		}
+	}
+	return p
 }
 
 func env(key, def string) string {

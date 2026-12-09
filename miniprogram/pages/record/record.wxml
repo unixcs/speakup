@@ -18,7 +18,7 @@
   <!-- 题目卡：紧凑题卡（PRD v2）。复述总结录音页掩藏原文正文——只留标题，复述才有意义 -->
   <view class="card topic-card" wx:if="{{snapshot}}">
     <view class="topic-head">
-      <text class="topic-tag">{{module === 'scene' ? '场景' : (module === 'story' ? '故事' : '话题')}}</text>
+      <text class="topic-tag">{{module === 'scene' ? '场景' : (module === 'story' ? '复述总结' : '话题')}}</text>
       <text class="topic-switch" wx:if="{{canSwitchTopic}}" bindtap="onChangeTopic">换一题</text>
     </view>
     <view class="topic-title" wx:if="{{module === 'story'}}">{{snapshot.title}}（正文已隐藏，凭记忆复述）</view>

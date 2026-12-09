@@ -299,6 +299,18 @@ var migrations = [][]string{
 		`CREATE INDEX ix_ledger_round_reason ON quota_ledger(round_id, bucket, reason)`,
 		`CREATE INDEX ix_ledger_user_date ON quota_ledger(user_id, local_date)`,
 	},
+	// v12 (2026-12-10)：模块新题提醒基准表——记录用户最近一次进入各模块题库的时间。
+	// New 判定基准 = coalesce(module_visits.visited_at, users.created_at)：注册后上架的新题才触发，
+	// 避免老题库对新用户刷屏。键口径：'topic' / 'story' / 'scene:<大类名>'（与 /v1/home new_modules 同源）。
+	{
+		`CREATE TABLE module_visits (
+			user_id INTEGER NOT NULL REFERENCES users(id),
+			module TEXT NOT NULL,
+			visited_at TEXT NOT NULL,
+			UNIQUE(user_id, module)
+		)`,
+		`CREATE INDEX ix_module_visits_user ON module_visits(user_id)`,
+	},
 }
 
 // Migrate applies pending migrations transactionally, driven by PRAGMA user_version.

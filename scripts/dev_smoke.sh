@@ -20,7 +20,7 @@ fi
 echo "[1/4] go build ./cmd/speakup -> $BIN"
 (cd "$ROOT/server" && CGO_ENABLED=0 go build -o "$BIN" ./cmd/speakup)
 echo "[2/4] 起临时服务 :$PORT（DATA_DIR=$DATA）"
-MOCK_AI=1 ALLOW_DEV_LOGIN=1 ADMIN_PASSWORD=test123 DATA_DIR="$DATA" PORT=$PORT "$BIN" &
+MOCK_AI=1 ALLOW_DEV_LOGIN=1 ADMIN_PASSWORD=smoke-admin-12345 DATA_DIR="$DATA" PORT=$PORT "$BIN" &
 SRV=$!
 trap 'kill $SRV 2>/dev/null; wait $SRV 2>/dev/null || true; rm -rf "$DATA"' EXIT
 for i in $(seq 1 30); do
@@ -29,5 +29,5 @@ for i in $(seq 1 30); do
   if [ "$i" = 30 ]; then echo "服务 30s 未健康，放弃"; exit 1; fi
 done
 echo "[3/4] 跑 smoke.sh（BASE=127.0.0.1:$PORT）"
-BASE="http://127.0.0.1:$PORT" ADMIN_PW=test123 bash scripts/smoke.sh
+BASE="http://127.0.0.1:$PORT" ADMIN_PW=smoke-admin-12345 SMOKE_DB="$DATA/speakup.db" bash scripts/smoke.sh
 echo "[4/4] 冒烟结束（临时数据已清理）"

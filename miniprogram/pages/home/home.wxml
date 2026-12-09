@@ -77,6 +77,8 @@
         <view class="tile-head">
           <image class="tile-ico" src="{{item.iconSvg}}" mode="aspectFit"/>
           <text class="tile-name">{{item.title}}</text>
+          <!-- 龙哥需求 11：该模块有注册后上架的新题时亮 New 徽标（点击进入后摘掉） -->
+          <view class="tile-new" wx:if="{{item.isNew}}">New</view>
         </view>
         <view class="tile-desc">{{item.desc}}</view>
       </view>
@@ -88,6 +90,7 @@
       <view class="cat-card" wx:for="{{sceneCats}}" wx:key="name" data-cat="{{item.name}}" bindtap="goSceneCat">
         <view class="tile-head">
           <image class="tile-ico" src="{{item.iconSvg}}" mode="aspectFit"/>
+          <view class="tile-new" wx:if="{{item.isNew}}">New</view>
           <text class="tile-name">{{item.name}}</text>
         </view>
         <view class="tile-desc">{{item.description}}</view>

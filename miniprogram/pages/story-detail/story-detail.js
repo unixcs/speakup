@@ -1,8 +1,8 @@
 /**
  * pages/story-detail · 阅读故事（步骤 1/2）
  * 故事正文来自 GET /v1/stories/:id 的 content（JSON 字符串数组）。
- * 2026-12-07 拍板：60 秒阅读倒计时，读完（或点「读完了」）直接进录音页——
- * 原复述准备页（story-prep）退役，复述骨架与引导问题并入本页。
+ * 2026-12-07 拍板：60 秒阅读倒计时；龙哥需求 6（2026-12-10）：读完（或点「读完了」）
+ * 直接进录音页——复述独立准备页（story-prep）正式删除，骨架与引导问题保留在本页。
  * 自选材料（PRD §2.2）：id=0 时走 session 内存快照（cacheRef('story:0')，stories 页导入时挂入），
  * 不查库；label 显示「自选材料」而非「复述总结 · 自选」。
  */
@@ -170,8 +170,9 @@ Page({
     }
   },
 
-  /** 读完了（按钮 / 倒计时归零）：redirectTo 复述准备页（2026-12-10 对齐审计：demo preparing 屏，
-   *  30 秒倒计时 + 切入点 + 跳过准备），本页不进返回栈 */
+  /** 读完了（按钮 / 倒计时归零）：redirectTo 录音页（龙哥需求 6，2026-12-10：
+   *  复述独立准备页删除，阅读页读后直达录音；原文/骨架/引导问题保留在本页）。
+   *  本页不进返回栈；录音页隐藏正文，凭记忆复述。 */
   goRecord() {
     const that = this
     const snap = this.snap
@@ -179,7 +180,7 @@ Page({
     this.clearTimer()
     this.setData({ leaving: true })
     session.setPractice(snap)
-    nav.redirect('/pages/prep/prep?module=story&ref_id=' + snap.refId, (ok) => {
+    nav.redirect('/pages/record/record?module=' + snap.module + '&ref_id=' + snap.refId, (ok) => {
       // 真跳不过去就复位闩锁，否则页面会卡成「按钮全灭」
       if (!ok && !that._unloaded) that.setData({ leaving: false })
     })

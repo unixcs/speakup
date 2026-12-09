@@ -151,13 +151,15 @@ page {
   margin-top: 4rpx;
 }
 
+/* 龙哥需求 8（2026-12-10）：题目列表卡紧凑化——卡内间距收紧、简介压成一行，
+ * 列表一屏能看到更多题目；点击区域整卡保留 */
 .story-card {
   display: flex;
   align-items: center;
   gap: 16rpx;
   box-sizing: border-box;
-  margin-bottom: 16rpx; /* 9px */
-  padding: 26rpx 28rpx;
+  margin-bottom: 10rpx;
+  padding: 18rpx 22rpx;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--card);
@@ -176,12 +178,12 @@ page {
 }
 
 .story-brief {
-  margin-top: 8rpx;
+  margin-top: 6rpx;
   font-size: 25rpx;
   line-height: 1.5;
   color: var(--muted);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -190,7 +192,7 @@ page {
   display: flex;
   align-items: center;
   gap: 12rpx;
-  margin-top: 10rpx;
+  margin-top: 6rpx;
   font-size: 23rpx;
   color: var(--muted);
 }

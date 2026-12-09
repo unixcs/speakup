@@ -151,6 +151,5 @@
 
   <view class="foot">
     <view>{{appName}} · {{version}}</view>
-    <view class="foot-sub">训练素材来自「21天张口就能说训练营」</view>
   </view>
 </view>

@@ -121,9 +121,12 @@ page {
 }
 
 .topic-body {
-  font-size: 30rpx;
+  /* 龙哥需求 10：题目正文是白卡内最醒目信息，加大加粗；自然换行不截断 */
+  font-size: 34rpx;
   line-height: 1.55;
+  font-weight: 600;
   color: var(--text);
+  word-break: break-word;
 }
 
 .tag-row {

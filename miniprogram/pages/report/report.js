@@ -160,12 +160,16 @@ Page({
         }
         const module = round.module || (session.getPractice() || {}).module || 'topic'
         const meta = copy.MODULE_META[module] || copy.MODULE_META.topic
+        // 龙哥需求 1（2026-12-10）：今日推荐全链路名称——报告页也显示「今日推荐」。
+        // 双源判定：服务端 rounds.source 落库（建轮次上送）/ 本地快照 source（冷启动竞态兑底）
+        const isDaily =
+          round.source === 'daily' || ((session.getPractice() || {}).source === 'daily')
         session.setReport({ round: round, report: report })
         that.round = round // 本页自己留一份：session.round 可能被录音页卸载时清掉
         that.setData({
           loading: false,
           failed: false,
-          moduleLabel: meta.label,
+          moduleLabel: isDaily ? '今日推荐' : meta.label,
           roundNo: round.round_no || 1,
           total: Math.round(Number(report.total) || 0),
           badge: report.badge || '勇敢开口了',

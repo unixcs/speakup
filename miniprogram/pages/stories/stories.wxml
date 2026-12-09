@@ -23,7 +23,7 @@
 
   <!-- 题库主视图 -->
   <block wx:else>
-  <view class="page-h2">故事题库</view>
+  <view class="page-h2">复述总结</view>
 
   <!-- hero（板块说明，保留） -->
   <view class="hero">

@@ -94,3 +94,48 @@ func UpdateNickname(db *sql.DB, id int64, nickname string) error {
 func (u *User) IsMember(today string) bool {
 	return u.MemberUntil != "" && u.MemberUntil >= today
 }
+
+// SetModuleVisit upserts the user's last-visit timestamp for a module key
+// ('topic' / 'story' / 'scene:<大类名>'). Used by the home-screen New badge.
+func SetModuleVisit(db *sql.DB, userID int64, module, visitedAt string) error {
+	_, err := db.Exec(`INSERT INTO module_visits (user_id, module, visited_at) VALUES (?, ?, ?)
+		ON CONFLICT(user_id, module) DO UPDATE SET visited_at=excluded.visited_at`,
+		userID, module, visitedAt)
+	return err
+}
+
+// LoadModuleVisits returns the user's module -> last-visit-time map.
+func LoadModuleVisits(db *sql.DB, userID int64) (map[string]string, error) {
+	rows, err := db.Query(`SELECT module, visited_at FROM module_visits WHERE user_id=?`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]string)
+	for rows.Next() {
+		var m, t string
+		if err := rows.Scan(&m, &t); err != nil {
+			return nil, err
+		}
+		out[m] = t
+	}
+	return out, rows.Err()
+}
+
+// CountNewSince reports whether any enabled row of the given table
+// (with the optional category filter) was created after `since`.
+// Used by the home New-badge logic; enabled=0 rows never trigger.
+func CountNewSince(db *sql.DB, table string, category string, since string) (bool, error) {
+	query := `SELECT EXISTS(SELECT 1 FROM ` + table + ` WHERE enabled=1 AND created_at > ?`
+	args := []any{since}
+	if category != "" {
+		query += ` AND category = ?`
+		args = append(args, category)
+	}
+	query += `)`
+	var ok bool
+	if err := db.QueryRow(query, args...).Scan(&ok); err != nil {
+		return false, err
+	}
+	return ok, nil
+}

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -56,7 +57,8 @@ type Manager struct {
 	httpClient *http.Client
 	devLimiter *httpx.Limiter
 
-	adminHash    []byte
+	adminHash    []byte // env 引导密码（ADMIN_PASSWORD）；DB 哈希存在时仅作破窗回退
+	adminDBHash  atomic.Pointer[[]byte]
 	adminLimiter *httpx.Limiter
 	adminMu      sync.Mutex
 	adminTokens  map[string]time.Time
@@ -90,8 +92,53 @@ func (m *Manager) WXConfigured() bool { return m.wxAppID != "" }
 // DevLoginEnabled reports whether the demo login endpoint is usable.
 func (m *Manager) DevLoginEnabled() bool { return m.allowDev && m.wxAppID == "" }
 
-// AdminEnabled reports whether an admin password was configured.
-func (m *Manager) AdminEnabled() bool { return len(m.adminHash) > 0 }
+// AdminEnabled reports whether an admin password was configured (env or DB).
+func (m *Manager) AdminEnabled() bool {
+	return len(m.adminHash) > 0 || m.adminDBHash.Load() != nil
+}
+
+// CompareAdminPassword 导出的密码校验（改密码接口验旧密码用）。
+func (m *Manager) CompareAdminPassword(password string) error {
+	return m.compareAdminPassword(password)
+}
+
+// compareAdminPassword 校验管理员密码：DB 哈希优先，无则回退 env 引导哈希。
+func (m *Manager) compareAdminPassword(password string) error {
+	if h := m.adminDBHash.Load(); h != nil {
+		if bcrypt.CompareHashAndPassword(*h, []byte(password)) == nil {
+			return nil
+		}
+		// DB 哈希存在但没匹配上：不回退 env（避免旧引导密码在改密后继续可用）
+		return newError(http.StatusUnauthorized, "bad_password", "密码错误")
+	}
+	if err := bcrypt.CompareHashAndPassword(m.adminHash, []byte(password)); err != nil {
+		return newError(http.StatusUnauthorized, "bad_password", "密码错误")
+	}
+	return nil
+}
+
+// RevokeAdminTokens 吊销全部后台会话（改密码后强制重登）。
+func (m *Manager) RevokeAdminTokens() {
+	m.adminMu.Lock()
+	m.adminTokens = make(map[string]time.Time)
+	m.adminMu.Unlock()
+}
+
+// LoadAdminDBHash 启动时从 settings 表读回已保存的管理员哈希（无则不动）。
+func (m *Manager) LoadAdminDBHash(db *sql.DB) error {
+	var val string
+	err := db.QueryRow(`SELECT value FROM settings WHERE key='admin_password_hash'`).Scan(&val)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(val) != "" {
+		m.SetAdminDBHash([]byte(val))
+	}
+	return nil
+}
 
 func randomToken() (string, error) {
 	buf := make([]byte, 32)
@@ -239,6 +286,18 @@ func (m *Manager) WxLogin(ctx context.Context, code string) (string, *store.User
 	return token, user, nil
 }
 
+// SetAdminDBHash 安装 DB 存储的管理员哈希（settings 表 admin_password_hash），
+// 优先于 env 引导密码。nil 清除（回退 env）。
+func (m *Manager) SetAdminDBHash(hash []byte) {
+	if len(hash) == 0 {
+		m.adminDBHash.Store(nil)
+		return
+	}
+	h := make([]byte, len(hash))
+	copy(h, hash)
+	m.adminDBHash.Store(&h)
+}
+
 // AdminLogin verifies the admin password and returns a bearer token. Failed
 // attempts are rate limited per client IP (brute-force protection).
 func (m *Manager) AdminLogin(password, ip string) (string, error) {
@@ -251,9 +310,9 @@ func (m *Manager) AdminLogin(password, ip string) (string, error) {
 	if !m.adminLimiter.AllowNow(ip) {
 		return "", newError(http.StatusTooManyRequests, "rate_limited", "密码错误次数过多，请 15 分钟后再试")
 	}
-	if err := bcrypt.CompareHashAndPassword(m.adminHash, []byte(password)); err != nil {
+	if err := m.compareAdminPassword(password); err != nil {
 		m.adminLimiter.Allow(ip) // count only the failure against the window
-		return "", newError(http.StatusUnauthorized, "bad_password", "密码错误")
+		return "", err
 	}
 	token, err := randomToken()
 	if err != nil {

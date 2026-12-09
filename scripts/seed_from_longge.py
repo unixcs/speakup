@@ -6,7 +6,7 @@
   retell  → stories：title=prompt，content=article 按行分段，ref_answer=example，questions=[]
   opinion → topics：title=body=prompt，hint=tips 编号化，ref_answer=example，tags=龙哥题库,自由论述
   六场景类 → scenes：title=opener…（interview/work/public/chat/business/conflict），category=大类名
-用法：ADMIN_PW=test123 BASE=http://127.0.0.1:8177 python3 scripts/seed_from_longge.py
+用法：ADMIN_PW=smoke-admin-12345 BASE=http://127.0.0.1:8177 python3 scripts/seed_from_longge.py
 ⚠ 会清空现有 topics/stories/scenes/scene_categories 再灌（本地/新环境用；生产勿跑）。
 """
 import html as htmllib

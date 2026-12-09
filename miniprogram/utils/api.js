@@ -523,6 +523,16 @@ const api = {
   swapDaily() {
     return post('/v1/content/daily/swap', {}, SILENT).then((res) => unwrap(res, 'daily'))
   },
+  /** 龙哥需求 11：上报进入某模块题库的时间（New 提醒基准）。
+   *  键口径：topic / story / scene:<大类名>；fire-and-forget，失败不阻断跳转 */
+  moduleVisit(module) {
+    return post('/v1/modules/visit', { module: module }, SILENT)
+  },
+  /** 龙哥需求 12：自选材料导入预检——服务端审核词表前置检查，违规返回 422 material_violation
+   *  （details = 六类违规命中摘要）；接口不可用时调用方静默放行（finish 时服务端仍兜底） */
+  materialCheck(article) {
+    return post('/v1/materials/check', { article: article }, SILENT)
+  },
   topic(id, opt) {
     return cachedGet('/v1/topics/' + id, null, TTL_CONTENT, opt).then((res) => unwrap(res, 'topic'))
   },

@@ -158,6 +158,8 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.3; }
 
 /* ---------------- 全局布局 ---------------- */
 .shell { display: grid; grid-template-columns: 234px minmax(0, 1fr); min-height: 100vh; }
+/* 手机端汉堡按钮：桌面隐藏，仅 <620px 断点展开（见下方 @media） */
+.nav-toggle { display: none; }
 
 .sidebar {
   position: sticky;
@@ -395,7 +397,9 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.3; }
 .reconcile-ok p, .reconcile-bad p { margin: 2px 0 0; font-size: 12px; opacity: .85; }
 
 /* ---------------- 表格 ---------------- */
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+/* 手机端：保持列完整由容器横滚，不撑破页面（C2 2026-12-10） */
+.table-wrap > .table { min-width: 640px; }
 table.data { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 table.data th, table.data td {
   padding: 10px 12px;
@@ -562,8 +566,10 @@ pre.json {
 .modal-head .close { border: 0; background: transparent; font-size: 20px; line-height: 1; color: var(--muted-foreground); cursor: pointer; padding: 2px 6px; border-radius: 8px; }
 .modal-head .close:hover { background: var(--muted); color: var(--foreground); }
 .modal-head .close:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring-soft); }
-.modal-body { padding: 18px; overflow-y: auto; }
-.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 13px 18px; border-top: 1px solid var(--line-soft); background: var(--muted); }
+.modal-body { padding: 18px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+/* C1 修复（2026-12-10）：flex 子项默认 min-height:auto，内容长时 body 撑高把 foot 挤出视口，
+ * 确认按钮点不到；置 0 后 body 收缩滚动、foot 常驻可视区。 */
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 13px 18px; border-top: 1px solid var(--line-soft); background: var(--muted); flex-shrink: 0; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .form-grid .full { grid-column: 1 / -1; }
 .form-error {
@@ -654,6 +660,41 @@ pre.json {
   .stat-grid { grid-template-columns: 1fr; }
   .page-head { flex-direction: column; }
   .search .input { min-width: 0; width: 100%; }
+
+  /* ── C2 手机端适配（2026-12-10）：导航折叠 + 弹层全屏 ── */
+  .nav-toggle {
+    display: block;
+    width: 100%;
+    margin: 0 0 10px;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  .shell > .sidebar {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: var(--background);
+    padding: 14px;
+    overflow-y: auto;
+  }
+  .shell > .sidebar.open { display: block; }
+  .shell > .sidebar .nav-item { width: 100%; padding: 12px 14px; font-size: 15px; }
+  .shell > .sidebar .sidebar-foot { display: block; margin-top: 16px; }
+  /* 弹层全屏化：底部按钮自然可达 */
+  .modal-overlay { padding: 0; }
+  .modal, .modal.small { max-width: 100vw; width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .modal-body { flex: 1 1 auto; }
+  .modal-foot { padding-bottom: calc(13px + env(safe-area-inset-bottom)); }
+  /* 触控目标 */
+  .btn { min-height: 36px; }
+  .table-wrap > .table { min-width: 640px; }
 }
 
 /* 表单里的开关：避免被 .field > span 的标题样式影响 */

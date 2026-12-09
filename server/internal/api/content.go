@@ -178,6 +178,11 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request, u *store.Use
 		s.writeErr(w, err)
 		return
 	}
+	newModules, err := s.newModulesFor(u, sceneCats)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
 
 	planStarted := u.PlanStartDate != ""
 	planDay := 0
@@ -209,6 +214,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request, u *store.Use
 		},
 		"scenes":           scenes,
 		"scene_categories": sceneCats,
+		"new_modules":      newModules,
 		"member_banner": map[string]any{
 			"is_member":         q.IsMember,
 			"free_remaining":    q.FreeRemaining,
@@ -342,6 +348,30 @@ func (s *Server) upsertUserDaily(userID int64, date, module string, refID int64)
 // handleDailySwap 处理 POST /v1/content/daily/swap（PRD v2 §2「换一题」）：
 // 仅从今日推荐专属已上架题目中换（专属题池），排除当前题不紧邻重复；换完保持到再次换题或次日；
 // 换题不产生练习记录。池空/全下架时回落随机话题（仍排除当前题）。
+// handleModuleVisit 记录用户进入某模块题库的时间（New 提醒基准，龙哥需求 11）。
+// 键白名单：topic / story / scene:<大类名>。
+func (s *Server) handleModuleVisit(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var req struct {
+		Module string `json:"module"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "参数错误")
+		return
+	}
+	module := strings.TrimSpace(req.Module)
+	valid := module == "topic" || module == "story" ||
+		(strings.HasPrefix(module, "scene:") && len(module) > len("scene:"))
+	if !valid {
+		httpx.Error(w, http.StatusBadRequest, "bad_module", "未知的模块标识")
+		return
+	}
+	if err := store.SetModuleVisit(s.db, u.ID, module, store.FormatUTC(time.Now())); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
 func (s *Server) handleDailySwap(w http.ResponseWriter, r *http.Request, u *store.User) {
 	today := store.Today()
 	var curModule string
@@ -488,6 +518,44 @@ func (s *Server) enabledScenes() ([]sceneView, error) {
 		out = append(out, *sc)
 	}
 	return out, rows.Err()
+}
+
+// newModulesFor 计算首页 8 个模块的「新题」标志（龙哥需求 11）：
+// 键口径与 module_visits 同源：'topic' / 'story' / 'scene:<大类名>'。
+// 基准 = coalesce(visit, users.created_at)：注册后上架的新题才触发，老题库不对新用户刷屏。
+// 只看 enabled=1 行：下架题自动从判定中消失。
+func (s *Server) newModulesFor(u *store.User, cats []sceneCategoryView) ([]string, error) {
+	visits, err := store.LoadModuleVisits(s.db, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	base := func(module string) string {
+		if t, ok := visits[module]; ok && t != "" {
+			return t
+		}
+		return u.CreatedAt
+	}
+	keys := []string{}
+	for _, pair := range [][2]string{{"topic", "topics"}, {"story", "stories"}} {
+		hit, err := store.CountNewSince(s.db, pair[1], "", base(pair[0]))
+		if err != nil {
+			return nil, err
+		}
+		if hit {
+			keys = append(keys, pair[0])
+		}
+	}
+	for _, c := range cats {
+		key := "scene:" + c.Name
+		hit, err := store.CountNewSince(s.db, "scenes", c.Name, base(key))
+		if err != nil {
+			return nil, err
+		}
+		if hit {
+			keys = append(keys, key)
+		}
+	}
+	return keys, nil
 }
 
 // enabledSceneCategories returns the scene-grid categories (痛点文案在库，后台可改).

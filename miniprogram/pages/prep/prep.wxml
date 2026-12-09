@@ -7,9 +7,8 @@
     <view class="pill" wx:else>{{limited ? '准备中' : '准备好就开口'}}</view>
   </view>
 
-  <!-- 复述准备屏（demo preparing 屏）：无 hero 大卡，直接「准备表达」标题 -->
-  <view class="page-h2 prep-h2" wx:if="{{module === 'story'}}">准备表达</view>
-  <view class="hero" wx:if="{{module !== 'story'}}">
+  <!-- 复述总结已删独立准备页（龙哥需求 6：阅读页直达录音），此页只剩 topic/scene 两形态 -->
+  <view class="hero">
     <view class="astro">
       <view class="ar ar1"></view><view class="ar ar2"></view><view class="ar ar3"></view><view class="ar ar4"></view>
     </view>
@@ -20,7 +19,7 @@
 
   <!-- 题目卡：与录音页同款，题干不再挤在页首的小字里；场景形态用浅绿提问卡 -->
   <view class="card topic-card {{module === 'scene' ? 'topic-card-scene' : ''}}" wx:if="{{snapshot}}">
-    <text class="topic-tag">{{module === 'scene' ? '场景' : (module === 'story' ? (snapshot.category || '复述总结') : '话题')}}</text>
+    <text class="topic-tag">{{module === 'scene' ? '场景' : '话题'}}</text>
     <view class="topic-title">{{snapshot.body || snapshot.title}}</view>
   </view>
 
@@ -31,13 +30,10 @@
     <button class="btn btn-ghost btn-sm mt16" bindtap="onRetry">重新加载</button>
   </view>
 
+  <!-- 龙哥需求 4：倒计时卡压缩；today（30s）/随机（60s）共用 -->
   <view class="card count-card" wx:if="{{limited && !failed}}">
     <view class="count-num">{{loading ? '…' : countdown}}</view>
-    <view class="count-note">{{loading ? '正在加载题目…' : (module === 'story' ? '秒后进入录音页' : '倒计时结束后自动进入录音页，题目会一直显示在录音页顶部')}}</view>
-  </view>
-  <view class="card count-card" wx:elif="{{!failed}}">
-    <view class="count-unlimited">{{loading ? '…' : '准备不限时'}}</view>
-    <view class="count-note">{{loading ? '正在加载题目…' : unlimitedNote}}</view>
+    <view class="count-note">倒计时结束后自动进入录音页，题目会一直显示在录音页顶部</view>
   </view>
 
   <!-- 场景模拟（PRD 2.4 详情页）：说话人绿卡（demo speaker：面试官问/同事问/现场要求…）+ 提示要点 + 换一题 -->
@@ -50,6 +46,8 @@
         <view wx:for="{{snapshot.tips}}" wx:key="*this">· {{item}}</view>
       </view>
     </view>
+    <!-- 龙哥需求 9：原「准备不限时」整卡删除，demo guidance（回应建议）改挂在场景卡底部小字 -->
+    <view class="scene-guidance" wx:if="{{sceneGuidance}}">{{sceneGuidance}}</view>
   </view>
 
   <!-- 参考回应（demo question 页折叠块）：题库 ref_answer 有值才出现，默认收起 -->
@@ -59,12 +57,6 @@
       <text class="ref-title">参考回应</text>
     </view>
     <view class="ref-body" wx:if="{{showRef}}">{{snapshot.refAnswer}}</view>
-  </view>
-
-  <!-- 复述准备屏：找一个切入点（demo preparing 屏固定三行） -->
-  <view class="card" wx:if="{{module === 'story' && !failed}}">
-    <view class="card-title">找一个切入点</view>
-    <view class="entry-item" wx:for="{{retellEntry}}" wx:key="*this">{{index + 1}}. {{item}}</view>
   </view>
 
   <!-- 换一题（与话题页「换一道题」同款描边按钮；同大类只剩一题时点了给 toast） -->

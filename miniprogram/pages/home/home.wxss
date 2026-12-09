@@ -216,6 +216,19 @@
   color: var(--ink);
 }
 
+/* 龙哥需求 11：模块/大类有新题时 tile-head 右侧的 New 徽标（小绿点胶囊） */
+.tile-new {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 3rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(57, 125, 100, 0.12);
+  color: var(--green-deep);
+  font-size: 21rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
 .tile-desc {
   margin: 12rpx 0 0 57rpx; /* 6px 0 0 31px（对齐标题文字起点） */
   font-size: 22rpx; /* 12px */

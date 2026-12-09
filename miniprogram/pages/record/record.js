@@ -108,8 +108,13 @@ Page({
   onLoad(options) {
     const module = (options && options.module) || 'topic'
     const refId = Number((options && options.ref_id) || 0)
-    // 来源路由（PRD v2 §10）：今日推荐入口链路带 src=daily，建轮次时随请求上送
-    this._src = (options && options.src) === 'daily' ? 'daily' : ''
+    // 来源路由（PRD v2 §10）：今日推荐入口链路带 src=daily，建轮次时随请求上送。
+    // 龙哥需求 1（2026-12-10）：prep.goRecord 不再透传 src，从练习快照 snap.source 补判——
+    // topic-detail.start() 已在 setPractice 前注入 source='daily'，链路不再断。
+    const cached0 = session.getPractice()
+    const isDaily =
+      (options && options.src) === 'daily' || (cached0 && cached0.source === 'daily')
+    this._src = isDaily ? 'daily' : ''
     const meta = copy.MODULE_META[module] || copy.MODULE_META.topic
     this._navigated = false
     this._unloaded = false
@@ -124,7 +129,8 @@ Page({
     const win = wx.getWindowInfo ? wx.getWindowInfo() : {}
     this.setData({
       module: module,
-      moduleLabel: meta.label,
+      // 龙哥需求 1：今日推荐全链路名称——录音页/报告页头部显示「今日推荐」而非「随机话题」
+      moduleLabel: isDaily ? '今日推荐' : meta.label,
       hero: copy.HERO_COPY[module] || copy.HERO_COPY.topic,
       canSwitchTopic: module === 'topic',
       stuckHint: STUCK_HINTS[module] || STUCK_HINTS.topic,

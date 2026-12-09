@@ -45,6 +45,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("speakup: init auth: %v", err)
 	}
+	// 后台改密码功能：DB 哈希（settings.admin_password_hash）优先于 env 引导密码；
+	// 破窗手段：DELETE FROM settings WHERE key='admin_password_hash' 后重启即回 env。
+	if err := authMgr.LoadAdminDBHash(db); err != nil {
+		log.Fatalf("speakup: load admin password hash: %v", err)
+	}
 	llm := review.NewClient(cfg.AIBaseURL, cfg.AIAPIKey, cfg.AIModel, cfg.MockAI)
 	var asrClient *asr.Client
 	if cfg.ASRBaseURL != "" && cfg.ASRAPIKey != "" {

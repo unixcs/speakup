@@ -4,6 +4,7 @@
  * 随机话题：60 秒倒计时（2026-12-07 拍板）；今日推荐入口显式传 limit=30 仍 30 秒。
  * 场景（PRD 2.4 详情页）：不限时；「第 X / 总题数」、换一题（客户端从 /v1/scenes 同大类随机排除，
  * 与题库页「随机一题」同口径，服务端无 scenes/random）、对方开场绿卡、「开始回应」。
+ * 复述总结已删独立准备页（龙哥需求 6）：阅读页读完后直达录音页，本页不再承接 story。
  * 倒计时结束或点主按钮 → redirectTo 录音页（本页不进返回栈）
  */
 const api = require('../../utils/api')
@@ -38,42 +39,37 @@ Page({
     sceneSpeaker: '对方说',
     sceneGuidance: '',
     showRef: false,
-    hasRef: false,
-    // 复述准备屏（demo preparing 屏）：固定切入点三行
-    retellEntry: copy.RETELL_ENTRY
+    hasRef: false
   },
 
   onLoad(options) {
     const module = (options && options.module) || 'topic'
     const refId = Number((options && options.ref_id) || 0)
     const meta = copy.MODULE_META[module] || copy.MODULE_META.topic
-    // 硬倒计时：随机话题 60s（今日推荐入口传 limit=30）；复述 30s（2026-12-10 对齐审计：demo
-    // preparing 屏「29 秒后进入录音页」，准备提前要权限，倒计时走完直接开录）；场景不限时
+    // 硬倒计时：随机话题 60s（今日推荐入口传 limit=30）；场景不限时。
+    // story 已不进准备页（龙哥需求 6：阅读页直达录音），这里不再有 story 分支。
     const argLimit = Number((options && options.limit) || 0)
-    const limitSec =
-      module === 'topic'
-        ? argLimit > 0
-          ? argLimit
-          : TOPIC_COUNTDOWN
-        : module === 'story'
-        ? copy.RETELL_PREP_SECONDS
-        : 0
+    const limitSec = module === 'topic' ? (argLimit > 0 ? argLimit : TOPIC_COUNTDOWN) : 0
     this.refId = refId
     this._hidden = false
     this._unloaded = false
     this._loadSeq = 0
     this._sceneSeq = 0
     this._scenePool = null
+    // 龙哥需求 1：今日推荐（src=daily）全链路名称——准备页/录音页的模块名显示「今日推荐」。
+    // 快照在 topic-detail.start() 已写入（snap.source='daily'），onLoad 时直接可读。
+    const cached = session.getPractice()
+    const isToday = module === 'topic' && cached && cached.source === 'daily'
     this.setData({
       module: module,
-      moduleLabel: meta.label,
+      moduleLabel: isToday ? '今日推荐' : meta.label,
       hero: copy.HERO_COPY[module] || copy.HERO_COPY.topic,
       prepTip: copy.PREP_TIPS[module] || copy.PREP_TIPS.topic,
       // 「我怎么理解这个话题」这组展开方向只对话题成立
       directions: module === 'topic' ? copy.PREP_DIRECTIONS : [],
       unlimitedNote:
         module === 'scene'
-          ? '' // 场景回应建议由数据驱动（snapshot 后回填 demo guidance）
+          ? '' // 场景回应建议由数据驱动（snapshot 后回填 demo guidance），挂在场景卡底部
           : '想好一个观点 + 一个例子，就可以开口了（目标 60–120 秒）',
       limitSec: limitSec,
       limited: limitSec > 0,

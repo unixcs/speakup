@@ -3,6 +3,23 @@
   'use strict';
 
   /* ============================================================
+   * 0. 挂载前缀（主人需求 3，隐藏路径）
+   * 从当前脚本地址推导：admin.js 挂在 /admin-xxx/ 下时，
+   * 所有 API 请求自动跟随该前缀，后端改 ADMIN_PATH 前端零改动。
+   * hash 路由（#/categories）不发给服务器，不受影响。
+   * ============================================================ */
+  var ADMIN_BASE = (function () {
+    try {
+      if (document.currentScript && document.currentScript.src) {
+        var u = new URL(document.currentScript.src);
+        var dir = u.pathname.replace(/\/[^/]*$/, ''); // 去掉文件名得目录，如 /admin-xxx
+        return dir || '';
+      }
+    } catch (e) { /* 本地 file:// 调试时回退 */ }
+    return '/admin';
+  })();
+
+  /* ============================================================
    * 1. 状态与工具
    * ============================================================ */
 
@@ -104,6 +121,11 @@
   }
 
   async function api(path, options, legacyBody) {
+    // 2026-12-10 隐藏路径改造（龙哥需求）：调用方历史上都写死 '/admin/api/...'，
+    // ADMIN_BASE 是部署目录（如 '/admin-9x2k'）。后端 adminMux 经 StripPrefix(prefix)
+    // 挂的是相对 '/api/...'——这里统一剥掉 '/admin' 前缀再拼，两套口径都兼容：
+    // '/admin/api/stats' -> '/admin-9x2k/api/stats'；'/api/stats' 原样拼。
+    if (path && path.indexOf('/admin/api') === 0) path = path.slice('/admin'.length);
     // 兼容两种调用形式：api(path, { method, body }) 与 api(path, 'PUT', body)。
     // 2026-12-08 修复：此前 3 处三参调用（每日精选保存/抽检标注/轮次标注）实际
     // 被当成 options='PUT' 发成了无 body 的 GET，写入操作静默失效。
@@ -116,7 +138,7 @@
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(body);
     }
-    var res = await fetch(path, {
+    var res = await fetch(ADMIN_BASE + path, {
       method: options.method || 'GET',
       headers: headers,
       body: body,
@@ -437,7 +459,7 @@
       btn.disabled = true;
       btn.textContent = '登录中…';
       try {
-        var res = await fetch('/admin/api/login', {
+        var res = await fetch(ADMIN_BASE + '/api/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({ password: password })
@@ -484,7 +506,8 @@
 
     $('#app').innerHTML =
       '<div class="shell">' +
-      '<aside class="sidebar">' +
+      '<button type="button" class="nav-toggle" data-action="toggle-nav" aria-label="展开菜单">☰ 菜单</button>' +
+      '<aside class="sidebar" id="sideNav">' +
       '<div class="brand"><span class="brand-logo">九</span><div><b>九言表达训练</b><small>SPEAKUP ADMIN</small></div></div>' +
       '<div class="nav-label">内容与运营</div>' +
       items +
@@ -763,6 +786,16 @@
       '<p class="muted" style="margin-top:10px;font-size:12px">账本 quota_ledger 是配额唯一真相；users 缓存列可用「看板 → 账本对账」核查。</p>' +
       '</div></div>';
 
+    // 账号与安全（主人需求 3）：后台改密码；改成功后全部会话吊销，需用新密码重登
+    html += '<div class="card"><div class="card-head"><h3>账号与安全</h3>' +
+      '<span class="muted">修改后所有登录会话立即失效，需重新登录</span></div><div class="card-body">' +
+      '<form id="pwForm" autocomplete="off" style="max-width:420px;display:flex;flex-direction:column;gap:10px">' +
+      '<input class="input" type="password" id="pwOld" placeholder="当前密码" required>' +
+      '<input class="input" type="password" id="pwNew" placeholder="新密码（10–64 位）" minlength="10" maxlength="64" required>' +
+      '<input class="input" type="password" id="pwNew2" placeholder="确认新密码" minlength="10" maxlength="64" required>' +
+      '<button class="btn primary" type="submit" id="pwBtn">修改密码</button>' +
+      '</form></div></div>';
+
     html += '</div></div>';
     return {
       html: html,
@@ -773,8 +806,32 @@
         if (reviewSw) reviewSw.addEventListener('change', onReviewSwitch);
         var memberUiSw = $('#memberUiSw');
         if (memberUiSw) memberUiSw.addEventListener('change', onMemberUiSwitch);
+
+        var pwForm = $('#pwForm');
+        if (pwForm) pwForm.addEventListener('submit', onChangePassword);
       }
     };
+  }
+
+  // 后台改密码提交（主人需求 3）：服务端改完吊销全部 token（含当前），
+  // 前端立即清 token 渲染登录页，避免后续每个请求都 401 重定向。
+  async function onChangePassword(ev) {
+    ev.preventDefault();
+    var old = $('#pwOld').value, next = $('#pwNew').value, again = $('#pwNew2').value;
+    if (next !== again) { showToast('两次输入的新密码不一致', true); return; }
+    var btn = $('#pwBtn');
+    btn.disabled = true;
+    btn.textContent = '提交中…';
+    try {
+      await api('/admin/api/password', { method: 'PUT', body: { old_password: old, new_password: next } });
+      saveToken('');
+      renderLogin('密码已修改，请用新密码重新登录');
+    } catch (err) {
+      showToast(err.message || '修改失败', true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '修改密码';
+    }
   }
 
   async function patchSettings(payload, okMsg) {
@@ -1919,6 +1976,8 @@
     var navEl = ev.target.closest ? ev.target.closest('[data-nav]') : null;
     if (navEl) {
       location.hash = '#/' + navEl.getAttribute('data-nav');
+      var sideNav = document.getElementById('sideNav');
+      if (sideNav) sideNav.classList.remove('open'); // 选页后收起手机抽屉
       return;
     }
 
@@ -1926,6 +1985,12 @@
     if (!el) return;
     var action = el.getAttribute('data-action');
 
+    // 手机端导航抽屉（主人需求 2）：窄屏折叠菜单，点按钮开合；选页后自动收起
+    if (action === 'toggle-nav') {
+      var side = document.getElementById('sideNav');
+      if (side) side.classList.toggle('open');
+      return;
+    }
     if (action === 'reload-view') {
       reloadView();
       return;
