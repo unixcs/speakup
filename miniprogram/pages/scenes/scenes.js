@@ -143,6 +143,8 @@ Page({
       that.all = list
       const heroMeta = copy.SCENE_COPY[cat] || {}
       const heroFallback = copy.SCENE_HERO_FALLBACK
+      // 「全部」视角不重复拼大类名（场景模拟 · 场景模拟 → 场景模拟）
+      const heroOverline = cat === '场景模拟' ? '场景模拟' : '场景模拟 · ' + cat
       that.setData({
         loading: false,
         failed: false,
@@ -150,7 +152,7 @@ Page({
         rootCats: rootCats,
         rootId: rootId,
         hero: {
-          overline: '场景模拟 · ' + cat,
+          overline: heroOverline,
           title: heroMeta.heroTitle || heroFallback.title,
           sub: heroMeta.heroSub || heroFallback.sub,
           count: list.length,
