@@ -88,7 +88,9 @@ Page({
 
   applyLabels(round) {
     const meta = copy.MODULE_META[round.module] || copy.MODULE_META.topic
-    this.setData({ moduleLabel: meta.label, roundNo: round.round_no || 1 })
+    // 今日推荐轮次：中转页与前后页同口径显示「今日推荐」（审查 B2）
+    const label = round.source === 'daily' ? '今日推荐' : meta.label
+    this.setData({ moduleLabel: label, roundNo: round.round_no || 1 })
   },
 
   /** 页面内跳转：失败则记下，onShow 时补一次；前台里 redirectTo 都失败就退 reLaunch */

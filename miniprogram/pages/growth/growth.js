@@ -161,7 +161,8 @@ Page({
       return {
         id: r.id,
         title: r.title || meta.label || '练习',
-        moduleLabel: meta.label || r.module || '练习',
+        moduleLabel:
+          r.source === 'daily' ? '今日推荐' : meta.label || r.module || '练习',
         date: r.date || '',
         score: Number(r.total) || 0
       }

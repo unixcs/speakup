@@ -72,12 +72,19 @@ Page({
   onLoad(options) {
     const id = Number((options && options.id) || 0)
     this._unloaded = false
+    // 今日推荐链路（龙哥需求 1）：src=daily 时快照注入 source（审查 A1：story 不经过
+    // prep（需求 6 删复述准备页），prep.js 注入点覆盖不到本页，须自接）
+    this._dailySrc = (options && options.src) === 'daily'
     this.setData({ id: id })
     this.load(id)
   },
 
   onShow() {
     this._hidden = false
+    // 从报告页返回（leaving 残留 true）：复位回可练状态，主按钮/倒计时恢复（审查 A5）
+    if (this.data.leaving) {
+      this.setData({ leaving: false, countdown: READ_COUNTDOWN })
+    }
     if (this.data.paragraphs.length) this.startCountdown()
   },
 
@@ -116,6 +123,7 @@ Page({
           return
         }
         const snap = refUtil.normalize('story', data)
+        if (this._dailySrc) snap.source = 'daily'
         session.cacheRef('story:' + id, snap)
         that.apply(snap)
       })
@@ -125,6 +133,8 @@ Page({
   },
 
   apply(snap) {
+    // src=daily 链路无论走缓存还是新鲜数据都强制标注（审查 A1：缓存可能早于 daily 进入）
+    if (this._dailySrc) snap.source = 'daily'
     this.snap = snap
     const custom = !!snap.custom
     this.setData({

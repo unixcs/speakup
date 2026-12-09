@@ -409,10 +409,13 @@ Page({
     }
     this._navigating = true
     const mod = round.module || 'topic'
+    // 今日推荐轮「再练一遍」保持 daily 链路（审查 B3：prep 带 src=daily →
+    // 30 秒/今日推荐名/rounds.source 都不丢；story 不回阅读页直达录音，无 prep）
+    const dailyQ = round.source === 'daily' ? '&src=daily' : ''
     const url =
       mod === 'story'
-        ? '/pages/record/record?module=story&ref_id=' + round.ref_id
-        : '/pages/prep/prep?module=' + mod + '&ref_id=' + round.ref_id
+        ? '/pages/record/record?module=story&ref_id=' + round.ref_id + dailyQ
+        : '/pages/prep/prep?module=' + mod + '&ref_id=' + round.ref_id + dailyQ
     nav.push(url, () => {
       this._navigating = false
     })

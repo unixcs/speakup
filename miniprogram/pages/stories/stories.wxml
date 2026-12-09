@@ -71,6 +71,7 @@
   <!-- 故事卡列表：左对齐，无难度标签/装饰方块 -->
   <view class="story-list" wx:if="{{shown.length}}">
     <view class="story-card" wx:for="{{shown}}" wx:key="id" data-id="{{item.id}}" bindtap="goDetail">
+      <view class="row-no">{{item.no}}</view>
       <view class="story-main">
         <view class="story-title">{{item.title}}</view>
         <view class="story-brief" wx:if="{{item.brief}}">{{item.brief}}</view>

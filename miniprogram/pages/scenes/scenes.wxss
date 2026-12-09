@@ -254,8 +254,11 @@ page {
   line-height: 1.2;
 }
 .cat-pill-on {
-  background: #2f6bff;
-  color: #fff;
+  /* 需求 7 验收：选中项柔和绿色底，不再出现蓝色（审查 S3，对齐 stories filter-chip-on） */
+  border: 1rpx solid var(--green);
+  background: var(--green-soft);
+  color: var(--green);
+  font-weight: 700;
 }
 
 /* ---------- 深绿 hero 大卡（2026-12-10 对齐审计，demo sp-entry-hero 1:1） ---------- */

@@ -209,6 +209,9 @@ Page({
       return
     }
     that.refId = snap.refId
+    // 今日推荐链路换题不丢 source（审查 A2：重建快照须继承 _dailySrc，否则
+    // 建轮次回落无 source、报告页「今日推荐」标消失）
+    if (this._dailySrc) snap.source = 'daily'
     session.setPractice(snap)
     session.cacheRef('scene:' + snap.refId, snap)
     that.setData({ snapshot: snap, switchingScene: false, loading: false, failed: false })

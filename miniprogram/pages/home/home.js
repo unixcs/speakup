@@ -162,6 +162,9 @@ Page({
     api
       .swapDaily()
       .then((daily) => {
+        // 服务端 user_daily 已改：作废 /v1/home 短缓存，回页/刷新不再命中旧题
+        // （审查 A4：与 topic-detail.switchTopic 同接口却只在这边漏了 invalidate）
+        api.invalidate('/v1/home')
         if (!daily || !daily.id) {
           wx.showToast({ title: '没有更多题目了', icon: 'none' })
           return

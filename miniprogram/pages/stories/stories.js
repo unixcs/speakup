@@ -94,6 +94,8 @@ Page({
 
   /** 回页刷新已练集合（打卡后返回、别页练完回来都能看到最新状态，同 scenes） */
   onShow() {
+    // load() 只写 this.data.list；实例属性 this.list 由 load 成功后赋值（审查 S1：
+    // 原先零赋值恒 undefined，打卡返回永不刷新）
     if (this._shownOnce && this.list) this.refreshDone()
     this._shownOnce = true
   },
@@ -139,10 +141,11 @@ Page({
         const list = (res && res[0]) || []
         const refIds = (res && res[1] && res[1].ref_ids) || []
         const cats = (res && res[2] && res[2].categories) || []
-        const rows = (list || []).map((s) => {
+        const rows = (list || []).map((s, idx) => {
           const paragraphs = refUtil.parseJsonArray(s.content)
           const plain = paragraphs.join('').replace(/<[^>]+>/g, '')
           return {
+            no: idx + 1, // 需求 8：左侧序号（审查 B4-3，场景题库同口径）
             id: s.id,
             title: s.title || '',
             // 难度（level）为旧 UI 标签，批1 移除；字段留着不渲染，方便后续想加筛选时复用
@@ -168,6 +171,7 @@ Page({
           cats: cats,
           catId: keepCat ? that.data.catId : ''
         })
+        that.list = rows // onShow 回页刷新守卫用（审查 S1：原恒 undefined）
         that.applyFilter()
       })
       .catch(() => that.setData({ loading: false, failed: true }))
@@ -217,6 +221,13 @@ Page({
     const status = e.currentTarget.dataset.status || 'all'
     if (status === this.data.status) return
     this.setData({ status: status }, () => this.applyFilter())
+  },
+
+  // 小类目胶囊切换（审查 S2：wxml 绑定 tapCat 但 js 无处理器，点胶囊无反应）
+  tapCat(e) {
+    const cat = String(e.currentTarget.dataset.cat || '')
+    if (cat === String(this.data.catId || '')) return
+    this.setData({ catId: cat }, () => this.applyFilter())
   },
 
   // 无结果页的「清除筛选」：关键词与状态一起清
@@ -273,7 +284,7 @@ Page({
     // 违规当场提示，别让用户读到一半 / 提交失败才发现内容不能练。
     this.setData({ importBusy: true })
     api
-      .materialCheck(article)
+      .materialCheck(title, article)
       .catch((err) => {
         if (err && err.code === 'material_violation') {
           // 422：details 是 {category, excerpt, suggestion}，把类别/建议拼进提示，用户知道往哪改
