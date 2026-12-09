@@ -435,7 +435,9 @@ func (s *Server) handleAdminPassword(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	old := strings.TrimSpace(req.OldPassword)
+	// 不 TrimSpace：与 AdminLogin 口径一致（密码含首尾空格时「能登录却改不了密」，
+	// 审查修正 11）——旧密码必须按登录时输入的原样比对
+	old := req.OldPassword
 	next := req.NewPassword
 	if old == "" || next == "" {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "请填写旧密码和新密码")

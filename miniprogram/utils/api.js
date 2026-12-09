@@ -531,7 +531,9 @@ const api = {
   /** 龙哥需求 12：自选材料导入预检——服务端审核词表前置检查，违规返回 422 material_violation
    *  （details = 六类违规命中摘要）；接口不可用时调用方静默放行（finish 时服务端仍兜底） */
   materialCheck(article) {
-    return post('/v1/materials/check', { article: article }, SILENT)
+    // 预检通过返回 {ok:true}——归一成 true，调用处用严格等值判 happy path（审查修正：
+    // 直接透传会让「pass !== true」把预检通过的正路堵死，导入功能整体失效）
+    return post('/v1/materials/check', { article: article }, SILENT).then(() => true)
   },
   topic(id, opt) {
     return cachedGet('/v1/topics/' + id, null, TTL_CONTENT, opt).then((res) => unwrap(res, 'topic'))

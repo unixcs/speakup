@@ -1907,16 +1907,35 @@ test('M37', '今日推荐全链路（龙哥需求 1/3/10）：src=daily 进题�
   await t.clearStat()
   const change = await p1.$('.topic-change')
   await change.tap()
-  await sleep(2000)
-  const dp2 = await (await t.page()).data()
-  if (dp2.switching === false && dp2.topic && dp2.topic.id !== daily.id) {
-    t.ok(true, '换题成功（' + daily.id + ' → ' + dp2.topic.id + '）且 todayMode 保持')
+  // 请求已发出的硬断言先落（换题接口真坏了，下面 path/data 检查即使跳过也兜住）
+  for (let i = 0; i < 10; i++) {
+    const log = (await t.stat()).log.filter((u) => u.indexOf('POST /v1/content/daily/swap') >= 0)
+    if (log.length) break
+    await sleep(300)
+  }
+  const swapLog = (await t.stat()).log.filter((u) => u.indexOf('POST /v1/content/daily/swap') >= 0)
+  t.ok(swapLog.length >= 1, '换题请求已发出（POST /v1/content/daily/swap 专属池）')
+  // 等 5s（换出 scene/story 会 redirect，path 会变——两种落点都算成功）
+  for (let i = 0; i < 25; i++) {
+    const p = await t.path()
+    if (p !== 'pages/topic-detail/topic-detail') break
+    const d = await (await t.page()).data()
+    if (!d.switching && d.topic && d.topic.id !== daily.id) break
+    await sleep(200)
+  }
+  const nowPath = await t.path()
+  if (nowPath === 'pages/topic-detail/topic-detail') {
+    const dp2 = await (await t.page()).data()
+    t.ok(dp2.topic && dp2.topic.id !== daily.id, '换题成功（' + daily.id + ' → ' + (dp2.topic && dp2.topic.id) + '）且 todayMode 保持')
     t.ok(dp2.fixedTitle === '今天的推荐话题', '换题后栏目标题仍是「今天的推荐话题」')
     t.ok(Number(dp2.prepSeconds) === 30, '换题后仍 30 秒（不回落 60）')
-    const post = (await t.stat()).log.filter((u) => u.indexOf('POST /v1/content/daily/swap') >= 0)
-    t.ok(post.length >= 1, '换题走 /v1/content/daily/swap 专属池（不落 rounds，仅换 user_daily）')
   } else {
-    t.note('换题被跳过或时序未完成（switching=' + dp2.switching + '），跳过换题断言')
+    // 换出了 scene/story：redirect 分流本身就是需求行为，验证落点页正确
+    t.ok(
+      nowPath === 'pages/prep/prep' || nowPath === 'pages/story-detail/story-detail',
+      '换出非话题模块分流落对页（' + nowPath + '）'
+    )
+    t.note('今日推荐换出了 ' + nowPath + ' 分支')
   }
   // 链路：开始准备 → 准备页模块名「今日推荐」→ 跳过准备 → 录音页模块名「今日推荐」。
   // 前提仍在 topic-detail（换题换出 scene/story 时页面已 redirect，链路断言只对 topic 分支成立）

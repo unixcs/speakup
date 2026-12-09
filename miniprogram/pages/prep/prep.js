@@ -27,7 +27,6 @@ Page({
     limited: true,
     directions: copy.PREP_DIRECTIONS,
     prepTip: copy.PREP_TIPS.topic,
-    unlimitedNote: '',
     loading: true,
     failed: false,
     leaving: false,
@@ -56,6 +55,8 @@ Page({
     this._loadSeq = 0
     this._sceneSeq = 0
     this._scenePool = null
+    // 今日推荐直达场景准备页时 URL 带 src=daily（home goDaily / topic-detail 换题分流同款）
+    this._dailySrc = Boolean(options && options.src === 'daily')
     // 龙哥需求 1：今日推荐（src=daily）全链路名称——准备页/录音页的模块名显示「今日推荐」。
     // 快照在 topic-detail.start() 已写入（snap.source='daily'），onLoad 时直接可读。
     const cached = session.getPractice()
@@ -67,10 +68,6 @@ Page({
       prepTip: copy.PREP_TIPS[module] || copy.PREP_TIPS.topic,
       // 「我怎么理解这个话题」这组展开方向只对话题成立
       directions: module === 'topic' ? copy.PREP_DIRECTIONS : [],
-      unlimitedNote:
-        module === 'scene'
-          ? '' // 场景回应建议由数据驱动（snapshot 后回填 demo guidance），挂在场景卡底部
-          : '想好一个观点 + 一个例子，就可以开口了（目标 60–120 秒）',
       limitSec: limitSec,
       limited: limitSec > 0,
       countdown: limitSec || 0
@@ -109,7 +106,6 @@ Page({
     this.setData({
       sceneSpeaker: meta.speaker || '对方说',
       sceneGuidance: meta.guidance || '',
-      unlimitedNote: meta.guidance || '先接住对方的话，再说自己的立场（目标 60–120 秒）',
       hasRef: Boolean(snap.refAnswer),
       showRef: false
     })
@@ -138,6 +134,9 @@ Page({
           that.setData({ loading: false, failed: true })
           return
         }
+        // 龙哥需求 1：场景/复述被今日推荐换出或指定时（URL 带 src=daily），快照注入来源——
+        // 录音页 createRound 据此上报 source=daily，rounds.source 统计口径全模块贯通
+        if (this._dailySrc && snap.module !== 'topic') snap.source = 'daily'
         session.setPractice(snap)
         that.setData({ snapshot: snap, loading: false, failed: false })
         that.applySceneMeta(snap)

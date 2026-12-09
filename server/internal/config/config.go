@@ -2,6 +2,7 @@
 package config
 
 import (
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -52,10 +53,12 @@ func Load() Config {
 func normalizeAdminPath(p string) string {
 	p = strings.TrimSpace(p)
 	if !strings.HasPrefix(p, "/") || strings.HasSuffix(p, "/") || len(p) < 1 || len(p) > 64 {
+		log.Printf("[config] ADMIN_PATH=%q 非法（需 / 开头、结尾不带 /、1-64 字符），回退 /admin —— 隐藏路径失效，请尽快修正", p)
 		return "/admin"
 	}
 	for _, r := range p[1:] {
 		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+			log.Printf("[config] ADMIN_PATH=%q 含非法字符（限小写字母/数字/短横线），回退 /admin —— 隐藏路径失效，请尽快修正", p)
 			return "/admin"
 		}
 	}

@@ -45,7 +45,7 @@ func TestNewModulesBadgeFlow(t *testing.T) {
 	if err := store.SetModuleVisit(env.db, user.ID, "topic", ""); err != nil {
 		t.Fatalf("visit reset: %v", err)
 	}
-	if _, err := env.db.Exec(`UPDATE topics SET enabled=0 WHERE title IN ('新题','下架题')`); err != nil {
+	if _, err := env.db.Exec(`UPDATE topics SET enabled=0 WHERE title IN ('新题','又下架一题')`); err != nil {
 		t.Fatalf("disable topics: %v", err)
 	}
 	mustTopic(t, env, "又下架一题", store.FormatUTC(time.Now().Add(3*time.Second)), 0)

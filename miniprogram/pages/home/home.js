@@ -166,8 +166,16 @@ Page({
           wx.showToast({ title: '没有更多题目了', icon: 'none' })
           return
         }
+        // 保留服务端 daily.module：专属池可能换出 scene/story，goDaily 据此分流落对页
+        // （审查修正 8：原强转 topicCard 会让换出的场景点「就它了」落 404 失败页）
         that.setData({
-          dailyTopic: topicCard(daily),
+          dailyTopic: {
+            module: daily.module || 'topic',
+            id: daily.id,
+            title: daily.title,
+            body: daily.body || daily.desc || '',
+            hint: daily.hint || ''
+          },
           dailyTags: tagsOf(daily) // 与首载同口径：脏数据（JSON 串/逗号串）不让 wx:for 逐字符渲染
         })
       })
@@ -303,7 +311,9 @@ Page({
     }
     // 龙哥需求 11：进入题库 = 已经看过新题，上报基准并摘掉 New 徽标（上报失败不阻断跳转）
     if (key === 'topic' || key === 'story') {
-      api.moduleVisit(key).catch(() => {})
+      // 上报成功后作废 /v1/home 短缓存（TTL_USER=15s）：不然返回首页 apply 用旧
+      // new_modules 重建 _newSet，刚摘掉的 New 徽标立刻长回来（审查修正 5）
+      api.moduleVisit(key).then(() => api.invalidate('/v1/home')).catch(() => {})
       if (this._newSet && this._newSet.has(key)) {
         this._newSet.delete(key)
         this.setData({
@@ -336,7 +346,7 @@ Page({
     // 龙哥需求 11：场景大类同口径上报（键 = scene:<大类名>），摘掉该大类的 New 徽标
     const key = 'scene:' + cat
     if (this._newSet && this._newSet.has(key)) {
-      api.moduleVisit(key).catch(() => {})
+      api.moduleVisit(key).then(() => api.invalidate('/v1/home')).catch(() => {})
       this._newSet.delete(key)
       this.setData({
         sceneCats: (this.data.sceneCats || []).map((c) => {

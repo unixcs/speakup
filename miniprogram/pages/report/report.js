@@ -161,9 +161,8 @@ Page({
         const module = round.module || (session.getPractice() || {}).module || 'topic'
         const meta = copy.MODULE_META[module] || copy.MODULE_META.topic
         // 龙哥需求 1（2026-12-10）：今日推荐全链路名称——报告页也显示「今日推荐」。
-        // 双源判定：服务端 rounds.source 落库（建轮次上送）/ 本地快照 source（冷启动竞态兑底）
-        const isDaily =
-          round.source === 'daily' || ((session.getPractice() || {}).source === 'daily')
+        // 只信服务端 round.source（rounds 落库）：本地快照兜底会给旧轮次误挂「今日推荐」（审查修正 12）
+        const isDaily = round.source === 'daily'
         session.setReport({ round: round, report: report })
         that.round = round // 本页自己留一份：session.round 可能被录音页卸载时清掉
         that.setData({

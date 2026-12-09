@@ -99,9 +99,11 @@ Page({
             nav.redirect('/pages/story-detail/story-detail?id=' + daily.id + '&src=daily')
             return
           }
-          // 换出话题：留在本页，todayMode/fixedId 保持（准备仍 30 秒）
+          // 换出话题：留在本页，todayMode/fixedId 保持（准备仍 30 秒）；
+          // switching 必须复位，否则按钮永远停在「换题中…」点不动（审查修正 2）
           that.fixedId = daily.id
           that.setData({
+            switching: false,
             fixedId: daily.id,
             fixedTitle: '今天的推荐话题',
             prepSeconds: DAILY_PREP_SECONDS

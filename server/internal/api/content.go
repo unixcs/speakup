@@ -354,8 +354,9 @@ func (s *Server) handleModuleVisit(w http.ResponseWriter, r *http.Request, u *st
 	var req struct {
 		Module string `json:"module"`
 	}
-	if err := httpx.DecodeJSON(r, &req); err != nil {
-		httpx.Error(w, http.StatusBadRequest, "bad_request", "参数错误")
+	// 走 decodeBody（含 MaxBytesReader 1MB 上限）：与包内其余 handler 同口径，
+	// 别让已登录用户拿超大 body 撑内存（审查修正 6）
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	module := strings.TrimSpace(req.Module)

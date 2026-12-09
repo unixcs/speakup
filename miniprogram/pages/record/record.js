@@ -112,9 +112,14 @@ Page({
     // 龙哥需求 1（2026-12-10）：prep.goRecord 不再透传 src，从练习快照 snap.source 补判——
     // topic-detail.start() 已在 setPractice 前注入 source='daily'，链路不再断。
     const cached0 = session.getPractice()
+    // 快照判定要求 refId+module 双匹配：随机抽题撞上残留快照的同一题时不再误标 daily；
+    // 同题重练（快照就是本次练习上下文）则合理继承 source
+    const snapMatch =
+      cached0 && Number(cached0.refId) === refId && (cached0.module || 'topic') === module
     const isDaily =
-      (options && options.src) === 'daily' || (cached0 && cached0.source === 'daily')
+      (options && options.src) === 'daily' || (snapMatch && cached0.source === 'daily')
     this._src = isDaily ? 'daily' : ''
+    this._snapDaily = Boolean(snapMatch && cached0.source === 'daily')
     const meta = copy.MODULE_META[module] || copy.MODULE_META.topic
     this._navigated = false
     this._unloaded = false
@@ -132,7 +137,9 @@ Page({
       // 龙哥需求 1：今日推荐全链路名称——录音页/报告页头部显示「今日推荐」而非「随机话题」
       moduleLabel: isDaily ? '今日推荐' : meta.label,
       hero: copy.HERO_COPY[module] || copy.HERO_COPY.topic,
-      canSwitchTopic: module === 'topic',
+      // 今日推荐轮次不给「换一题」：换题只能走题目页的专属池（/v1/content/daily/swap），
+      // 录音页 randomTopic 会绕过专属池且丢 source（审查修正 4）
+      canSwitchTopic: module === 'topic' && !this._snapDaily,
       stuckHint: STUCK_HINTS[module] || STUCK_HINTS.topic,
       remainText: SUGGEST_TEXT,
       statusBarH: (win && win.statusBarHeight) || 20
