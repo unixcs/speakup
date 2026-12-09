@@ -350,6 +350,34 @@ func (s *Server) upsertUserDaily(userID int64, date, module string, refID int64)
 // 换题不产生练习记录。池空/全下架时回落随机话题（仍排除当前题）。
 // handleModuleVisit 记录用户进入某模块题库的时间（New 提醒基准，龙哥需求 11）。
 // 键白名单：topic / story / scene:<大类名>。
+// validSceneCategory：scene:<类名> 上报键的类目存在性校验（审查 A1）。
+// 进程内 60s 缓存：类目变更极少，省掉每次上报的 DB 查；未命中缓存才查库。
+func (s *Server) validSceneCategory(name string) bool {
+	if name == "" || len(name) > 24 {
+		return false
+	}
+	s.sceneCatMu.Lock()
+	defer s.sceneCatMu.Unlock()
+	if time.Since(s.sceneCatAt) < 60*time.Second && s.sceneCatSet != nil {
+		return s.sceneCatSet[name]
+	}
+	rows, err := s.db.Query(`SELECT name FROM categories WHERE module='scene' AND enabled=1`)
+	if err != nil {
+		return false // 查询失败按不存在处理：宁可拒绝一次上报，也不放垃圾入库
+	}
+	set := make(map[string]bool)
+	defer rows.Close()
+	for rows.Next() {
+		var n string
+		if rows.Scan(&n) == nil {
+			set[n] = true
+		}
+	}
+	s.sceneCatSet = set
+	s.sceneCatAt = time.Now()
+	return set[name]
+}
+
 func (s *Server) handleModuleVisit(w http.ResponseWriter, r *http.Request, u *store.User) {
 	var req struct {
 		Module string `json:"module"`
@@ -360,10 +388,16 @@ func (s *Server) handleModuleVisit(w http.ResponseWriter, r *http.Request, u *st
 		return
 	}
 	module := strings.TrimSpace(req.Module)
+	// 键校验收紧（审查 A1）：scene:<类名> 必须是真实类目（防任意键刷行膨胀），
+	// 总长限 32（真实类目名最长 8 字）；再叠 per-user 限速，单用户刷不出持久垃圾
 	valid := module == "topic" || module == "story" ||
-		(strings.HasPrefix(module, "scene:") && len(module) > len("scene:"))
+		(strings.HasPrefix(module, "scene:") && len(module) <= 32 && s.validSceneCategory(module[len("scene:"):]))
 	if !valid {
 		httpx.Error(w, http.StatusBadRequest, "bad_module", "未知的模块标识")
+		return
+	}
+	if !s.visitLimiter.Allow(strconv.FormatInt(u.ID, 10)) {
+		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "上报过于频繁，请稍后再试")
 		return
 	}
 	if err := store.SetModuleVisit(s.db, u.ID, module, store.FormatUTC(time.Now())); err != nil {
@@ -374,6 +408,10 @@ func (s *Server) handleModuleVisit(w http.ResponseWriter, r *http.Request, u *st
 }
 
 func (s *Server) handleDailySwap(w http.ResponseWriter, r *http.Request, u *store.User) {
+	if !s.swapLimiter.Allow(strconv.FormatInt(u.ID, 10)) {
+		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "换题过于频繁，请稍后再试")
+		return
+	}
 	today := store.Today()
 	var curModule string
 	var curRef int64

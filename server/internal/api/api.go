@@ -37,6 +37,12 @@ type Server struct {
 	// Per-user write limiters for the expensive practice endpoints.
 	createLimiter *httpx.Limiter
 	finishLimiter *httpx.Limiter
+	visitLimiter  *httpx.Limiter
+	sceneCatMu    sync.Mutex
+	sceneCatSet   map[string]bool
+	sceneCatAt    time.Time
+	checkLimiter  *httpx.Limiter
+	swapLimiter   *httpx.Limiter
 
 	encMu   sync.Mutex
 	encSeen map[int64]int
@@ -58,6 +64,11 @@ func New(db *sql.DB, cfg config.Config, authMgr *auth.Manager, llm *review.Clien
 		audioDir:      audioDir,
 		createLimiter: httpx.NewLimiter(12, time.Minute),
 		finishLimiter: httpx.NewLimiter(12, time.Minute),
+		// 审查 A1/A2/B2：三个新接口原本只挂 withUser 无限速——visit 可刷表膨胀、
+		// materials/check 纯 CPU 可被打满、swap 全池 RANDOM 扫描独占写槽
+		visitLimiter:  httpx.NewLimiter(10, time.Minute),
+		checkLimiter:  httpx.NewLimiter(10, time.Minute),
+		swapLimiter:   httpx.NewLimiter(10, time.Minute),
 		encSeen:       make(map[int64]int),
 	}
 }

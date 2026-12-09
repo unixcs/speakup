@@ -268,6 +268,19 @@ func countNonSpace(s string) int {
 }
 
 // buildCustomSnapshot 构造自选材料快照；校验失败返回用户可读的错误码。
+// truncateRunes 按 rune 数截断（审查 A2：materials/check 预检入口限长，
+// 与 buildCustomSnapshot 的 customTitleMaxRunes/customBodyMaxRunes 同口径）。
+func truncateRunes(s string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max])
+}
+
 func buildCustomSnapshot(req createRoundReq) (*snapshot, string, string) {
 	title := strings.TrimSpace(req.Title)
 	body := strings.TrimSpace(req.Article)
@@ -310,6 +323,12 @@ func roundSource(raw string) string {
 // 422 的 message/category/excerpt/suggestion 与建轮次口径完全一致。
 // 网络层失败由客户端 fail-open（服务端建轮次时还有一次兜底检查）。
 func (s *Server) handleMaterialCheck(w http.ResponseWriter, r *http.Request, u *store.User) {
+	// 审查 A2：预检是纯 CPU（词表扫描+正则），原本无限制——单 token 50rps×1MB 就能
+	// 打满多核。先限速，再把长度截到与建轮次自定义材料同口径（标题 80/正文 800）。
+	if !s.checkLimiter.Allow(strconv.FormatInt(u.ID, 10)) {
+		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "检测过于频繁，请稍后再试")
+		return
+	}
 	var req struct {
 		Title   string `json:"title"`
 		Article string `json:"article"`
@@ -317,6 +336,8 @@ func (s *Server) handleMaterialCheck(w http.ResponseWriter, r *http.Request, u *
 	if !decodeBody(w, r, &req) {
 		return
 	}
+	req.Title = truncateRunes(req.Title, 80)
+	req.Article = truncateRunes(req.Article, 800)
 	if v := checkModeration(req.Title, req.Article); v != nil {
 		httpx.ErrorWithDetails(w, http.StatusUnprocessableEntity, "material_violation",
 			moderationMessage(v), map[string]any{
@@ -340,9 +361,18 @@ func (s *Server) handleRoundCreate(w http.ResponseWriter, r *http.Request, u *st
 	}
 	module := strings.TrimSpace(req.Module)
 	switch module {
-	case "topic", "story", "structure", "scene":
+	case "topic", "story", "scene":
 	default:
-		httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/structure/scene")
+		// structure 收紧（审查 B3）：小程序不产 structure 轮次，growth/history 的
+		// EXISTS 分支也不含 templates——留着只会成为不可见轮次+快照泄露面
+		httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene")
+		return
+	}
+	if req.RefID > 0 && s.gateLocked(u) {
+		// 门禁（审查 S1）：锁定态（试用耗尽）不能借建轮次读题——loadSnapshot 会把
+		// 题干+参考答案全量装进 roundView 下发，等价于绕过内容路由的 withGate。
+		// 自选材料（ref_id<=0）不拦：练用户自己的内容不算泄露题库。
+		httpx.Error(w, http.StatusForbidden, "gate_locked", "请先激活会员，解锁全部练习内容")
 		return
 	}
 	var snap *snapshot
