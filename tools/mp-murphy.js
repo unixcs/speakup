@@ -1007,8 +1007,8 @@ test('M30', '自选材料（PRD 2.2）：导入校验（30–800 字 / 标题 80
   t.ok(dr.custom === true && dr.title === '墨菲测试材料', '阅读页自选态：标题回显「墨菲测试材料」')
   t.ok(dr.paragraphs.length === 2, '正文按两段切分渲染（实际 ' + dr.paragraphs.length + ' 段）')
   t.ok(dr.level === '自选材料', 'head 左侧是「自选材料」（level=' + dr.level + '）')
-  const sk = dr.skeleton || []
-  t.ok(sk.length === 1 && /先抓住核心观点/.test(sk[0].text || ''), '自选材料骨架换成提示句（无故事骨架）')
+  // 2026-12-10 晚批：阅读页删除「这次练习的目标」与「复述骨架」两模块（龙哥），data 不再有 goals/skeleton
+  t.ok(dr.skeleton === undefined && dr.goals === undefined, '阅读页已删目标与骨架模块（data 无 goals/skeleton）')
   await t.shot('m30-import-reading')
 
   // 读完了 → 直达录音页（龙哥需求 6，2026-12-10：复述独立准备页删除）

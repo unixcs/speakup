@@ -29,22 +29,6 @@
       </view>
     </view>
 
-    <view class="card">
-      <view class="goal-head">
-        <text class="goal-ico">🎯</text>
-        <text class="goal-title">这次练习的目标</text>
-      </view>
-      <view class="goal-item" wx:for="{{goals}}" wx:key="*this">✓ {{item}}</view>
-    </view>
-
-    <view class="card">
-      <view class="card-title">复述骨架</view>
-      <view class="sk-item" wx:for="{{skeleton}}" wx:key="key">
-        <view class="sk-key">{{item.key}}</view>
-        <view class="sk-text">{{item.text}}</view>
-      </view>
-    </view>
-
     <view class="card" wx:if="{{questions.length}}">
       <view class="card-title">读完之后，试着回答</view>
       <view class="q-item" wx:for="{{questions}}" wx:key="*this">
