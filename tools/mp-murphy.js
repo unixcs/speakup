@@ -700,9 +700,9 @@ test('M10', '全站导航入口连点 ×5：栈深只 +1、无跳转失败', asy
   }
   // [说明, 准备动作, 选择器, 期望落点页, 期望栈深]
   const entries = [
-    ['首页·今日推荐「就它了」', () => root('/pages/home/home'), '.daily-go', null, 2],
-    ['首页·模块卡', () => root('/pages/home/home'), '.mod-card', null, 2],
-    ['首页·场景卡', () => root('/pages/home/home'), '.cat-card', 'pages/scenes/scenes', 2],
+    ['首页·今日推荐「就它了」', () => root('/pages/home/home'), '.jy-hero-go', null, 2],
+    ['首页·模块卡', () => root('/pages/home/home'), '.jy-grid-mod .jy-tile', null, 2],
+    ['首页·场景卡', () => root('/pages/home/home'), '.jy-grid-cat .jy-tile', 'pages/scenes/scenes', 2],
     ['随机话题·开始准备', () => root('/pages/topic-detail/topic-detail'), '.btn-start', 'pages/prep/prep', 2],
     ['场景题库·题行', () => root('/pages/scenes/scenes'), '.scene-row', 'pages/prep/prep', 2],
     ['故事列表·故事卡', () => root('/pages/stories/stories'), '.story-card', 'pages/story-detail/story-detail', 2],
@@ -799,7 +799,7 @@ test('M14', '首页「换一题」：真的会换、连点不重复、按钮会�
   const before = d0.dailyTopic && d0.dailyTopic.id
   t.ok(!!before, '首页有今日推荐（id=' + before + '）')
   await t.clearStat()
-  const r = await burst(t, '.daily-change', 5)
+  const r = await burst(t, '.jy-hero-change', 5)
   const d1 = await t.data()
   const s = await t.stat()
   const swaps = s.log.filter((u) => u.indexOf('/v1/topics/random') >= 0).length
@@ -889,7 +889,7 @@ test('M17', '今日推荐是场景时：「就它了」直达该场景的准备�
   await sleep(300)
   const p = await t.page()
   await t.clearStat()
-  await (await p.$('.daily-go')).tap()
+  await (await p.$('.jy-hero-go')).tap()
   await sleep(2000)
   const p2 = await mini.currentPage()
   const d2 = await p2.data()
