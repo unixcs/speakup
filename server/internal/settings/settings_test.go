@@ -94,6 +94,19 @@ func TestSetAndRead(t *testing.T) {
 	if !MemberUIVisible() {
 		t.Fatal("member_ui_visible 应恢复 true")
 	}
+	// audit_ui（2026-12-11 UI 美化 v4）：默认 false（干净版 UI），写库即刷缓存
+	if err := Set(db, KeyAuditUI, "true"); err != nil {
+		t.Fatalf("Set audit_ui: %v", err)
+	}
+	if !AuditUI() {
+		t.Fatal("audit_ui 应为 true")
+	}
+	if err := Set(db, KeyAuditUI, "false"); err != nil {
+		t.Fatalf("Set audit_ui false: %v", err)
+	}
+	if AuditUI() {
+		t.Fatal("audit_ui 应恢复 false")
+	}
 }
 
 func TestReloadFromDisk(t *testing.T) {

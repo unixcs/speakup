@@ -913,6 +913,10 @@
       '<p class="muted">任务A 审核联动：关闭后，小程序首页/成长/我的页的会员徽章、激活会员按钮、免费试用提示等付费相关 UI 自动隐藏（服务端放行逻辑不变）；开启后恢复显示。快速过审开启时也会自动隐藏。</p></div>' +
       '<label class="switch"><input type="checkbox" id="memberUiSw"' + (data.member_ui_visible !== false ? ' checked' : '') + '><span class="track"></span></label></div>' +
 
+      '<div class="gate-row"><div><b>我的页诊断模块（audit_ui）</b>' +
+      '<p class="muted">默认关闭：小程序「我的」页隐藏「关于九言 / 账号 ID / 清理缓存」等诊断模块，只留用户身份卡与练习数据。提审前打开让审核员看到完整功能，过审后关掉。<b>隐私说明与意见反馈不受此开关影响，永远可见（合规项藏起来有审核风险）。</b></p></div>' +
+      '<label class="switch"><input type="checkbox" id="auditUiSw"' + (data.audit_ui ? ' checked' : '') + '><span class="track"></span></label></div>' +
+
       '<div class="gate-row"><div><b>免费试用次数</b>' +
       '<p class="muted">每位用户一次性赠送的 AI 点评次数（0 = 不赠送，上限 99）。修改只影响之后注册的用户；已消耗记录以 quota_ledger 为准。</p></div>' +
       '<div class="gate-trial"><input type="number" id="freeTrialTotal" class="input" min="0" max="99" step="1" value="' + esc(trial) + '">' +
@@ -950,6 +954,8 @@
         if (reviewSw) reviewSw.addEventListener('change', onReviewSwitch);
         var memberUiSw = $('#memberUiSw');
         if (memberUiSw) memberUiSw.addEventListener('change', onMemberUiSwitch);
+        var auditUiSw = $('#auditUiSw');
+        if (auditUiSw) auditUiSw.addEventListener('change', onAuditUiSwitch);
 
         var pwForm = $('#pwForm');
         if (pwForm) pwForm.addEventListener('submit', onChangePassword);
@@ -1015,6 +1021,13 @@
   function onMemberUiSwitch(ev) {
     patchSettings({ member_ui_visible: ev.target.checked },
       ev.target.checked ? '会员入口已恢复显示' : '会员入口已隐藏（小程序付费相关 UI 不再露出）');
+  }
+
+  function onAuditUiSwitch(ev) {
+    patchSettings({ audit_ui: ev.target.checked },
+      ev.target.checked
+        ? '我的页诊断模块已显示（提审用）——过审后请记得关掉'
+        : '我的页诊断模块已隐藏（干净版 UI）');
   }
 
   async function saveTrialTotal() {
