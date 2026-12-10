@@ -281,6 +281,9 @@ Page({
   submitImport() {
     if (this.data.importBusy) return
     const that = this
+    // 重提先清掉上一轮的报错：旧错误挂在新一次提交上会误导用户，
+    // 也让「等新报错出现」的自动化断言拿到旧消息（M30 时序修复）
+    this.setData({ importError: '' })
     const title = String(this.data.importTitle || '').trim()
     const article = String(this.data.importArticle || '').trim()
     const count = countNonSpace(article)
