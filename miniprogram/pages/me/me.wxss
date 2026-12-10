@@ -247,3 +247,101 @@ button.set-btn {
 }
 
 .foot-sub { margin-top: 8rpx; font-size: 21rpx; color: rgba(82, 101, 91, 0.8); }
+
+/* ---------- 激活与兑换弹窗（需求 2：居中精简弹窗） ---------- */
+.redeem-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(20, 32, 26, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 48rpx; /* 需求 2：弹窗左右留白，宽度适配手机屏 */
+}
+
+.redeem-pop {
+  position: relative;
+  width: 100%;
+  max-height: 76vh;
+  overflow-y: auto;
+  background: var(--card);
+  border-radius: 28rpx;
+  padding: 40rpx 36rpx 32rpx;
+  box-sizing: border-box;
+}
+
+.redeem-x {
+  position: absolute;
+  top: 18rpx;
+  right: 24rpx;
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 52rpx;
+  text-align: center;
+  font-size: 40rpx;
+  color: var(--muted);
+}
+
+.redeem-title {
+  text-align: center;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 28rpx;
+}
+
+.redeem-cta {
+  margin-top: 20rpx;
+}
+
+.redeem-err {
+  margin-top: 14rpx;
+  font-size: 24rpx;
+  color: var(--danger, #c25b4e);
+  text-align: center;
+}
+
+.redeem-steps {
+  margin-top: 28rpx;
+}
+
+.redeem-step {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 14rpx;
+}
+
+.step-num {
+  flex: 0 0 auto;
+  width: 36rpx;
+  height: 36rpx;
+  line-height: 36rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: var(--green-soft);
+  color: var(--green-deep);
+  font-size: 22rpx;
+  font-weight: 700;
+  margin-right: 14rpx;
+}
+
+.step-text {
+  flex: 1;
+  font-size: 25rpx;
+  color: var(--muted-fg, var(--muted));
+  line-height: 1.5;
+}
+
+.redeem-note {
+  margin-top: 20rpx;
+  font-size: 22rpx;
+  color: var(--muted-fg, var(--muted));
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* 需求 1：票券图标红色底（沿用现有图标底样式口径） */
+.set-icon.ticket {
+  background: #fdeeee;
+}

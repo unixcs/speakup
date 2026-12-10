@@ -940,8 +940,9 @@ test('M29', '场景详情页（PRD 2.4）：第 X/总题数、换一题、开始
 })
 
 test('M18', '隐私合规：全小程序不再调用剪贴板接口', async (t) => {
-  const src = require('fs').readFileSync('miniprogram/pages/me/me.js', 'utf8') + require('fs').readFileSync('miniprogram/pages/member/member.js', 'utf8')
-  t.ok(src.indexOf('setClipboardData') < 0, 'me.js / member.js 无 wx.setClipboardData')
+  // 需求 2：member 独立页已并入 me 页弹窗，剪贴板口径只查 me.js
+  const src = require('fs').readFileSync('miniprogram/pages/me/me.js', 'utf8')
+  t.ok(src.indexOf('setClipboardData') < 0, 'me.js 无 wx.setClipboardData')
 })
 
 const M30_ARTICLE =
@@ -1804,7 +1805,7 @@ test('M34', '试用态：有试用余量=内容放行+轻提示；「激活会�
   await mini.navigateBack().catch(() => {})
 })
 
-test('M35', '我的页 PRD v2 删改：激活/收藏/历史/联系/次数规则入口不存在；保留项齐全', async (t) => {
+test('M35', '我的页删改（需求1 更新口径）：激活入口卡常驻额度卡位置、帮助区无重复；收藏/历史/联系/次数规则不存在；保留项齐全', async (t) => {
   // 门禁开 + 试用尽：me 页只剩轻提示卡（PRD v2：无任何激活入口，额度用尽只显示剩余次数）
   await t.faults([{ match: '/v1/gate', mode: 'status', status: 200, body: GATE_LOCKED }])
   const d = await t.open('/pages/me/me')
@@ -1818,11 +1819,18 @@ test('M35', '我的页 PRD v2 删改：激活/收藏/历史/联系/次数规则�
   t.ok(!(await page.$('.quota-actions')), 'me 页无页内重复激活入口')
   t.ok(!(await page.$('.gate-soft-btn')), '门禁轻卡无激活按钮（额度用尽只显示文案）')
 
+  // 需求 1（2026-12-10 追加）：激活与兑换入口卡常驻原额度卡位置，门禁态也可点（弹窗）
+  const heroTicket = await page.$('.set-icon.ticket')
+  t.ok(!!heroTicket, 'me 页有票券图标激活入口卡（原额度卡位置）')
+
   // 保留项：设置区 .set-item 文本里应能找到意见反馈 / 关于九言 / 隐私 / 清理
   const items = await page.$$('.set-item')
   const texts = []
   for (const el of items) texts.push(await el.text())
   const joined = texts.join('\n')
+  // 需求 1 去重：帮助与设置区不得再出现「激活与兑换」（入口卡已上移）
+  const helpItems = texts.slice(1) // 第一项是入口卡的激活与兑换，帮助区从第二项起
+  t.ok(helpItems.every((x) => x.indexOf('激活与兑换') < 0), '帮助与设置区无重复激活入口')
   const keep = ['意见反馈', '关于九言', '隐私', '清理']
   for (const word of keep) {
     t.ok(joined.indexOf(word) >= 0, 'me 页保留项仍在：' + word)

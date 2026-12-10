@@ -190,7 +190,9 @@ Page({
   },
 
   goActivate() {
-    nav.push('/pages/member/member')
+    // me 是 tab 页：switchTab + 全局标记触发自动弹窗（需求 2）
+    getApp().globalData.pendingRedeem = true
+    wx.switchTab({ url: '/pages/me/me' })
   },
 
   /** 21 天计划开始后没有中止接口：先确认一次 */

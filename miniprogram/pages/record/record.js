@@ -689,7 +689,11 @@ Page({
       cancelText: '稍后再说',
       success: (res) => {
         if (that._unloaded) return
-        if (res.confirm) nav.push('/pages/member/member')
+        // member 页已并入 me 页弹窗（需求 2）：me 是 tab 页，switchTab + 全局标记触发自动弹窗
+        if (res.confirm) {
+          getApp().globalData.pendingRedeem = true
+          wx.switchTab({ url: '/pages/me/me' })
+        }
       }
     })
   },

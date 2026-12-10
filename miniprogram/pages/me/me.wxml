@@ -17,7 +17,8 @@
           <text class="edit-ico" wx:if="{{user}}">✎</text>
         </view>
         <view class="user-sub" wx:if="{{failed}}" bindtap="onRetry">加载失败，点击重试</view>
-        <!-- 会员到期时间：预留累加（多次兑换后取 quota.member_until 最新值）；审核联动（任务A）时隐藏 -->
+        <!-- 会员有效期（需求 3）：限时码显示至日期、永久码显示「永久」；未激活不显示不留白；审核联动时隐藏 -->
+        <view class="user-sub member-badge" wx:elif="{{isMember && memberPermanent && !(gate && gate.memberUiHidden)}}">会员有效期永久</view>
         <view class="user-sub member-badge" wx:elif="{{isMember && !(gate && gate.memberUiHidden)}}">会员有效期至 {{memberUntil}}</view>
         <view class="user-sub" wx:elif="{{quotaPill}}">{{quotaPill}}</view>
         <view class="user-sub" wx:else>正在加载…</view>
@@ -33,18 +34,17 @@
     </view>
   </view>
 
-  <!-- 额度卡 -->
-  <view class="card">
-    <view class="quota-row">
-      <text class="quota-label">{{quotaFailed ? '剩余次数' : quotaLabel}}</text>
-      <text class="quota-value" wx:if="{{!quotaFailed}}">{{quotaLeft}}<text class="quota-total"> / {{quotaTotal}} 次</text></text>
-      <text class="quota-failed" wx:else bindtap="onRetry">加载失败，点击重试</text>
+  <!-- 激活与兑换入口卡（需求 1）：移到原「今日会员剩余」卡片位置；点击弹窗不跳页（需求 2）。
+       member_ui_visible 开关/review_mode 时隐藏（审核联动） -->
+  <view class="card" wx:if="{{gate && !gate.memberUiHidden}}">
+    <view class="set-item" bindtap="openRedeem">
+      <view class="set-icon ticket">🎟️</view>
+      <view class="set-main">
+        <view class="set-title">激活与兑换</view>
+        <view class="set-desc">输入兑换码开通会员，次数立即到账</view>
+      </view>
+      <view class="set-arrow">›</view>
     </view>
-    <view class="divider"></view>
-    <view class="bar mt24" wx:if="{{!quotaFailed}}">
-      <view class="bar-fill bar-fill-green" style="width: {{quotaPercent}}%"></view>
-    </view>
-    <view class="quota-note">{{quotaFailed ? '暂时拿不到次数信息，请稍后重试' : (isMember ? ((gate && gate.memberUiHidden) ? '体验模式：每天 10 次' : '会员有效期至 ' + memberUntil + '，每天 10 次') : ((gate && gate.memberUiHidden) ? '体验模式：次数用完即止' : '免费次数共 ' + quotaTotal + ' 次，用完即止，卸载重装也不会重置'))}}</view>
   </view>
 
   <!-- 我的训练数据 -->
@@ -93,17 +93,7 @@
     <view class="sec-title">帮助与设置</view>
   </view>
   <view class="card card-flat">
-    <!-- 激活与兑换（2026-12-10）：后台 member_ui_visible 开关驱动，review_mode/开关关时自动隐藏（任务A + 龙哥反馈） -->
-    <block wx:if="{{gate && !gate.memberUiHidden}}">
-      <view class="set-item" bindtap="goRedeem">
-        <view class="set-icon">🎟️</view>
-        <view class="set-main">
-          <view class="set-title">激活与兑换</view>
-          <view class="set-desc">输入兑换码开通会员，次数立即到账</view>
-        </view>
-        <view class="set-arrow">›</view>
-      </view>
-    </block>
+    <!-- 激活入口已上移到额度卡位置（需求 1），此处不再重复 -->
     <!-- 微信原生「意见反馈」页：不依赖任何后台配置，用户能发文字和截图 -->
     <button class="set-btn" open-type="feedback" hover-class="set-press">
       <view class="set-item">
@@ -151,5 +141,30 @@
 
   <view class="foot">
     <view>{{appName}} · {{version}}</view>
+  </view>
+
+  <!-- 激活与兑换弹窗（需求 2）：居中精简弹窗，替代原独立激活页 -->
+  <view class="redeem-mask" wx:if="{{redeemOpen}}" bindtap="closeRedeem">
+    <view class="redeem-pop" catchtap="noop">
+      <view class="redeem-x" bindtap="closeRedeem">×</view>
+      <view class="redeem-title">输入激活码</view>
+      <input
+        class="redeem-input"
+        value="{{code}}"
+        placeholder="输入激活码"
+        placeholder-class="redeem-ph"
+        bindinput="onCodeInput"
+        confirm-type="done"
+        bindconfirm="redeem"
+      />
+      <view class="redeem-err" wx:if="{{redeemErr}}">{{redeemErr}}</view>
+      <button class="btn btn-primary redeem-cta" bindtap="redeem" loading="{{redeeming}}">立即激活</button>
+      <view class="redeem-steps">
+        <view class="redeem-step"><text class="step-num">1</text><text class="step-text">在小红书找到本服务店铺，下单获取激活码</text></view>
+        <view class="redeem-step"><text class="step-num">2</text><text class="step-text">在上方输入框粘贴激活码，点「立即激活」</text></view>
+        <view class="redeem-step"><text class="step-num">3</text><text class="step-text">激活成功即解锁全部练习与 AI 点评</text></view>
+      </view>
+      <view class="redeem-note">每个激活码只能使用一次；激活遇到问题可通过「意见反馈」联系我们</view>
+    </view>
   </view>
 </view>

@@ -58,6 +58,11 @@ Page({
     quotaFailed: false,
     isMember: false,
     memberUntil: '',
+    memberPermanent: false, // 需求 3：永久码（member_until 哨兵 9999-12-31）显示「会员有效期永久」
+    redeemOpen: false, // 需求 2：激活弹窗（替代独立 member 页）
+    code: '',
+    redeeming: false,
+    redeemErr: '',
     totalRounds: 0,
     totalDays: 0,
     avgScore: '—',
@@ -75,6 +80,13 @@ Page({
   onShow() {
     this.setData({ remindOn: !!wx.getStorageSync(REMIND_KEY) })
     this.load()
+    // 需求 2：record 升级引导 / growth / home 会员卡跳过来时自动弹出激活窗
+    //（me 是 tab 页，switchTab 不能带参，走 globalData 标记）
+    const app = getApp()
+    if (app && app.globalData && app.globalData.pendingRedeem) {
+      app.globalData.pendingRedeem = false
+      this.openRedeem()
+    }
   },
 
   onPullDownRefresh() {
@@ -138,7 +150,9 @@ Page({
         const total = baseTotal + bonus
         const left = baseLeft + bonus
         patch.isMember = isMember
-        patch.memberUntil = fmt.fmtDateCn(quota.member_until)
+        // 需求 3：永久码哨兵 9999-12-31（服务端 redeem days=0 写入）
+        patch.memberPermanent = isMember && String(quota.member_until || '') >= '9999'
+        patch.memberUntil = patch.memberPermanent ? '' : fmt.fmtDateCn(quota.member_until)
         patch.quotaLeft = left
         patch.quotaTotal = total
         patch.quotaPercent = total ? Math.round((left / total) * 100) : 0
@@ -246,9 +260,55 @@ Page({
 
   /* ---------- 帮助与设置 ---------- */
 
-  /** 激活与兑换（2026-12-10）：跳会员页兑换码流程；入口由后台 member_ui_visible 开关驱动显隐 */
-  goRedeem() {
-    wx.navigateTo({ url: '/pages/member/member' })
+  /* ---------- 激活与兑换弹窗（需求 1/2：入口卡 + 居中精简弹窗，替代独立 member 页） ---------- */
+
+  openRedeem() {
+    this.setData({ redeemOpen: true, code: '', redeemErr: '' })
+  },
+
+  closeRedeem() {
+    // 需求 2：关闭弹窗返回原「我的」页面状态，不强制刷新
+    this.setData({ redeemOpen: false, code: '', redeemErr: '' })
+  },
+
+  /** wxml catchtap 占位：阻止冒泡关闭弹窗 */
+  noop() {},
+
+  onCodeInput(e) {
+    this.setData({ code: e.detail.value, redeemErr: '' })
+  },
+
+  /** 激活码兑换（需求 2 交互：失败留弹窗显示错误可改后重试；成功关弹窗刷新会员信息） */
+  redeem() {
+    const code = String(this.data.code || '').trim()
+    if (!code) {
+      this.setData({ redeemErr: '请输入激活码' })
+      return
+    }
+    if (this.data.redeeming) return
+    const that = this
+    this.setData({ redeeming: true, redeemErr: '' })
+    api
+      .ensureLogin()
+      .catch(() => {})
+      .then(() => api.redeem(code))
+      .then((res) => {
+        const permanent = !!(res && res.permanent) || String((res && res.member_until) || '') >= '9999'
+        wx.showToast({
+          title: permanent ? '已开通永久会员' : '激活成功',
+          icon: 'success'
+        })
+        that.setData({ redeemOpen: false, code: '', redeemErr: '' })
+        // 需求 3：激活成功关闭弹窗时立即更新会员信息（额度/有效期/门禁）
+        that.load(true)
+      })
+      .catch((err) => {
+        // 失败留在弹窗内显示错误，允许修改后重试（需求 2）
+        that.setData({
+          redeeming: false,
+          redeemErr: (err && err.message) || (err && err.code === 'code_used' ? '激活码已被使用' : '激活失败，请检查激活码')
+        })
+      })
   },
 
   showPrivacy() {

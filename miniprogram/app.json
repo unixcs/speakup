@@ -10,8 +10,7 @@
     "pages/report/report",
     "pages/stories/stories",
     "pages/story-detail/story-detail",
-    "pages/scenes/scenes",
-    "pages/member/member"
+    "pages/scenes/scenes"
   ],
   "window": {
     "navigationBarBackgroundColor": "#F2F6F3",

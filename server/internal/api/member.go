@@ -80,11 +80,20 @@ func (s *Server) handleRedeem(w http.ResponseWriter, r *http.Request, u *store.U
 		s.writeErr(w, err)
 		return
 	}
-	base := today
-	if current > base {
-		base = current
+	// 需求 3（2026-12-10）：永久兑换码 days=0。member_until 写哨兵值 9999-12-31：
+	// isActivated/member 扣次/gate 判定全部复用现有比较逻辑，无 schema 改动；
+	// 前端按 member_until>='9999' 显示「会员有效期永久」。撤销（后台 member_revoke）仍清空。
+	var newUntil string
+	permanent := days == 0
+	if permanent {
+		newUntil = "9999-12-31"
+	} else {
+		base := today
+		if current > base {
+			base = current
+		}
+		newUntil = store.AddDays(base, days-1)
 	}
-	newUntil := store.AddDays(base, days-1)
 	if _, err := tx.Exec(`UPDATE users SET member_until=? WHERE id=?`, newUntil, u.ID); err != nil {
 		s.writeErr(w, err)
 		return
@@ -93,7 +102,7 @@ func (s *Server) handleRedeem(w http.ResponseWriter, r *http.Request, u *store.U
 		s.writeErr(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"member_until": newUntil, "days": days})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"member_until": newUntil, "days": days, "permanent": permanent})
 }
 
 type subscriptionReq struct {

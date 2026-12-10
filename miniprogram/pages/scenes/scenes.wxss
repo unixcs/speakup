@@ -342,3 +342,9 @@ page {
   font-size: 26rpx;
   font-weight: 600;
 }
+
+/* 需求 4：第一行「全部/未练/已练」三按钮等宽填满整行（小类目行的 cat-row/cat-track 不受影响） */
+.filter-row > .filter-chip {
+  flex: 1 1 0;
+  padding: 0 10rpx;
+}
