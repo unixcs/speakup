@@ -176,6 +176,9 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 	adminMux.HandleFunc("GET /api/settings", s.withAdmin(s.handleAdminSettingsGet))
 	adminMux.HandleFunc("PUT /api/settings", s.withAdmin(s.handleAdminSettingsPut))
 	adminMux.HandleFunc("GET /api/counts", s.withAdmin(s.handleAdminCounts))
+	adminMux.HandleFunc("GET /api/search", s.withAdmin(s.handleAdminSearch))
+	adminMux.HandleFunc("POST /api/import/parse-xlsx", s.withAdmin(s.handleAdminImportXlsx))
+	adminMux.HandleFunc("POST /api/import/{table}", s.withAdmin(s.handleAdminImport))
 
 	// 商家后台 P0 四件套（2026-12-02）：用户下钻 / 抽检台 / 额度看板 / 每日精选
 	adminMux.HandleFunc("GET /api/users/{id}", s.withAdmin(s.handleAdminUserByID))

@@ -32,6 +32,9 @@
     lists: {},
     codes: [],
     generated: null,
+    categories: [], // 2026-12-10 后台大改：登录后预取，弹窗下拉（小类目）数据源
+    listPage: {},   // 2026-12-10 后台大改：每表服务端分页/筛选状态 {page,pageSize,enabled,q}
+    bulkRows: null, // 批量上传预览行
     users: { limit: 50, offset: 0, q: '' },
       audit: { flag: 'none' },
     rounds: { limit: 50, userId: '' }
@@ -215,11 +218,11 @@
       fields: [
         { name: 'title', label: '标题', type: 'text', required: true, full: true, placeholder: '例如：最近一次让你改变想法的对话' },
         { name: 'body', label: '正文', type: 'textarea', rows: 4, required: true, full: true, placeholder: '给学员看的题目描述' },
-        { name: 'category_id', label: '小类目 ID', type: 'number', default: 0, hint: '未归类不能上架：填「小类目」页里的话题库类目 ID，ID 为 0 时无法启用' },
+        { name: 'category_id', label: '小类目', type: 'select-id', module: 'topic', default: 0, hint: '未归类不能上架；下拉直接选名称，不用再查 ID' },
         { name: 'tags', label: '标签', type: 'text', full: true, placeholder: '逗号分隔，例如：自我认知, 叙事', hint: '最多 5 个（PRD §9）：逗号分隔，超过会被拒绝' },
         { name: 'hint', label: '方向提示', type: 'textarea', rows: 3, full: true, placeholder: '准备页可展开的提示' },
         { name: 'ref_answer', label: '参考答案', type: 'textarea', rows: 5, full: true, placeholder: '示范稿，报告页「参考答案」展示' },
-        { name: 'sort', label: '排序', type: 'number', default: 0, hint: '数字小的排前面' },
+        { name: 'sort', label: '排序', type: 'number', default: 0, hint: '留空或 0 = 自动排到最后' },
         { name: 'enabled', label: '启用', type: 'checkbox', default: 1 }
       ]
     },
@@ -246,13 +249,13 @@
       ],
       fields: [
         { name: 'title', label: '标题', type: 'text', required: true, placeholder: '例如：最后一班公交车' },
-        { name: 'category_id', label: '小类目 ID', type: 'number', default: 0, hint: '未归类不能上架：填「小类目」页里的故事库类目 ID，ID 为 0 时无法启用' },
+        { name: 'category_id', label: '小类目', type: 'select-id', module: 'story', default: 0, hint: '未归类不能上架；下拉直接选名称，不用再查 ID' },
         { name: 'level', label: '分级', type: 'select', options: ['入门', '进阶', '高级'], default: '入门' },
         { name: 'read_seconds', label: '阅读秒数', type: 'number', default: 120 },
         { name: 'content', label: '正文（JSON 字符串数组）', type: 'json', rows: 8, required: true, full: true, placeholder: '["第一段", "第二段"]' },
         { name: 'questions', label: '引导问题（JSON 字符串数组）', type: 'json', rows: 4, full: true, placeholder: '["问题一", "问题二"]' },
         { name: 'ref_answer', label: '参考答案', type: 'textarea', rows: 4, full: true },
-        { name: 'sort', label: '排序', type: 'number', default: 0 },
+        { name: 'sort', label: '排序', type: 'number', default: 0, hint: '留空或 0 = 自动排到最后' },
         { name: 'enabled', label: '启用', type: 'checkbox', default: 1 }
       ]
     },
@@ -278,11 +281,11 @@
       fields: [
         { name: 'title', label: '标题', type: 'text', required: true, full: true, placeholder: '例如：向上汇报进展' },
         { name: 'category', label: '所属大类（需与「场景大类」名称一致）', type: 'text', full: true, placeholder: '例如：职场沟通' },
-        { name: 'sub_category_id', label: '所属小类目 ID（0=不挂）', type: 'number', default: 0, hint: '选填；大类下已划分小类目时必填，且必须是该大类下的二级小类目 ID（ID 见「小类目」页层级列）' },
+        { name: 'sub_category_id', label: '所属小类目', type: 'select-id', module: 'scene', default: 0, allowEmpty: true, hint: '选填；大类下已划分小类目时必选（下拉只列二级小类目）。保存后所属大类自动按小类目归属，不会串板块' },
         { name: 'description', label: '场景描述', type: 'textarea', rows: 3, required: true, full: true },
         { name: 'opener', label: '开场白', type: 'textarea', rows: 2, full: true, placeholder: '对方说的第一句话' },
-        { name: 'tips', label: '提示要点（JSON 字符串数组）', type: 'json', rows: 4, full: true, placeholder: '["先回应对方", "给具体数字"]' },
-        { name: 'sort', label: '排序', type: 'number', default: 0 },
+        { name: 'tips', label: '提示要点（每行一条）', type: 'lines', rows: 4, full: true, placeholder: '先回应对方\n给具体数字' },
+        { name: 'sort', label: '排序', type: 'number', default: 0, hint: '留空或 0 = 自动排到最后' },
         { name: 'enabled', label: '启用', type: 'checkbox', default: 1 }
       ]
     },
@@ -300,7 +303,7 @@
           }
         },
         {
-          label: '状态',
+          label: '启用',
           cls: 'nowrap',
           render: function (it) {
             return it.enabled === 0 || it.enabled === '0'
@@ -312,7 +315,7 @@
       ],
       fields: [
         { name: 'module', label: '内容库', type: 'select', options: ['topic', 'story', 'scene'], default: 'topic', hint: '题目所在库' },
-        { name: 'ref_id', label: '题目 ID', type: 'number', required: true, hint: '内容页列表里的 ID；必须是已上架题目，重复入池会被拒绝' }
+        { name: 'ref_id', label: '选择题目', type: 'picker', required: true, hint: '按标题搜索并点选，不再手填 ID；必须是已上架题目，重复入池会被拒绝' }
       ]
     },
     scene_categories: {
@@ -451,6 +454,15 @@
     return NAV.filter(function (n) { return n.key === key; })[0] || NAV[0];
   }
 
+  // 2026-12-10 D2：侧栏菜单按职能分组（九大板块独立题库置顶在内容运营组）
+  var NAV_GROUPS = [
+    { label: '总览', keys: ['dashboard'] },
+    { label: '内容运营 · 九大板块', keys: ['daily_pool', 'stories', 'topics', 'scene_job', 'scene_work', 'scene_public', 'scene_daily', 'scene_biz', 'scene_conflict'] },
+    { label: '运营工具', keys: ['report_settings', 'gate', 'codes', 'daily_picks'] },
+    { label: '分类管理', keys: ['scene_categories', 'categories', 'templates'] },
+    { label: '数据与质量', keys: ['users', 'rounds', 'audit'] }
+  ];
+
   /* ============================================================
    * 3. 登录
    * ============================================================ */
@@ -517,6 +529,10 @@
         showToast('登录成功');
         if (location.hash.indexOf('#/') !== 0) location.hash = '#/dashboard';
         else route();
+        // 2026-12-10 C1：登录后预取三库小类目（弹窗下拉数据源）
+        api('/admin/api/categories').then(function (d) {
+          state.categories = (d && (d.categories || d.items)) || [];
+        }).catch(function () { /* 静默，弹窗下拉为空时仍有数字输入兜底 */ });
       } catch (err) {
         showToast(err.message || '登录失败', true);
         var box = $('.login-card .error-box');
@@ -542,10 +558,17 @@
   function renderShell(viewKey) {
     var nav = navByKey(viewKey);
     // 需求 1：每个板块显示对应题目数量（counts 接口异步取，先渲染后补）
-    var items = NAV.map(function (n) {
-      var badge = n.count ? '<span class="nav-count" data-count="' + esc(n.count) + '"></span>' : '';
-      return '<button type="button" class="nav-item' + (n.key === viewKey ? ' active' : '') + '" data-nav="' + esc(n.key) + '">' +
-        '<span class="nav-ico">' + esc(n.ico) + '</span><span>' + esc(n.label) + '</span>' + badge + '</button>';
+    // 2026-12-10 D2：按 NAV_GROUPS 分组渲染
+    var byKey = {};
+    NAV.forEach(function (n) { byKey[n.key] = n; });
+    var items = NAV_GROUPS.map(function (g) {
+      return '<div class="nav-label">' + esc(g.label) + '</div>' + g.keys.map(function (k) {
+        var n = byKey[k];
+        if (!n) return '';
+        var badge = n.count ? '<span class="nav-count" data-count="' + esc(n.count) + '"></span>' : '';
+        return '<button type="button" class="nav-item' + (n.key === viewKey ? ' active' : '') + '" data-nav="' + esc(n.key) + '">' +
+          '<span class="nav-ico">' + esc(n.ico) + '</span><span>' + esc(n.label) + '</span>' + badge + '</button>';
+      }).join('');
     }).join('');
 
     $('#app').innerHTML =
@@ -1098,6 +1121,10 @@
     return RESOURCES[key];
   }
 
+  // 2026-12-10 后台大改：走 adminList 的表启用服务端分页/筛选（scene_categories 等专用小表除外）
+  var PAGEABLE = { stories: 1, topics: 1,
+    scene_job: 1, scene_work: 1, scene_public: 1, scene_daily: 1, scene_biz: 1, scene_conflict: 1 };
+
   async function viewResource(key) {
     var cfg = resourceCfg(key);
     // 需求 1/2（2026-12-10）：六板块=scenes 表按 category 的过滤视图（数据零迁移）。
@@ -1107,12 +1134,24 @@
       if (SCENE_GROUPS[gi].key === key) group = SCENE_GROUPS[gi];
     }
     if (group) cfg = resourceCfg(key);
-    var data = await api(group ? cfg.api + '?category=' + encodeURIComponent(group.category) : cfg.api);
+    // 2026-12-10 后台大改 C1/C3：服务端分页（50/页）+ 状态筛选（默认只看启用）+ 标题搜索
+    var st = state.listPage[key];
+    if (!st) st = state.listPage[key] = { page: 1, pageSize: 50, enabled: PAGEABLE[key] ? '1' : '', q: '' };
+    var qs = [];
+    if (group) qs.push('category=' + encodeURIComponent(group.category));
+    if (PAGEABLE[key]) {
+      if (st.enabled) qs.push('enabled=' + encodeURIComponent(st.enabled));
+      if (st.q) qs.push('q=' + encodeURIComponent(st.q));
+      qs.push('page=' + st.page);
+      qs.push('page_size=' + st.pageSize);
+    }
+    var data = await api(cfg.api + (qs.length ? '?' + qs.join('&') : ''));
     var items = [];
     if (data) {
       if (Array.isArray(data.items)) items = data.items;
       else if (Array.isArray(data[cfg.listKey])) items = data[cfg.listKey];
     }
+    var total = data && Number(data.total) ? Number(data.total) : items.length;
     items = items.map(normalizeItem);
     if (group) {
       // 双保险：后端已过滤，前端再按 category 兜底一次，防串板块
@@ -1125,23 +1164,52 @@
       cfg.columns.map(function (c) { return '<th' + (c.cls === 'nowrap' ? ' class="nowrap"' : '') + '>' + esc(c.label) + '</th>'; }).join('') +
       '<th style="width:96px">状态</th><th style="width:200px">操作</th>';
 
+    // 2026-12-10 B1：九大板块（topics/stories/scenes 系）提供「批量上传」，独立题库按本库规则批量入题
+    var bulkBtn = BULK_TABLE[key]
+      ? '<button class="btn" data-action="bulk-import" data-key="' + esc(key) + '">⇪ 批量上传</button>'
+      : '';
+
     var html = '<div class="fade-in">' +
       '<div class="page-head"><div><h1>' + esc(cfg.name) + '管理</h1><p>' + esc(cfg.desc) + '</p></div>' +
       '<span class="spacer"></span>' +
+      bulkBtn +
       '<button class="btn" data-action="reload-view">刷新</button>' +
       '<button class="btn primary" data-action="new-item" data-key="' + esc(key) + '">＋ 新建' + esc(cfg.name) + '</button></div>';
 
+    // 筛选行：状态（启用/下架/全部）+ 服务端搜索
+    if (PAGEABLE[key]) {
+      html += '<div class="list-filter card" style="padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+        '<label class="muted" style="font-size:12px">状态</label>' +
+        '<select class="select" id="listEnabled" style="width:auto">' +
+        '<option value="1"' + (st.enabled === '1' ? ' selected' : '') + '>启用中</option>' +
+        '<option value="0"' + (st.enabled === '0' ? ' selected' : '') + '>已下架</option>' +
+        '<option value=""' + (st.enabled === '' ? ' selected' : '') + '>全部</option>' +
+        '</select>' +
+        '<span class="spacer"></span>' +
+        '<div class="search"><input class="input" id="listSearch" placeholder="按标题搜索，回车或停顿后生效" autocomplete="off" value="' + esc(st.q) + '"></div>' +
+        '</div>';
+    }
+
     html += '<div class="card"><div class="card-head">' +
-      '<h3>共 ' + esc(items.length) + ' 条 · 启用 ' + esc(enabledCount) + ' 条</h3>' +
+      '<h3>共 ' + esc(total) + ' 条' + (PAGEABLE[key] ? ' · 本页 ' + items.length + ' 条 · 启用 ' + esc(enabledCount) : ' · 启用 ' + esc(enabledCount)) + '</h3>' +
       '<span class="spacer"></span>' +
-      '<div class="search"><input class="input" id="listSearch" placeholder="搜索标题 / 正文" autocomplete="off"></div>' +
+      (!PAGEABLE[key] ? '<div class="search"><input class="input" id="listSearch" placeholder="本页过滤" autocomplete="off"></div>' : '') +
       '</div>';
 
     if (!items.length) {
-      html += '<div class="empty"><b>还没有内容</b>点击右上角「新建' + esc(cfg.name) + '」添加第一条。</div>';
+      html += '<div class="empty"><b>' + (st.q || st.enabled === '0' ? '没有匹配的内容' : '还没有内容') + '</b>' +
+        (st.q || st.enabled === '0' ? '试试切换状态筛选或清空搜索词。' : '点击右上角「新建' + esc(cfg.name) + '」或「批量上传」添加。') + '</div>';
     } else {
       html += '<div class="table-wrap"><table class="data"><thead><tr>' + head + '</tr></thead>' +
         '<tbody id="resourceBody">' + resourceRows(key, items) + '</tbody></table></div>';
+    }
+    if (PAGEABLE[key] && total > st.pageSize) {
+      var pages = Math.ceil(total / st.pageSize);
+      html += '<div class="pager" style="display:flex;gap:8px;align-items:center;padding:10px 14px;border-top:1px solid var(--border)">' +
+        '<button class="btn sm" data-page="prev"' + (st.page <= 1 ? ' disabled' : '') + '>‹ 上一页</button>' +
+        '<span class="muted" style="font-size:12.5px">第 ' + esc(st.page) + ' / ' + esc(pages) + ' 页</span>' +
+        '<button class="btn sm" data-page="next"' + (st.page >= pages ? ' disabled' : '') + '>下一页 ›</button>' +
+        '</div>';
     }
     html += '</div>';
 
@@ -1154,7 +1222,37 @@
     var id = 'f_' + field.name;
     var required = field.required ? ' <span style="color:var(--danger)">*</span>' : '';
     var input = '';
-    if (field.type === 'textarea' || field.type === 'json') {
+    if (field.type === 'select-id') {
+      // 2026-12-10 C1：小类目从手填数字 ID 改为下拉（选项=categories，module 匹配）
+      var opts = field.catOptions || [];
+      if (!opts.length) {
+        // categories 预取失败兜底：回退数字输入
+        input = '<input class="input" type="number" id="' + id + '" name="' + esc(field.name) + '" value="' + esc(value === null || value === undefined ? '' : value) + '" step="1">' +
+          '<div class="hint">类目列表加载失败，临时回退数字 ID（刷新页面可恢复下拉）</div>';
+      } else {
+        input = '<select class="select" id="' + id + '" name="' + esc(field.name) + '">' +
+          (field.allowEmpty !== false ? '<option value="0">— 不指定 —</option>' : '') +
+          opts.map(function (o) {
+            return '<option value="' + esc(o.id) + '"' + (String(value) === String(o.id) ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+          }).join('') + '</select>';
+      }
+    } else if (field.type === 'lines') {
+      // 2026-12-10 C4：场景提示要点每行一条（存 JSON 数组，免手写 JSON）
+      var linesVal = value;
+      if (Array.isArray(linesVal)) linesVal = linesVal.join('\n');
+      else if (typeof linesVal === 'string' && linesVal.trim() && linesVal.trim().startsWith('[')) {
+        try { linesVal = JSON.parse(linesVal).join('\n'); } catch (e2) { /* 保留原文 */ }
+      }
+      input = '<textarea class="textarea" id="' + id + '" name="' + esc(field.name) + '" rows="' + (field.rows || 5) + '" placeholder="' + esc(field.placeholder || '每行一条') + '">' + esc(linesVal === null || linesVal === undefined ? '' : linesVal) + '</textarea>';
+    } else if (field.type === 'picker') {
+      // 2026-12-10 B3：今日推荐入池——搜标题点选，不再手填题目 ID
+      var pv = field.pickerValue || {};
+      input = '<input class="input" type="hidden" id="' + id + '" name="' + esc(field.name) + '" value="' + esc(pv.id === undefined || pv.id === null ? '' : pv.id) + '">' +
+        '<div class="picker" id="' + id + '_picker">' +
+        '<input class="input" type="text" id="' + id + '_q" placeholder="输入标题关键词搜索" autocomplete="off" value="' + esc(pv.title || '') + '">' +
+        '<div class="picker-list" id="' + id + '_list" hidden></div>' +
+        '<div class="hint">按标题搜索三库题目，点选后自动填入；也可先在上方切换内容库缩小范围。</div></div>';
+    } else if (field.type === 'textarea' || field.type === 'json') {
       input = '<textarea class="textarea' + (field.type === 'json' ? ' mono' : '') + '" id="' + id + '" name="' + esc(field.name) + '" rows="' + (field.rows || 3) + '" placeholder="' + esc(field.placeholder || '') + '">' +
         esc(value === null || value === undefined ? '' : value) + '</textarea>';
     } else if (field.type === 'select') {
@@ -1175,20 +1273,272 @@
       input + (field.hint ? '<div class="hint">' + esc(field.hint) + '</div>' : '') + '</label>';
   }
 
+  // ---------------- 2026-12-10 后台大改 B1：每栏独立批量上传（九大板块，各库规则不同） ----------------
+  var BULK_TABLE = { topics: 'topics', stories: 'stories',
+    scene_job: 'scenes', scene_work: 'scenes', scene_public: 'scenes',
+    scene_daily: 'scenes', scene_biz: 'scenes', scene_conflict: 'scenes' };
+  var BULK_RULES = {
+    topics: { name: '随机话题', line: '标题 | 标签1,标签2 | 正文（| 方向提示）', cols: ['title', 'tags', 'body', 'hint'], needCat: 'topic', catLabel: '小类目' },
+    scenes: { name: '场景', line: '标题 | 场景描述 | 开场白', cols: ['title', 'description', 'opener'], needCat: 'scene', catLabel: '所属板块小类目' },
+    stories: { name: '复述总结', block: '每题之间空一行；第一行 = 标题，其余行 = 正文', needCat: 'story', catLabel: '小类目' }
+  };
+
+  function bulkParsePaste(table, text) {
+    var rows = [];
+    if (table === 'stories') {
+      // 复述总结：空行分块，首行标题，其余行正文
+      var blocks = String(text || '').replace(/\r\n/g, '\n').split(/\n\s*\n/);
+      blocks.forEach(function (b) {
+        var lines = b.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; });
+        if (!lines.length) return;
+        var row = { title: lines[0] };
+        if (lines.length > 1) row.content = JSON.stringify(lines.slice(1)); // 每行一段
+        rows.push(row);
+      });
+      return rows;
+    }
+    var rule = BULK_RULES[table];
+    var lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+    lines.forEach(function (line) {
+      if (!line.trim()) return;
+      var parts = line.split('|').map(function (p) { return p.trim(); });
+      var row = {};
+      rule.cols.forEach(function (col, i) {
+        var v = parts[i];
+        if (v === undefined) return;
+        if (i >= rule.cols.length - 1 && parts.length > rule.cols.length) {
+          // 容错：多于模板列数 → 多余列并入末列
+          v = parts.slice(i).join(' | ');
+        }
+        if (v) row[col] = v;
+      });
+      if (row.title) rows.push(row);
+    });
+    return rows;
+  }
+
+  function bulkCatOptions(module, fixedGroup) {
+    // 类目下拉：模块内一级；scenes 且在六板块视图时只列该板块大类及其二级
+    return state.categories.filter(function (c) {
+      if (c.module !== module) return false;
+      if (module === 'scene' && fixedGroup) {
+        var groupCat = state.categories.filter(function (x) { return x.module === 'scene' && !x.parent_id && x.name === fixedGroup; })[0];
+        if (!groupCat) return c.parent_id === 0;
+        return c.id === groupCat.id || c.parent_id === groupCat.id;
+      }
+      return true;
+    }).map(function (c) {
+      var label = c.name + ' (#' + c.id + ')';
+      if (c.parent_id) {
+        var p = state.categories.filter(function (x) { return x.id === c.parent_id; })[0];
+        label = (p ? p.name + '·' : '') + c.name + ' (#' + c.id + ')';
+      }
+      return { id: c.id, label: label };
+    });
+  }
+
+  function openBulkImport(key) {
+    var table = BULK_TABLE[key];
+    var rule = BULK_RULES[table];
+    if (!rule) return;
+    var group = null;
+    for (var gi = 0; gi < SCENE_GROUPS.length; gi++) {
+      if (SCENE_GROUPS[gi].key === key) group = SCENE_GROUPS[gi];
+    }
+    var fixedGroup = group ? group.category : '';
+    var catOpts = bulkCatOptions(rule.needCat, fixedGroup);
+    state.bulkRows = null;
+    var root = $('#modalRoot');
+    root.innerHTML = '<div class="overlay" data-overlay>' +
+      '<div class="modal" role="dialog" aria-modal="true" style="max-width:860px">' +
+      '<div class="modal-head"><h3>批量上传 · ' + esc(rule.name) + (fixedGroup ? '（' + esc(fixedGroup) + '）' : '') + '</h3><span class="spacer"></span>' +
+      '<button class="close" type="button" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<div class="modal-body">' +
+      '<div class="form-error" id="bulkError" hidden></div>' +
+      (fixedGroup ? '<p class="hint" style="margin:0 0 8px">本板块独立题库：上传的题目只会进入「' + esc(fixedGroup) + '」，小类目需属于本板块。</p>' : '') +
+      '<div class="field full"><span>' + esc(rule.catLabel) + ' <span style="color:var(--danger)">*</span></span>' +
+      '<select class="select" id="bulkCat"><option value="">— 请选择 —</option>' +
+      catOpts.map(function (o) { return '<option value="' + esc(o.id) + '">' + esc(o.label) + '</option>'; }).join('') +
+      '</select><div class="hint">本批题目统一归属；Excel 里如有「' + esc(rule.catLabel) + '」列且名称能对上，则以行内为准。</div></div>' +
+      '<div style="display:flex;gap:8px;margin:10px 0">' +
+      '<button class="btn sm' + '" type="button" id="bulkModePaste">粘贴文本</button>' +
+      '<button class="btn sm ghost" type="button" id="bulkModeFile">Excel 文件</button>' +
+      '</div>' +
+      '<div id="bulkPasteWrap">' +
+      '<div class="hint" style="margin:0 0 6px">每行一题，竖线分隔：' + esc(rule.line || rule.block) + '</div>' +
+      '<textarea class="textarea mono" id="bulkPaste" rows="8" placeholder="' + esc((rule.line || rule.block)) + '"></textarea>' +
+      '<button class="btn" type="button" id="bulkParseBtn" style="margin-top:8px">解析预览</button>' +
+      '</div>' +
+      '<div id="bulkFileWrap" hidden>' +
+      '<div class="hint" style="margin:0 0 6px">第一行=列头（标题 / 正文 / 标签 / 提示 / 开场白 / 要点 / 级别 / 朗读秒数 / 追问 / 参考答案 / ' + esc(rule.catLabel) + '），只读第一页。</div>' +
+      '<input class="input" type="file" id="bulkFile" accept=".xlsx,.xls">' +
+      '<button class="btn" type="button" id="bulkUploadBtn" style="margin-top:8px">上传并预览</button>' +
+      '</div>' +
+      '<div id="bulkPreview" style="margin-top:12px"></div>' +
+      '</div>' +
+      '<div class="modal-foot">' +
+      '<button class="btn ghost" type="button" data-action="close-modal">取消</button>' +
+      '<button class="btn primary" type="button" id="bulkSubmitBtn" disabled>导入所选</button>' +
+      '</div></div></div>';
+
+    var modeBtnP = $('#bulkModePaste');
+    var modeBtnF = $('#bulkModeFile');
+    function setMode(mode) {
+      $('#bulkPasteWrap').hidden = mode !== 'paste';
+      $('#bulkFileWrap').hidden = mode !== 'file';
+      modeBtnP.className = 'btn sm' + (mode === 'paste' ? '' : ' ghost');
+      modeBtnF.className = 'btn sm' + (mode === 'file' ? '' : ' ghost');
+    }
+    modeBtnP.addEventListener('click', function () { setMode('paste'); });
+    modeBtnF.addEventListener('click', function () { setMode('file'); });
+
+    function fail(msg) {
+      var e = $('#bulkError');
+      e.hidden = false;
+      e.textContent = msg;
+    }
+
+    function renderPreview(rows) {
+      state.bulkRows = rows;
+      var wrap = $('#bulkPreview');
+      if (!rows.length) {
+        wrap.innerHTML = '<p class="muted">没有解析出题目（检查分隔符 / 空行）。</p>';
+        $('#bulkSubmitBtn').disabled = true;
+        return;
+      }
+      var trs = rows.map(function (r, i) {
+        var extra = rule.cols.slice(1).map(function (c) {
+          var v = r[c];
+          if (table === 'scenes' && c === 'description') v = r.description;
+          if (table === 'stories' && c === 'content' && Array.isArray(r.content)) v = r.content.join(' / ');
+          return '<td class="muted">' + esc(truncate(String(v === undefined || v === null ? '' : v), 30) || '—') + '</td>';
+        }).join('');
+        return '<tr data-bulk-i="' + i + '">' +
+          '<td><input type="checkbox" class="bulk-check" checked data-i="' + i + '"></td>' +
+          '<td><b>' + esc(truncate(r.title, 34)) + '</b></td>' + extra +
+          (r.category_text ? '<td class="muted">' + esc(r.category_text) + '</td>' : '') +
+          '<td><button class="btn sm ghost" type="button" data-bulk-del="' + i + '">删</button></td></tr>';
+      }).join('');
+      wrap.innerHTML = '<div class="card-head"><h3>解析出 ' + esc(rows.length) + ' 题（勾选要导入的）</h3></div>' +
+        '<div class="table-wrap" style="max-height:260px;overflow:auto"><table class="data"><thead><tr><th style="width:40px"></th><th>标题</th>' +
+        rule.cols.slice(1).map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') +
+        (rows.some(function (r) { return r.category_text; }) ? '<th>行内类目</th>' : '') +
+        '<th></th></tr></thead><tbody>' + trs + '</tbody></table></div>';
+      $('#bulkSubmitBtn').disabled = false;
+      wrap.querySelectorAll('button[data-bulk-del]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          rows.splice(Number(btn.getAttribute('data-bulk-del')), 1);
+          renderPreview(rows);
+        });
+      });
+    }
+
+    $('#bulkParseBtn').addEventListener('click', function () {
+      try {
+        renderPreview(bulkParsePaste(table, $('#bulkPaste').value));
+      } catch (err) {
+        fail('解析失败：' + err.message);
+      }
+    });
+    $('#bulkUploadBtn').addEventListener('click', async function () {
+      var f = $('#bulkFile').files[0];
+      if (!f) { fail('请先选择 Excel 文件'); return; }
+      var fd = new FormData();
+      fd.append('file', f);
+      fd.append('table', table);
+      try {
+        var data = await api('/admin/api/import/parse-xlsx', { method: 'POST', body: fd });
+        renderPreview(data.rows || []);
+        showToast('解析出 ' + (data.count || 0) + ' 行');
+      } catch (err) {
+        fail(err.message || '解析失败');
+      }
+    });
+
+    $('#bulkSubmitBtn').addEventListener('click', async function () {
+      var catVal = Number($('#bulkCat').value) || 0;
+      if (!catVal) { fail('请先选择' + rule.catLabel); return; }
+      var rows = (state.bulkRows || []).filter(function (r, i) {
+        var cb = document.querySelector('.bulk-check[data-i="' + i + '"]');
+        return cb && cb.checked;
+      });
+      if (!rows.length) { fail('没有勾选任何题目'); return; }
+      // 行内 category_text 反查成 category_id（前端先查，查不到回退统一值）
+      var module = rule.needCat;
+      rows.forEach(function (r) {
+        if (r.category_text) {
+          var hit = state.categories.filter(function (c) { return c.module === module && c.name === r.category_text; })[0];
+          if (hit) { r.category_id = hit.id; delete r.category_text; }
+        }
+        // scenes 行内要点：若后端已转 tips 则保留；粘贴路径直接透传文本列
+      });
+      var btn = $('#bulkSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = '导入中…';
+      try {
+        var res = await api('/admin/api/import/' + table, { method: 'POST', body: { rows: rows, category_id: catVal } });
+        var skip = (res.skipped || []).length;
+        showToast('导入成功 ' + (res.inserted || 0) + ' 题' + (skip ? '，跳过重复 ' + skip + ' 题' : '') + (skip ? '（' + (res.skipped || []).map(function (x) { return x.title; }).join('、') + '）' : ''));
+        closeModal();
+        reloadView();
+      } catch (err) {
+        fail(err.message || '导入失败');
+        btn.disabled = false;
+        btn.textContent = '导入所选';
+      }
+    });
+  }
+
+  // 2026-12-10 C1：弹窗小类目下拉选项（module 过滤；六板块锁大类）
+  function catOptsFor(module, fixedGroup, subOnly) {
+    return state.categories.filter(function (c) {
+      if (c.module !== module) return false;
+      if (subOnly && !c.parent_id) return false;
+      if (module === 'scene' && fixedGroup) {
+        var g = state.categories.filter(function (x) { return x.module === 'scene' && !x.parent_id && x.name === fixedGroup; })[0];
+        if (!g) return true;
+        return c.id === g.id || c.parent_id === g.id;
+      }
+      return true;
+    }).map(function (c) {
+      var label = c.name + ' (#' + c.id + ')';
+      if (c.parent_id) {
+        var p = state.categories.filter(function (x) { return x.id === c.parent_id; })[0];
+        label = (p ? p.name + '·' : '') + c.name + ' (#' + c.id + ')';
+      }
+      return { id: c.id, label: label };
+    });
+  }
+
   function openResourceForm(key, item) {
     var cfg = resourceCfg(key);
     var isEdit = !!item;
+    var group = null;
+    for (var gi = 0; gi < SCENE_GROUPS.length; gi++) {
+      if (SCENE_GROUPS[gi].key === key) group = SCENE_GROUPS[gi];
+    }
     var fields = cfg.fields.map(function (f) {
       var value = f.default !== undefined ? f.default : '';
       if (item) {
-        if (f.type === 'json') value = prettyJSON(item[f.name]);
+        if (f.type === 'json' || f.type === 'lines') value = item[f.name];
         else if (f.name === 'enabled') value = enabledOf(item) ? 1 : 0;
         else value = item[f.name] === null || item[f.name] === undefined ? '' : item[f.name];
       } else if (cfg.fixedCategory && f.name === 'category') {
         // 需求 2：板块内新建的题目默认归属本板块
         value = cfg.fixedCategory;
       }
-      var html = fieldHTML(f, value);
+      var html;
+      if (f.type === 'select-id') {
+        // 2026-12-10 C1：小类目下拉——按字段模块过滤 categories（六板块 scenes 只列本板块大类+二级）
+        var mod = f.module || (group ? 'scene' : '');
+        var subOnly = f.name === 'sub_category_id';
+        html = fieldHTML(Object.assign({}, f, { catOptions: catOptsFor(mod, group ? group.category : '', subOnly) }), value);
+      } else if (f.type === 'picker') {
+        var pv = { id: item ? item[f.name] : '', title: item && item.title ? item.title : '' };
+        html = fieldHTML(Object.assign({}, f, { pickerValue: pv }), value);
+      } else {
+        html = fieldHTML(f, value);
+      }
       // 需求 2/4：六板块下所属板块锁定（readonly），题目归属固定本板块
       if (cfg.fixedCategory && f.name === 'category') {
         html = html.replace('<input', '<input readonly title="六板块视图下固定为本板块"');
@@ -1206,6 +1556,7 @@
       '<div class="form-grid">' + fields + '</div></div>' +
       '<div class="modal-foot">' +
       '<button class="btn ghost" type="button" data-action="close-modal">取消</button>' +
+      (isEdit ? '' : '<button class="btn" type="submit" data-submit-mode="save-next">保存并新建下一题</button>') +
       '<button class="btn primary" type="submit">' + (isEdit ? '保存修改' : '创建') + '</button>' +
       '</div></form></div></div>';
 
@@ -1214,6 +1565,8 @@
       ev.preventDefault();
       var errBox = $('#formError');
       var submit = form.querySelector('button[type="submit"]');
+      // 2026-12-10 B2：批量录题常用「保存并新建下一题」——保存成功后清空表单继续录，不关弹窗
+      var submitMode = (ev.submitter && ev.submitter.getAttribute('data-submit-mode')) || '';
       function fail(msg) {
         if (errBox) { errBox.hidden = false; errBox.textContent = msg; }
         showToast(msg, true);
@@ -1248,6 +1601,14 @@
         } else {
           await api(cfg.api, { method: 'POST', body: payload });
           showToast('已创建：' + (payload.title || payload.name || cfg.name));
+          if (submitMode === 'save-next') {
+            reloadView();
+            // 清空表单（保留默认值与锁定的板块），焦点回标题，连续录题
+            form.reset();
+            var firstInput = form.querySelector('input[name="title"], input[name="name"]');
+            if (firstInput) firstInput.focus();
+            return;
+          }
         }
         closeModal();
         reloadView();
@@ -1258,6 +1619,64 @@
         submit.textContent = isEdit ? '保存修改' : '创建';
       }
     });
+
+    // 2026-12-10 B3：今日推荐 picker——按标题搜索点选，替换手填题目 ID
+    var pickerField = cfg.fields.filter(function (f) { return f.type === 'picker'; })[0];
+    if (pickerField) {
+      var MOD_MAP = { topic: 'topic', story: 'story', scene: 'scene' };
+      var qInput = $('#f_' + pickerField.name + '_q');
+      var listBox = $('#f_' + pickerField.name + '_list');
+      var hiddenInput = form.elements[pickerField.name];
+      var modSelect = form.elements['module'];
+      var debounceT = null;
+      async function pickerSearch(q) {
+        var mod = modSelect && MOD_MAP[modSelect.value] ? MOD_MAP[modSelect.value] : '';
+        var d = await api('/admin/api/search?q=' + encodeURIComponent(q) + (mod ? '&module=' + mod : ''));
+        var list = (d && d.items) || [];
+        if (!list.length) {
+          listBox.innerHTML = '<div class="picker-empty muted">没有匹配的题目</div>';
+          listBox.hidden = false;
+          return;
+        }
+        listBox.innerHTML = list.map(function (h) {
+          return '<button type="button" class="picker-item" data-id="' + esc(h.id) + '" data-title="' + esc(h.title) + '">' +
+            '<b>' + esc(truncate(h.title, 30)) + '</b><span class="muted">' + esc(h.category || '—') +
+            (h.enabled ? '' : ' · 已下架') + ' · #' + esc(h.id) + '</span></button>';
+        }).join('');
+        listBox.hidden = false;
+        listBox.querySelectorAll('.picker-item').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            hiddenInput.value = btn.getAttribute('data-id');
+            qInput.value = btn.getAttribute('data-title');
+            listBox.hidden = true;
+          });
+        });
+      }
+      if (qInput && listBox && hiddenInput) {
+        qInput.addEventListener('input', function () {
+          hiddenInput.value = '';
+          clearTimeout(debounceT);
+          var q = qInput.value.trim();
+          if (!q) { listBox.hidden = true; return; }
+          debounceT = setTimeout(function () { pickerSearch(q).catch(function () { listBox.hidden = true; }); }, 300);
+        });
+        qInput.addEventListener('focus', function () {
+          if (qInput.value.trim() && hiddenInput.value === '') listBox.hidden = false;
+        });
+        // 内容库切换后清空已选，避免跨库引用失效
+        if (modSelect) {
+          modSelect.addEventListener('change', function () {
+            hiddenInput.value = '';
+            qInput.value = '';
+            listBox.hidden = true;
+          });
+        }
+        document.addEventListener('click', function pickerDoc(ev) {
+          if (!ev.target.closest || (!ev.target.closest('#f_' + pickerField.name + '_picker'))) listBox.hidden = true;
+        });
+      }
+    }
+    // select-id 的 scenes sub_category_id 在六板块锁定大类时默认为本板块——无需额外逻辑（下拉已过滤）
 
     var first = form.querySelector('input[name="title"], input[name="name"]');
     if (first) first.focus();
@@ -1286,8 +1705,13 @@
         payload[f.name] = parsed;
         return;
       }
-      if (f.type === 'number') {
+      if (f.type === 'number' || f.type === 'select-id') {
         payload[f.name] = Number(raw) || 0;
+        return;
+      }
+      if (f.type === 'lines') {
+        // 每行一条 → JSON 数组（空 → 空数组）
+        payload[f.name] = raw ? raw.replace(/\r\n/g, '\n').split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; }) : [];
         return;
       }
       payload[f.name] = raw;
@@ -2111,8 +2535,45 @@
     if (!content) return;
 
     var search = $('#listSearch', content);
-    if (search) {
+    if (search && PAGEABLE[key]) {
+      // 2026-12-10 C3：服务端搜索（350ms 防抖），大表不再整页渲染后前端过滤
+      var deb = null;
+      search.addEventListener('input', function () {
+        clearTimeout(deb);
+        deb = setTimeout(function () {
+          var st = state.listPage[key];
+          if (!st) return;
+          st.q = search.value.trim();
+          st.page = 1;
+          reloadView();
+        }, 350);
+      });
+    } else if (search) {
       search.addEventListener('input', function () { filterRows(content, search.value); });
+    }
+    if (PAGEABLE[key]) {
+      var enSel = $('#listEnabled', content);
+      if (enSel) {
+        enSel.addEventListener('change', function () {
+          var st = state.listPage[key];
+          if (!st) return;
+          st.enabled = enSel.value;
+          st.page = 1;
+          reloadView();
+        });
+      }
+      var pg = $('.pager', content);
+      if (pg) {
+        pg.addEventListener('click', function (ev) {
+          var btn = ev.target.closest('button[data-page]');
+          if (!btn || btn.disabled) return;
+          var st = state.listPage[key];
+          if (!st) return;
+          if (btn.getAttribute('data-page') === 'prev') st.page = Math.max(1, st.page - 1);
+          else st.page = st.page + 1;
+          reloadView();
+        });
+      }
     }
 
     if (key === 'report_settings') {
@@ -2240,6 +2701,10 @@
     }
     if (action === 'new-item') {
       openResourceForm(el.getAttribute('data-key'), null);
+      return;
+    }
+    if (action === 'bulk-import') {
+      openBulkImport(el.getAttribute('data-key'));
       return;
     }
     if (action === 'edit-item') {
@@ -2431,6 +2896,11 @@
   if (state.token) {
     if (location.hash.indexOf('#/') !== 0) location.hash = '#/dashboard';
     else route();
+    // 2026-12-10 C1：预取三库小类目（弹窗下拉数据源），失败静默（弹窗仍可用，只是下拉为空提示）
+    api('/admin/api/categories').then(function (d) {
+      var arr = d && (d.categories || d.items) || [];
+      state.categories = arr;
+    }).catch(function () { /* 下拉为空时后端接口仍可用 */ });
   } else {
     renderLogin();
   }
