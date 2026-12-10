@@ -25,6 +25,9 @@ tools/qualification/
 tools/tokenhub_key.txt
 营业执照*
 
+# 跨设备交接包（含内网拓扑，只在设备本地传递，绝不入库）
+handoff/
+
 # 模拟器联调后端地址（Tailscale 内网 IP，只在本地）
 miniprogram/utils/dev-base-url.js
 
