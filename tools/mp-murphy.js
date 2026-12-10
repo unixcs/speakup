@@ -1276,20 +1276,33 @@ test('M20', '录音状态机（批1口径）：自动开录 → 麦克风装饰�
   await cleanupRound(ref.module, ref.refId)
 })
 
-test('M21', '批1口径 onHide：录音中切走=取消丢弃并返回；待提交态切走=录音保留回来停在「可以提交」', async (t) => {
+test('M21', '晚批口径 onHide：录音中切走=停录保留不退页，回来停在「可以提交」；待提交态切走同旧', async (t) => {
   const ref = await dailyRef(t)
-  // A) 录音中切走：立即取消录音（丢弃）并返回题目/材料页，onUnload 作废轮次
+  // A) 录音中切走：停录收尾（已录片段保留），不退出页面，也不作废轮次
   let ctx = await openRecord(t, ref.module, ref.refId)
   await waitAutoRecord(t)
   await t.clearStat()
   await t.call('onHide')
-  await sleep(400)
-  t.ok((await recState(mini)).calls.indexOf('stop#1') >= 0, '录音中 onHide 走 cancel 链路（原生 stop，丢弃本次录音）')
+  await sleep(300)
+  await fireStop(mini, 30000, ctx.file) // 停录收尾的 onStop 回调（桩需要手动注入已录片段）
+  await sleep(700)
+  t.ok((await recState(mini)).calls.indexOf('stop#1') >= 0, '录音中 onHide 走 stop 收尾链路（保留已录片段）')
   let p = await t.page()
-  t.ok(p.path !== 'pages/record/record', '录音中切走后离开录音页（实际 ' + p.path + '）')
+  t.ok(p.path === 'pages/record/record', '录音中切走不再退出录音页（实际 ' + p.path + '）')
   await sleep(700)
   let s = await t.stat()
-  t.ok(s.log.some((u) => u.indexOf('/rounds/' + ctx.roundId + '/abandon') >= 0), '切走作废了轮次 ' + ctx.roundId)
+  t.ok(!s.log.some((u) => u.indexOf('/rounds/' + ctx.roundId + '/abandon') >= 0), '切走不再作废轮次 ' + ctx.roundId)
+  await t.call('onShow')
+  await sleep(400)
+  let d = await t.data()
+  t.ok(d.hasRecord === true && d.statusText === '可以提交', '回到录音页停在「可以提交」（实际 ' + d.statusText + '）')
+  // 点 CTA 才提交：桩先装好
+  await t.faults([quotaOk, finishFor(ctx.roundId), reviewAnyOk])
+  await t.clearStat()
+  await (await (await t.page()).$('.cta-bar .btn-primary')).tap()
+  for (let i = 0; i < 25 && (await t.path()) !== 'pages/report-load/report-load'; i++) await sleep(200)
+  p = await t.page()
+  t.ok(p.path === 'pages/report-load/report-load', '隐藏收尾后的录音可正常提交进报告')
   await cleanupRound(ref.module, ref.refId)
   // B) 待提交态（3 段 max 收尾后，批1 口径：用户点 CTA 喊停是直接提交，max 才停在「可以提交」）
   // 切走：录音保留，回来停在「可以提交」，点 CTA 才提交
@@ -1307,7 +1320,7 @@ test('M21', '批1口径 onHide：录音中切走=取消丢弃并返回；待提�
   t.ok(p.path === 'pages/record/record', '待提交态切走不跳页（实际 ' + p.path + '）')
   await t.call('onShow')
   await sleep(300)
-  const d = await t.data()
+  d = await t.data()
   t.ok(d.statusText === '可以提交' && d.hasRecord === true, '回来停在「可以提交」且录音还在（实际 ' + d.statusText + '）')
   // 点底部 CTA 才提交：桩先装好
   await t.faults([quotaOk, finishFor(ctx.roundId), reviewAnyOk])

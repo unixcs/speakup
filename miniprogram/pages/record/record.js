@@ -10,8 +10,9 @@
  * 提交门槛（PRD v2）：10s 为可提交硬门槛（建议表达 30–180s 只是文案口径）；未满 10s 点「结束并提交」
  * 不停止录音，只提示「录制时间太短，建议十秒以上」；满 10s 停录即上传进报告；3 分钟自动停止但
  * 不自动提交，等用户手动点「结束并提交」。
- * 离开语义（PRD v2）：录音中切后台/锁屏/来电 → 立即取消并丢弃本次录音，回题目/材料页重新开始；
- * 上传/生成中切走任务继续，回来接着等同一份报告；左上角返回弹确认弹窗（继续录音/退出录音），
+ * 离开语义（2026-12-10 晚批修订）：录音中隐藏（切后台/锁屏/右上角菜单进小程序主页）→ 停录但
+ * **保留已录片段、不退出页面**，回来停在「可以提交」由用户决定；系统级麦克风中断（来电/占用）
+ * 走 recorder interrupt 错误链路。上传/生成中切走任务继续，回来接着等同一份报告；左上角返回弹确认弹窗（继续录音/退出录音），
  * 系统返回手势/物理返回键直接退出并丢弃不弹窗。麦克风圆形只是装饰，不是暂停/结束按钮。
  * 轮次纪律：录音必须挂在「本题」的轮次上——没有轮次先补建，建好才开录；拿到别的题目的
  * 残留轮次一律作废重建（否则音频会提交到旧题上、按旧题点评并扣额度）。
@@ -122,6 +123,7 @@ Page({
     this._snapDaily = Boolean(snapMatch && cached0.source === 'daily')
     const meta = copy.MODULE_META[module] || copy.MODULE_META.topic
     this._navigated = false
+    this._paused = false
     this._unloaded = false
     this._roundSeq = 0
     this._roundId = 0
@@ -149,7 +151,9 @@ Page({
   },
 
   onShow() {
-    // onHide 停录后回来：解除「隐藏态不自动提交」标记；待提交的录音等用户点按钮
+    // onHide 停录后回来：解除「导航离开」标记；待提交的录音等用户点按钮。
+    // 注意不在这里清 _paused：隐藏态 stop 的 onEnd 回调可能迟到，
+    // 清早了会把迟到的收尾误判成正常结束而自动提交（快照消费在 handleRecordEnd）。
     this._navigated = false
     if (this.data.hasRecord && !this.data.recording && !this.data.submitting) {
       this.setData({ statusText: '可以提交' })
@@ -161,16 +165,18 @@ Page({
   },
 
   onHide() {
-    // PRD v2：录音中切其他 App/锁屏/来电中断麦克风 → 立即取消并丢弃本次录音，
-    // 回题目/材料页重新开始（navigateBack 后 onUnload 负责清理草稿/文件/作废轮次）。
-    // 提交链路（上传/生成报告）中切走不算：任务继续，回来接着等同一份报告。
+    // 2026-12-10 晚批（龙哥 bug）：录音中点右上角菜单再点「小程序名称」进小程序主页也会触发
+    // onHide——原实现 cancel + navigateBack，返回后掉回上一级（准备页），录音白录。
+    // 改为：隐藏时把当前录音 stop 收尾，已录片段保留不丢弃，也**不退出本页**；
+    // 一次性闩锁 _paused 让收尾停在「可以提交」（快照消费在 handleRecordEnd），由用户决定提交或重录。
+    // 真正的系统级中断（来电/占用麦克风）走 recorder 原生 interrupt 错误链路，与 onHide 无关。
     if (this.data.recording && !this.data.submitting && !this._submitted && !this._unloaded) {
-      this.setData({ recording: false, wavePos: -1 })
-      recorder.cancel()
-      wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/home' }) })
+      this._paused = true
+      this.setData({ recording: false, wavePos: -1, statusText: '正在处理录音' })
+      recorder.stop().catch(() => {})
       return
     }
-    // 已停止待提交（3min 自动停）时切走：录音保留，回来后停在「可以提交」由用户决定
+    // 已停止待提交（3min 自动停/隐藏收尾）时切走：录音保留，回来后停在「可以提交」由用户决定
   },
 
   onUnload() {
@@ -575,6 +581,9 @@ Page({
   handleRecordEnd(result, reason) {
     if (this._unloaded) return
     this._stopAsked = false // 收尾完成：解除 stopRecording 的防重入闩锁（下次开录后还能停）
+    // 隐藏态收尾（onHide 里 stop）是一次性闩锁：快照后立即清除，防迟到回调遇上新 onShow 误判
+    const paused = this._paused
+    this._paused = false
     const hasAudio = !!result.hasAudio
     // 草稿一定先落 session 再谈提交：收尾结果无论何时回来，用户回来点按钮要用它
     if (hasAudio) session.setDraft(result)
@@ -586,7 +595,7 @@ Page({
     this.setData({
       recording: false,
       hasRecord: hasAudio,
-      statusText: !hasAudio ? '点击开始' : this._navigated || maxStop ? '可以提交' : '正在处理录音',
+      statusText: !hasAudio ? '点击开始' : this._navigated || paused || maxStop ? '可以提交' : '正在处理录音',
       ctaText: '结束并提交'
     })
     if (!hasAudio) {
@@ -598,8 +607,8 @@ Page({
       return
     }
     // 提交时机（PRD v2）：只有用户主动点「结束并提交」（满 10s）才上传进报告。
-    // 3 分钟自动停、隐藏态（来电/切后台）收尾都不自动提交，等用户点按钮。
-    if (this._navigated || maxStop) return
+    // 3 分钟自动停、隐藏态（右上角菜单/主页/切后台）收尾都不自动提交，等用户点按钮。
+    if (this._navigated || paused || maxStop) return
     if (tooShort) {
       this.askTooShort(Math.round(Number(result.durationMs || 0) / 1000))
       return
