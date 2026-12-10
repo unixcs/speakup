@@ -291,6 +291,38 @@ button.set-btn {
   margin-bottom: 28rpx;
 }
 
+/* 龙哥 2026-12-11（阶段三）：激活码输入框——清晰绿色边框 + 左侧钥匙图标 + 极浅绿底 +
+ * 占位文字换更易辨认的灰色；弹窗其余元素不动 */
+.redeem-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  height: 88rpx;
+  padding: 0 26rpx;
+  box-sizing: border-box;
+  border: 3rpx solid var(--green);
+  border-radius: 16rpx;
+  background: #F3FAF6;
+}
+
+.redeem-key {
+  flex: 0 0 auto;
+  font-size: 32rpx;
+  line-height: 1;
+}
+
+.redeem-input {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  font-size: 30rpx;
+  color: var(--text);
+}
+
+.redeem-ph {
+  color: #8B9791;
+}
+
 .redeem-cta {
   margin-top: 20rpx;
 }

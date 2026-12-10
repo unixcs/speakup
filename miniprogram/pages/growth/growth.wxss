@@ -1,56 +1,42 @@
-.hero-title { white-space: pre-line; }
+/* 龙哥 2026-12-11（阶段二）：主标题单行，字号由 titleCls 按数字位数自适应 */
+.hero-title { white-space: nowrap; }
 
-/* 三指标 */
-.metrics {
-  display: flex;
-  align-items: center;
-  padding: 34rpx 0;
+/* 成长主题卡深绿（参照题库页 bank-hero）+ 星芒半透明浅色 */
+.hero-deep { background: var(--green-deep); }
+
+.hero-deep .hero-overline { color: rgba(255, 255, 255, 0.85); }
+
+.hero-deep .hero-title { color: #ffffff; }
+
+.hero-deep .astro .ar { background: rgba(255, 255, 255, 0.5); }
+
+/* 主标题字号自适应：≤2 位数字 / 3-4 位 / ≥5 位，均保证单行不换行不截断 */
+.gt-title-md { font-size: 42rpx; }
+.gt-title-sm { font-size: 34rpx; }
+.gt-title-xs { font-size: 26rpx; }
+
+/* 日历（龙哥 2026-12-11 阶段二：整卡高度压缩至约 75%——间距与格子同步收紧，宽度不变、内容完整） */
+.cal-card {
+  padding: 20rpx 26rpx;
 }
 
-.metric {
-  flex: 1;
-  text-align: center;
-}
-
-.metric-num {
-  font-size: 62rpx;
-  font-weight: 800;
-  color: var(--green);
-  line-height: 1.1;
-}
-
-.metric-orange { color: var(--orange-deep); }
-
-.metric-label {
-  margin-top: 8rpx;
-  font-size: 25rpx;
-  color: var(--muted);
-}
-
-.metric-line {
-  width: 2rpx;
-  height: 72rpx;
-  background: var(--line);
-}
-
-/* 日历 */
 .cal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4rpx 0 12rpx;
+  padding: 2rpx 0 8rpx;
 }
 
 .cal-nav {
-  width: 68rpx;
-  height: 68rpx;
+  width: 54rpx;
+  height: 54rpx;
   border-radius: 50%;
   background: rgba(57, 125, 100, 0.08);
   color: var(--green);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 34rpx;
+  font-size: 30rpx;
 }
 
 .cal-nav-off { opacity: 0.3; }
@@ -63,15 +49,15 @@
 
 .cal-week {
   display: flex;
-  margin-top: 8rpx;
+  margin-top: 4rpx;
 }
 
 .cal-week-i {
   width: 14.28%;
   text-align: center;
-  font-size: 24rpx;
+  font-size: 22rpx;
   color: var(--muted);
-  padding: 10rpx 0;
+  padding: 6rpx 0;
 }
 
 .cal-grid {
@@ -81,20 +67,20 @@
 
 .cal-cell {
   width: 14.28%;
-  height: 92rpx;
+  height: 68rpx;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .cal-day {
-  width: 68rpx;
-  height: 68rpx;
+  width: 58rpx;
+  height: 58rpx;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 27rpx;
+  font-size: 25rpx;
   color: var(--green);
 }
 
@@ -162,11 +148,11 @@
 .cal-legend {
   display: flex;
   align-items: center;
-  gap: 34rpx;
-  margin-top: 16rpx;
-  padding-top: 22rpx;
+  gap: 26rpx;
+  margin-top: 10rpx;
+  padding-top: 12rpx;
   border-top: 2rpx solid var(--line);
-  font-size: 24rpx;
+  font-size: 22rpx;
   color: var(--muted);
 }
 

@@ -1,7 +1,5 @@
 <view class="page">
-  <view class="page-head">
-    <view class="page-title">我的</view>
-  </view>
+  <!-- 龙哥 2026-12-11（阶段三）：删左上角大标题「我的」，下方内容自然上移不保留空白 -->
 
   <!-- 用户卡 -->
   <view class="hero user-hero">
@@ -148,15 +146,19 @@
     <view class="redeem-pop" catchtap="noop">
       <view class="redeem-x" bindtap="closeRedeem">×</view>
       <view class="redeem-title">输入激活码</view>
-      <input
-        class="redeem-input"
-        value="{{code}}"
-        placeholder="输入激活码"
-        placeholder-class="redeem-ph"
-        bindinput="onCodeInput"
-        confirm-type="done"
-        bindconfirm="redeem"
-      />
+      <!-- 龙哥 2026-12-11（阶段三）：输入框加绿边框+钥匙图标+浅绿底，占位文字改清晰灰色 -->
+      <view class="redeem-input-wrap">
+        <text class="redeem-key">🔑</text>
+        <input
+          class="redeem-input"
+          value="{{code}}"
+          placeholder="请输入激活码"
+          placeholder-class="redeem-ph"
+          bindinput="onCodeInput"
+          confirm-type="done"
+          bindconfirm="redeem"
+        />
+      </view>
       <view class="redeem-err" wx:if="{{redeemErr}}">{{redeemErr}}</view>
       <button class="btn btn-primary redeem-cta" bindtap="redeem" loading="{{redeeming}}">立即激活</button>
       <view class="redeem-steps">

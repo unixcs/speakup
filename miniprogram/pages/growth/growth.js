@@ -43,6 +43,8 @@ Page({
     streak: 0,
     totalRounds: 0,
     avgScore: '—',
+    // 龙哥 2026-12-11（阶段二）：主标题字号自适应类（按数字位数切换）
+    titleCls: 'gt-title-md',
     cells: [],
     weekHeads: ['日', '一', '二', '三', '四', '五', '六'],
     canNext: false,
@@ -274,6 +276,10 @@ Page({
     const nowMonth = fmt.monthStr()
     const plan = res.plan || {}
     const started = !!plan.started
+    // 龙哥 2026-12-11（阶段二）：主标题「坚持 N 天，每次开口都算数」单行自适应——按数字位数选字号
+    const streakNum = Number(res.streak || 0)
+    const digitLen = String(Math.abs(streakNum)).length
+    const titleCls = digitLen <= 2 ? 'gt-title-md' : (digitLen <= 4 ? 'gt-title-sm' : 'gt-title-xs')
     this._loadedMonth = this.data.month
     this.setData({
       loading: false,
@@ -281,7 +287,8 @@ Page({
       hasData: true,
       monthLoading: false,
       gate: gv,
-      streak: Number(res.streak || 0),
+      streak: streakNum,
+      titleCls: titleCls,
       totalRounds: Number(res.total_rounds || 0),
       avgScore: fmt.scoreText(res.avg_score),
       cells: cells,

@@ -1,8 +1,5 @@
 <view class="page">
-  <view class="page-head">
-    <view class="page-title">成长</view>
-    <view class="pill">{{streak > 0 ? '已连续打卡 ' + streak + ' 天' : '还没有打卡记录'}}</view>
-  </view>
+  <!-- 龙哥 2026-12-11（阶段二）：删左上角「成长」标题与右上角打卡状态提示，内容自然上移 -->
 
   <!-- 首次加载失败：整页失败态（别在下面铺一屏「0 天 / 还没有记录」的假空态） -->
   <view class="card fail-card" wx:if="{{failed && !hasData}}">
@@ -32,13 +29,14 @@
     <!-- 试用余量轻提示（门禁开 + 未激活 + 还有免费次数）：内容照常放行；审核联动时隐藏 -->
     <view class="trial-tip" wx:if="{{gate.showTrial && !gate.memberUiHidden}}">新用户福利：还剩 {{gate.trialLeft}} 次免费 AI 点评 · <text class="trial-link" bindtap="goActivate">激活会员不限次</text></view>
 
-    <view class="hero">
+    <!-- 龙哥 2026-12-11（阶段二）：成长主题卡改深绿（参照题库页）+ 星芒保留；
+         删底部「连续打卡/完成练习」小字；主标题单行、按数字长度自适应字号（titleCls） -->
+    <view class="hero hero-deep">
       <view class="astro">
         <view class="ar ar1"></view><view class="ar ar2"></view><view class="ar ar3"></view><view class="ar ar4"></view>
       </view>
       <view class="hero-overline">你的表达训练轨迹</view>
-      <view class="hero-title">坚持 {{streak}} 天，每次开口都算数</view>
-      <view class="hero-sub">连续打卡 {{streak}} 天 · 完成练习 {{totalRounds}} 轮</view>
+      <view class="hero-title {{titleCls}}">坚持 {{streak}} 天，每次开口都算数</view>
     </view>
 
     <!-- 21 天计划 -->
@@ -51,56 +49,7 @@
       <view class="plan-end plan-cta">开始 ›</view>
     </view>
 
-    <!-- 三指标（2026-12-10 对齐审计：demo 逐字 label） -->
-    <view class="card metrics">
-      <view class="metric">
-        <view class="metric-num">{{streak}}</view>
-        <view class="metric-label">连续天数</view>
-      </view>
-      <view class="metric-line"></view>
-      <view class="metric">
-        <view class="metric-num">{{totalRounds}}</view>
-        <view class="metric-label">练习轮次</view>
-      </view>
-      <view class="metric-line"></view>
-      <view class="metric">
-        <view class="metric-num metric-orange">{{avgScore}}</view>
-        <view class="metric-label">平均参考分</view>
-      </view>
-    </view>
-
-    <!-- 练习记录 -->
-    <view class="sec">
-      <view class="sec-title">练习记录</view>
-      <view class="sec-more">{{shownHistory.length}} 条</view>
-    </view>
-    <scroll-view class="chips" scroll-x enhanced show-scrollbar="{{false}}">
-      <view
-        class="chip {{activeHistChip === item.name ? 'chip-on' : ''}}"
-        wx:for="{{histChips}}"
-        wx:key="name"
-        data-chip="{{item.name}}"
-        bindtap="tapHistChip"
-      >{{item.name}}</view>
-    </scroll-view>
-    <view class="card hist-card" wx:if="{{shownHistory.length}}">
-      <view
-        class="hist-item"
-        wx:for="{{shownHistory}}"
-        wx:key="id"
-        data-id="{{item.id}}"
-        bindtap="goHistoryItem"
-      >
-        <view class="hist-main">
-          <view class="hist-title">{{item.title}}</view>
-          <view class="hist-sub">{{item.moduleLabel}} · {{item.date}}</view>
-        </view>
-        <view class="hist-score">{{item.score}}</view>
-      </view>
-    </view>
-    <view class="card empty empty-sm" wx:elif="{{historyFailed}}" bindtap="onRetryHistory">练习记录加载失败，点击重试</view>
-    <view class="card empty empty-sm" wx:elif="{{!loading && !failed}}">{{activeHistChip === '全部' ? '还没有练习记录，完成第一轮就出现在这里' : '这个模块还没有练习记录'}}</view>
-
+    <!-- 打卡日历（龙哥 2026-12-11 阶段二：整块上移至 21 天计划正下方，高度压缩至约 75% 见 wxss） -->
     <view class="sec">
       <view class="sec-title">打卡日历</view>
       <view class="sec-more" bindtap="showLegend">怎么看 ›</view>
@@ -131,10 +80,37 @@
       </view>
     </view>
 
-    <view class="tip">
-      <text>💡</text>
-      <text>打卡按自然日统计：完成一次 AI 点评后点「完成打卡」，一天只记一次。</text>
+    <!-- 练习记录（龙哥 2026-12-11 阶段二：整块下移至打卡日历正下方） -->
+    <view class="sec">
+      <view class="sec-title">练习记录</view>
+      <view class="sec-more">{{shownHistory.length}} 条</view>
     </view>
+    <scroll-view class="chips" scroll-x enhanced show-scrollbar="{{false}}">
+      <view
+        class="chip {{activeHistChip === item.name ? 'chip-on' : ''}}"
+        wx:for="{{histChips}}"
+        wx:key="name"
+        data-chip="{{item.name}}"
+        bindtap="tapHistChip"
+      >{{item.name}}</view>
+    </scroll-view>
+    <view class="card hist-card" wx:if="{{shownHistory.length}}">
+      <view
+        class="hist-item"
+        wx:for="{{shownHistory}}"
+        wx:key="id"
+        data-id="{{item.id}}"
+        bindtap="goHistoryItem"
+      >
+        <view class="hist-main">
+          <view class="hist-title">{{item.title}}</view>
+          <view class="hist-sub">{{item.moduleLabel}} · {{item.date}}</view>
+        </view>
+        <view class="hist-score">{{item.score}}</view>
+      </view>
+    </view>
+    <view class="card empty empty-sm" wx:elif="{{historyFailed}}" bindtap="onRetryHistory">练习记录加载失败，点击重试</view>
+    <view class="card empty empty-sm" wx:elif="{{!loading && !failed}}">{{activeHistChip === '全部' ? '还没有练习记录，完成第一轮就出现在这里' : '这个模块还没有练习记录'}}</view>
   </block>
 
   <view class="card empty" wx:else>正在读取成长数据…</view>

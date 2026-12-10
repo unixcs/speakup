@@ -140,7 +140,12 @@ Page({
       .then((res) => {
         const list = (res && res[0]) || []
         const refIds = (res && res[1] && res[1].ref_ids) || []
-        const cats = (res && res[2] && res[2].categories) || []
+        // 龙哥 2026-12-11（筛选修复）：类目 id 统一字符串化——服务端返回数字 id，
+        // 而 tapCat 存的是字符串、wxml 选中态用严格相等比较，'3' === 3 恒 false，
+        // 造成「列表筛出来了但按钮不亮」，看起来就像点击无响应。
+        const cats = ((res && res[2] && res[2].categories) || []).map((c) =>
+          Object.assign({}, c, { id: String(c.id) })
+        )
         const rows = (list || []).map((s, idx) => {
           const paragraphs = refUtil.parseJsonArray(s.content)
           const plain = paragraphs.join('').replace(/<[^>]+>/g, '')

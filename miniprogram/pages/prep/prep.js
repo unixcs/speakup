@@ -34,11 +34,13 @@ Page({
     sceneIndex: 0,
     sceneTotal: 0,
     switchingScene: false,
-    // 2026-12-10 对齐审计：场景卡说话人标签（面试官问/同事问/现场要求…）+ 参考回应折叠
+    // 2026-12-10 对齐审计：场景卡说话人标签（面试官问/对方问/现场要求…）+ 参考回应折叠
     sceneSpeaker: '对方说',
     sceneGuidance: '',
     showRef: false,
-    hasRef: false
+    hasRef: false,
+    // 龙哥 2026-12-11：场景描述卡默认折叠，点卡片展开/收起
+    sceneDescOpen: false
   },
 
   onLoad(options) {
@@ -107,8 +109,15 @@ Page({
       sceneSpeaker: meta.speaker || '对方说',
       sceneGuidance: meta.guidance || '',
       hasRef: Boolean(snap.refAnswer),
-      showRef: false
+      showRef: false,
+      sceneDescOpen: false
     })
+  },
+
+  // 龙哥 2026-12-11：场景描述卡展开/收起（话题形态卡片不响应）
+  onSceneCardTap() {
+    if (this.data.module !== 'scene') return
+    this.setData({ sceneDescOpen: !this.data.sceneDescOpen })
   },
 
   hydrate() {
