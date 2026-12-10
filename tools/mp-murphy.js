@@ -1757,7 +1757,7 @@ test('M33', '门禁三态：关=照常；开+未激活+试用尽=整页未激活
   await t.faults([])
 })
 
-test('M34', '试用态：有试用余量=内容放行+轻提示；「激活会员」按钮跳 member 页', async (t) => {
+test('M34', '试用态：有试用余量=内容放行+轻提示；「激活会员」按钮跳 me 页激活弹窗（需求2 口径）', async (t) => {
   // 有试用余量：内容接口 200（服务端放行），首页正常渲染 + 试用轻提示
   await t.faults([{ match: '/v1/gate', mode: 'status', status: 200, body: GATE_TRIAL }])
   const d = await t.open('/pages/home/home')
@@ -1766,15 +1766,16 @@ test('M34', '试用态：有试用余量=内容放行+轻提示；「激活会�
   t.ok(!!d.dailyTopic && d.sceneCats.length > 0, '有试用：内容照常渲染')
   await t.shot('m34-home-trial')
 
-  // 「激活会员」按钮（试用提示里的链接）跳 member 页。
-  // 栈内路径无前导斜杠（automator page.path='pages/member/member'），拿 '/pages/...' 去比永远失配；
+  // 「激活会员」按钮（试用提示里的链接）跳 me 页（需求 2：member 页已并入 me 页弹窗，
+  // me 是 tab 页走 switchTab，自动弹出激活窗）。
+  // 栈内路径无前导斜杠（automator page.path='pages/me/me'），拿 '/pages/...' 去比永远失配；
   // 走 burst 轮询等导航：新页 webview 创建可能 >1s，固定 sleep 会时序抖动。
   await t.clearStat()
   const p = await t.page()
   const link = await p.$('.trial-link')
   if (link) {
-    const r = await burst(t, '.trial-link', 1, 'pages/member/member')
-    t.ok(r.stack[r.stack.length - 1] === 'pages/member/member', '试用提示点击跳 member 页（实际 ' + r.stack[r.stack.length - 1] + '）')
+    const r = await burst(t, '.trial-link', 1, 'pages/me/me')
+    t.ok(r.stack[r.stack.length - 1] === 'pages/me/me', '试用提示点击跳 me 页激活弹窗（实际 ' + r.stack[r.stack.length - 1] + '）')
     t.ok(r.stat.navFails.length === 0, '试用跳转无失败记录')
   } else {
     t.ok(false, '首页未找到 .trial-link 试用链接')
@@ -1795,8 +1796,8 @@ test('M34', '试用态：有试用余量=内容放行+轻提示；「激活会�
   const p2 = await t.page()
   const btn = await p2.$('.gate-btn')
   if (btn) {
-    const r2 = await burst(t, '.gate-btn', 1, 'pages/member/member')
-    t.ok(r2.stack[r2.stack.length - 1] === 'pages/member/member', '未激活卡「激活会员」按钮跳 member 页（实际 ' + r2.stack[r2.stack.length - 1] + '）')
+    const r2 = await burst(t, '.gate-btn', 1, 'pages/me/me')
+    t.ok(r2.stack[r2.stack.length - 1] === 'pages/me/me', '未激活卡「激活会员」按钮跳 me 页激活弹窗（实际 ' + r2.stack[r2.stack.length - 1] + '）')
     t.ok(r2.stat.navFails.length === 0, '激活跳转无失败记录')
   } else {
     t.ok(false, 'locked 态首页未找到 .gate-btn 按钮')
