@@ -66,10 +66,10 @@ func New(db *sql.DB, cfg config.Config, authMgr *auth.Manager, llm *review.Clien
 		finishLimiter: httpx.NewLimiter(12, time.Minute),
 		// 审查 A1/A2/B2：三个新接口原本只挂 withUser 无限速——visit 可刷表膨胀、
 		// materials/check 纯 CPU 可被打满、swap 全池 RANDOM 扫描独占写槽
-		visitLimiter:  httpx.NewLimiter(10, time.Minute),
-		checkLimiter:  httpx.NewLimiter(10, time.Minute),
-		swapLimiter:   httpx.NewLimiter(10, time.Minute),
-		encSeen:       make(map[int64]int),
+		visitLimiter: httpx.NewLimiter(10, time.Minute),
+		checkLimiter: httpx.NewLimiter(10, time.Minute),
+		swapLimiter:  httpx.NewLimiter(10, time.Minute),
+		encSeen:      make(map[int64]int),
 	}
 }
 
@@ -175,6 +175,7 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 	// 批次D：审核与门禁面板——三开关 + 免费试用次数（D1/D3/D4）
 	adminMux.HandleFunc("GET /api/settings", s.withAdmin(s.handleAdminSettingsGet))
 	adminMux.HandleFunc("PUT /api/settings", s.withAdmin(s.handleAdminSettingsPut))
+	adminMux.HandleFunc("GET /api/counts", s.withAdmin(s.handleAdminCounts))
 
 	// 商家后台 P0 四件套（2026-12-02）：用户下钻 / 抽检台 / 额度看板 / 每日精选
 	adminMux.HandleFunc("GET /api/users/{id}", s.withAdmin(s.handleAdminUserByID))

@@ -393,9 +393,9 @@ func (s *Server) handleRoundCreate(w http.ResponseWriter, r *http.Request, u *st
 		if v := checkModeration(snap.Title, snap.Body); v != nil {
 			httpx.ErrorWithDetails(w, http.StatusUnprocessableEntity, "material_violation",
 				moderationMessage(v), map[string]any{
-					"category":    v.Category,
-					"excerpt":     v.Excerpt,
-					"suggestion":  v.Suggestion,
+					"category":   v.Category,
+					"excerpt":    v.Excerpt,
+					"suggestion": v.Suggestion,
 				})
 			return
 		}
@@ -559,7 +559,7 @@ func (s *Server) loadReport(roundID int64) (map[string]any, error) {
 	}
 	var parsedDims []review.Dim
 	_ = json.Unmarshal([]byte(dims), &parsedDims)
-	return map[string]any{
+	rep := map[string]any{
 		"total":       total,
 		"badge":       badge,
 		"dims":        parsedDims,
@@ -573,7 +573,25 @@ func (s *Server) loadReport(roundID int64) (map[string]any, error) {
 		"model":       model,
 		"latency_ms":  latency,
 		"created_at":  createdAt,
-	}, nil
+	}
+	// 练习报告设置（2026-12-10 后台需求 5）：后台关闭的区块直接从响应里删掉，
+	// 小程序报告页按字段缺省隐藏（wx:if !== undefined），无需发版即时生效。
+	for _, pair := range []struct {
+		key string
+		on  bool
+	}{
+		{"praise", settings.ReportShowPraise()},
+		{"improvement", settings.ReportShowImprovement()},
+		{"quote", settings.ReportShowQuote()},
+		{"next_tip", settings.ReportShowNextTip()},
+		{"ref_answer", settings.ReportShowRefAnswer()},
+		{"ref_note", settings.ReportShowRefAnswer()},
+	} {
+		if !pair.on {
+			delete(rep, pair.key)
+		}
+	}
+	return rep, nil
 }
 
 func (s *Server) handleRoundAbandon(w http.ResponseWriter, r *http.Request, u *store.User) {

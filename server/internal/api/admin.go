@@ -6,13 +6,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"math/big"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
-	"io"
 
 	"github.com/speakup/server/internal/httpx"
 	"github.com/speakup/server/internal/store"
@@ -342,7 +342,7 @@ func (s *Server) adminWriteList(w http.ResponseWriter, key string, items []map[s
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
-func (s *Server) adminList(w http.ResponseWriter, table string) {
+func (s *Server) adminList(w http.ResponseWriter, r *http.Request, table string) {
 	query := "SELECT * FROM " + table
 	switch table {
 	case "topics":
@@ -357,7 +357,20 @@ func (s *Server) adminList(w http.ResponseWriter, table string) {
 	case "scenes":
 		query = `SELECT id, title, description, COALESCE(opener,'') AS opener, COALESCE(category,'') AS category, COALESCE(tips,'[]') AS tips,
 			COALESCE(ref_answer,'') AS ref_answer, COALESCE(category_id,0) AS category_id, COALESCE(sub_category_id,0) AS sub_category_id,
-			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, COALESCE(draft_json,'') AS draft_json, created_at FROM scenes ORDER BY sort, id`
+			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, COALESCE(draft_json,'') AS draft_json, created_at FROM scenes`
+		// 需求 1/2（2026-12-10）：六板块共用 scenes 表按 category 过滤视图；不带 category 时回全量（兼容原场景管理直链）
+		if c := strings.TrimSpace(r.URL.Query().Get("category")); c != "" {
+			query += ` WHERE category=?`
+			rows, err := s.adminListQuery(query+` ORDER BY sort, id`, c)
+			if err != nil {
+				s.writeErr(w, err)
+				return
+			}
+			resp := map[string]any{"items": rows, "scenes": rows, "category": c}
+			httpx.WriteJSON(w, http.StatusOK, resp)
+			return
+		}
+		query += ` ORDER BY sort, id`
 	case "scene_categories":
 		// v8 后读 categories(module='scene')（旧表退位为兼容别名，批3）
 		query = `SELECT id, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
@@ -492,7 +505,7 @@ func (s *Server) validateSceneSub(w http.ResponseWriter, catID, subID int) bool 
 func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, table string) {
 	switch r.Method {
 	case http.MethodGet:
-		s.adminList(w, table)
+		s.adminList(w, r, table)
 		return
 	case http.MethodPost, http.MethodPut:
 	default:
@@ -1160,7 +1173,7 @@ func (s *Server) handleAdminCategories(w http.ResponseWriter, r *http.Request) {
 		if mod := strings.TrimSpace(r.URL.Query().Get("module")); mod != "" {
 			switch mod {
 			case "topic", "scene", "story":
-					items, lerr := s.adminListQuery(`SELECT id, module, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
+				items, lerr := s.adminListQuery(`SELECT id, module, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
 					COALESCE(parent_id,0) AS parent_id, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM categories
 					WHERE module=? ORDER BY parent_id, sort, id`, mod)
 				s.adminWriteList(w, "categories", items, lerr)
@@ -1257,6 +1270,52 @@ func (s *Server) handleAdminTemplates(w http.ResponseWriter, r *http.Request) {
 	s.handleAdminContent(w, r, "templates")
 }
 
+// ---------------- counts（九大板块菜单题数角标） ----------------
+
+// handleAdminCounts：后台左侧九大板块 + 内容库的题目计数（一次请求全部回）。
+// 场景按 category 六分（2026-12-10 后台需求 1/2：六板块=同表按类目过滤视图）。
+func (s *Server) handleAdminCounts(w http.ResponseWriter, r *http.Request) {
+	out := map[string]any{}
+	var n int
+	for _, pair := range []struct{ key, sql string }{
+		{"topics", `SELECT COUNT(*) FROM topics WHERE enabled=1`},
+		{"stories", `SELECT COUNT(*) FROM stories WHERE enabled=1`},
+		{"daily_pool", `SELECT COUNT(*) FROM daily_pool WHERE enabled=1`},
+		{"templates", `SELECT COUNT(*) FROM templates WHERE enabled=1`},
+	} {
+		if err := s.db.QueryRow(pair.sql).Scan(&n); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		out[pair.key] = n
+	}
+	rows, err := s.db.Query(`SELECT COALESCE(category,''), COUNT(*) FROM scenes WHERE enabled=1 GROUP BY COALESCE(category,'')`)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	defer rows.Close()
+	scenes := map[string]int{}
+	total := 0
+	for rows.Next() {
+		var c string
+		var cnt int
+		if err := rows.Scan(&c, &cnt); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		scenes[c] = cnt
+		total += cnt
+	}
+	if err := rows.Err(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	out["scenes"] = total
+	out["scenes_by_category"] = scenes
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
 // ---------------- codes ----------------
 
 type codeGenerateReq struct {
@@ -1285,8 +1344,10 @@ func (s *Server) handleAdminCodeGenerate(w http.ResponseWriter, r *http.Request)
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	if req.Days <= 0 || req.Days > 3650 {
-		httpx.Error(w, http.StatusBadRequest, "invalid_days", "days 必须在 1–3650 之间")
+	// days=0 = 永久会员（2026-12-10 后台需求 6）：redeem 端写哨兵 member_until=9999-12-31，
+	// 小程序「我的」页显示「会员有效期永久」。
+	if req.Days < 0 || req.Days > 3650 {
+		httpx.Error(w, http.StatusBadRequest, "invalid_days", "days 必须在 0–3650 之间（0=永久）")
 		return
 	}
 	if req.Count <= 0 {

@@ -113,14 +113,25 @@ type adminSettingsView struct {
 	ReviewMode      bool `json:"review_mode"`
 	FreeTrialTotal  int  `json:"free_trial_total"`
 	MemberUIVisible bool `json:"member_ui_visible"`
+	// 练习报告展示开关（后台「练习报告设置」面板）
+	ReportShowPraise      bool `json:"report_show_praise"`
+	ReportShowImprovement bool `json:"report_show_improvement"`
+	ReportShowQuote       bool `json:"report_show_quote"`
+	ReportShowNextTip     bool `json:"report_show_next_tip"`
+	ReportShowRefAnswer   bool `json:"report_show_ref_answer"`
 }
 
 func (s *Server) handleAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, adminSettingsView{
-		GateEnabled:     settings.GateEnabled(),
-		ReviewMode:      settings.ReviewMode(),
-		FreeTrialTotal:  settings.FreeTrialTotal(),
-		MemberUIVisible: settings.MemberUIVisible(),
+		GateEnabled:           settings.GateEnabled(),
+		ReviewMode:            settings.ReviewMode(),
+		FreeTrialTotal:        settings.FreeTrialTotal(),
+		MemberUIVisible:       settings.MemberUIVisible(),
+		ReportShowPraise:      settings.ReportShowPraise(),
+		ReportShowImprovement: settings.ReportShowImprovement(),
+		ReportShowQuote:       settings.ReportShowQuote(),
+		ReportShowNextTip:     settings.ReportShowNextTip(),
+		ReportShowRefAnswer:   settings.ReportShowRefAnswer(),
 	})
 }
 
@@ -129,10 +140,15 @@ func (s *Server) handleAdminSettingsGet(w http.ResponseWriter, r *http.Request) 
 // switch at a time and the homepage fast-approval button can toggle just
 // review_mode.
 type adminSettingsReq struct {
-	GateEnabled     *bool `json:"gate_enabled"`
-	ReviewMode      *bool `json:"review_mode"`
-	FreeTrialTotal  *int  `json:"free_trial_total"`
-	MemberUIVisible *bool `json:"member_ui_visible"`
+	GateEnabled           *bool `json:"gate_enabled"`
+	ReviewMode            *bool `json:"review_mode"`
+	FreeTrialTotal        *int  `json:"free_trial_total"`
+	MemberUIVisible       *bool `json:"member_ui_visible"`
+	ReportShowPraise      *bool `json:"report_show_praise"`
+	ReportShowImprovement *bool `json:"report_show_improvement"`
+	ReportShowQuote       *bool `json:"report_show_quote"`
+	ReportShowNextTip     *bool `json:"report_show_next_tip"`
+	ReportShowRefAnswer   *bool `json:"report_show_ref_answer"`
 }
 
 func (s *Server) handleAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
@@ -170,11 +186,33 @@ func (s *Server) handleAdminSettingsPut(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	for _, pair := range []struct {
+		dst *bool
+		key string
+	}{
+		{req.ReportShowPraise, settings.KeyReportShowPraise},
+		{req.ReportShowImprovement, settings.KeyReportShowImprovement},
+		{req.ReportShowQuote, settings.KeyReportShowQuote},
+		{req.ReportShowNextTip, settings.KeyReportShowNextTip},
+		{req.ReportShowRefAnswer, settings.KeyReportShowRefAnswer},
+	} {
+		if pair.dst != nil {
+			if err := settings.Set(s.db, pair.key, boolStr(*pair.dst)); err != nil {
+				s.writeErr(w, err)
+				return
+			}
+		}
+	}
 	httpx.WriteJSON(w, http.StatusOK, adminSettingsView{
-		GateEnabled:     settings.GateEnabled(),
-		ReviewMode:      settings.ReviewMode(),
-		FreeTrialTotal:  settings.FreeTrialTotal(),
-		MemberUIVisible: settings.MemberUIVisible(),
+		GateEnabled:           settings.GateEnabled(),
+		ReviewMode:            settings.ReviewMode(),
+		FreeTrialTotal:        settings.FreeTrialTotal(),
+		MemberUIVisible:       settings.MemberUIVisible(),
+		ReportShowPraise:      settings.ReportShowPraise(),
+		ReportShowImprovement: settings.ReportShowImprovement(),
+		ReportShowQuote:       settings.ReportShowQuote(),
+		ReportShowNextTip:     settings.ReportShowNextTip(),
+		ReportShowRefAnswer:   settings.ReportShowRefAnswer(),
 	})
 }
 

@@ -193,7 +193,7 @@
 
   var RESOURCES = {
     topics: {
-      name: '话题',
+      name: '随机话题',
       api: '/admin/api/topics',
       listKey: 'topics',
       desc: '每日推荐按日期从启用的话题里轮换，随机话题从启用题库中抽取。',
@@ -224,7 +224,7 @@
       ]
     },
     stories: {
-      name: '故事',
+      name: '复述总结',
       api: '/admin/api/stories',
       listKey: 'stories',
       desc: '复述总结素材：正文为段落 JSON 数组，引导问题与参考答案供准备页与报告页使用。',
@@ -287,10 +287,10 @@
       ]
     },
     daily_pool: {
-      name: '推荐题池',
+      name: '今日推荐',
       api: '/admin/api/daily-pool',
       listKey: 'items',
-      desc: '今日推荐专属题池（PRD §9）：首页今日推荐/换一题只从池内抽，不与随机话题串题；出池即生效。删除直接物理删除（池是配置不是内容）。',
+      desc: '今日推荐板块专属题池（PRD §9）：首页今日推荐/换一道题只从池内抽，不与随机话题串题；出池即生效。删除直接物理删除（池是配置不是内容）。',
       columns: [
         {
           label: '题目',
@@ -411,21 +411,40 @@
     }
   };
 
+  // 菜单结构（2026-12-10 后台需求 1）：九大板块连续排列 + 板块下方「练习报告设置」入口。
+  // 三项沿用原模块改名（今日推荐=推荐题池 / 复述总结=故事 / 随机话题=话题），
+  // 六个场景板块共用 scenes 模块按 category 过滤（sceneGroup 工厂），数据零迁移。
   var NAV = [
     { key: 'dashboard', label: '看板', ico: '板', title: '数据看板', crumb: '概览 / 今日指标与账本对账' },
     { key: 'gate', label: '审核与门禁', ico: '闸', title: '审核与门禁', crumb: '运营 / 上线开关与激活门禁' },
-    { key: 'topics', label: '话题', ico: '话', title: '话题管理', crumb: '内容 / 话题题库' },
-    { key: 'stories', label: '故事', ico: '事', title: '故事管理', crumb: '内容 / 复述总结素材' },
-    { key: 'scenes', label: '场景', ico: '景', title: '场景管理', crumb: '内容 / 场景模拟' },
+    { key: 'daily_pool', label: '今日推荐', ico: '荐', title: '今日推荐题池', crumb: '九大板块 / 今日推荐', count: 'daily_pool' },
+    { key: 'stories', label: '复述总结', ico: '述', title: '复述总结素材', crumb: '九大板块 / 复述总结', count: 'stories' },
+    { key: 'topics', label: '随机话题', ico: '话', title: '随机话题题库', crumb: '九大板块 / 随机话题', count: 'topics' },
+    { key: 'scene_job', label: '求职面试', ico: '职', title: '求职面试场景', crumb: '九大板块 / 求职面试', count: 'scene_job', group: 'scene' },
+    { key: 'scene_work', label: '职场沟通', ico: '通', title: '职场沟通场景', crumb: '九大板块 / 职场沟通', count: 'scene_work', group: 'scene' },
+    { key: 'scene_public', label: '公开表达', ico: '台', title: '公开表达场景', crumb: '九大板块 / 公开表达', count: 'scene_public', group: 'scene' },
+    { key: 'scene_daily', label: '日常聊天', ico: '聊', title: '日常聊天场景', crumb: '九大板块 / 日常聊天', count: 'scene_daily', group: 'scene' },
+    { key: 'scene_biz', label: '商务对接', ico: '商', title: '商务对接场景', crumb: '九大板块 / 商务对接', count: 'scene_biz', group: 'scene' },
+    { key: 'scene_conflict', label: '冲突处理', ico: '冲', title: '冲突处理场景', crumb: '九大板块 / 冲突处理', count: 'scene_conflict', group: 'scene' },
+    { key: 'report_settings', label: '练习报告设置', ico: '报', title: '练习报告设置', crumb: '九大板块 / 练习报告设置' },
     { key: 'scene_categories', label: '场景大类', ico: '类', title: '场景大类管理', crumb: '内容 / 场景宫格大类' },
     { key: 'categories', label: '小类目', ico: '目', title: '小类目管理', crumb: '内容 / 三库小类目' },
-    { key: 'daily_pool', label: '推荐题池', ico: '池', title: '今日推荐题池', crumb: '内容 / 今日推荐专属题池' },
     { key: 'templates', label: '模板', ico: '模', title: '模板管理', crumb: '内容 / 结构表达模板' },
     { key: 'audit', label: '抽检台', ico: '检', title: 'AI 点评抽检台', crumb: '质量 / AI 点评巡检' },
     { key: 'codes', label: '兑换码', ico: '码', title: '兑换码', crumb: '运营 / 会员兑换码' },
-    { key: 'daily_picks', label: '每日精选', ico: '荐', title: '每日精选排期', crumb: '运营 / 今日推荐排期' },
+    { key: 'daily_picks', label: '每日精选', ico: '选', title: '每日精选排期', crumb: '运营 / 今日推荐排期' },
     { key: 'users', label: '用户', ico: '用', title: '用户', crumb: '数据 / 用户列表' },
     { key: 'rounds', label: '练习记录', ico: '记', title: '练习记录', crumb: '数据 / 轮次与转写' }
+  ];
+
+  // 六大场景板块的 category 归属（需求 2：原「场景」及题目按类目迁移到六板块，数据零迁移）
+  var SCENE_GROUPS = [
+    { key: 'scene_job', category: '求职面试' },
+    { key: 'scene_work', category: '职场沟通' },
+    { key: 'scene_public', category: '公开表达' },
+    { key: 'scene_daily', category: '日常聊天' },
+    { key: 'scene_biz', category: '商务对接' },
+    { key: 'scene_conflict', category: '冲突处理' }
   ];
 
   function navByKey(key) {
@@ -522,9 +541,11 @@
 
   function renderShell(viewKey) {
     var nav = navByKey(viewKey);
+    // 需求 1：每个板块显示对应题目数量（counts 接口异步取，先渲染后补）
     var items = NAV.map(function (n) {
+      var badge = n.count ? '<span class="nav-count" data-count="' + esc(n.count) + '"></span>' : '';
       return '<button type="button" class="nav-item' + (n.key === viewKey ? ' active' : '') + '" data-nav="' + esc(n.key) + '">' +
-        '<span class="nav-ico">' + esc(n.ico) + '</span><span>' + esc(n.label) + '</span></button>';
+        '<span class="nav-ico">' + esc(n.ico) + '</span><span>' + esc(n.label) + '</span>' + badge + '</button>';
     }).join('');
 
     $('#app').innerHTML =
@@ -551,6 +572,25 @@
       '</div>';
   }
 
+  // 需求 1：板块题数角标——登录后拉一次 counts，菜单渲染后异步补数字
+  async function loadNavCounts() {
+    try {
+      var c = await api('/admin/api/counts');
+      state.counts = c;
+      Array.prototype.forEach.call(document.querySelectorAll('.nav-count'), function (el) {
+        var key = el.getAttribute('data-count') || '';
+        var n = null;
+        if (c.scenes_by_category) {
+          for (var i = 0; i < SCENE_GROUPS.length; i++) {
+            if (SCENE_GROUPS[i].key === key) n = c.scenes_by_category[SCENE_GROUPS[i].category] || 0;
+          }
+        }
+        if (n == null) n = c[key];
+        if (n != null) el.textContent = n;
+      });
+    } catch (err) { /* 角标失败不打扰主流程 */ }
+  }
+
   function route() {
     if (!state.token) {
       renderLogin();
@@ -566,6 +606,8 @@
     state.view = key;
     renderShell(key);
     loadView(key);
+    // 需求 1：菜单题数角标（renderShell 重建 DOM 后补数字）
+    loadNavCounts();
   }
 
   async function loadView(key) {
@@ -593,6 +635,62 @@
     var content = $('#content');
     if (content) content.innerHTML = loadingHTML('刷新中…');
     loadView(state.view);
+  }
+
+  /* ============================================================
+   * 4.5 练习报告设置（需求 5：九大板块下方入口）
+   * 五个报告区块展示开关，写 settings 表即时生效（无需发版）；
+   * 关闭的区块服务端直接不下发，小程序报告页按字段缺省隐藏。
+   * ============================================================ */
+
+  var REPORT_TOGGLE_DEFS = [
+    { key: 'report_show_praise', label: '「做得好」鼓励区', desc: '报告页顶部绿色鼓励卡片（点评亮点总结）' },
+    { key: 'report_show_improvement', label: '「改进建议」区', desc: '针对性提升建议正文' },
+    { key: 'report_show_quote', label: '「你的原话」摘录', desc: 'AI 从录音转写里摘出的原句引用' },
+    { key: 'report_show_next_tip', label: '「下次怎么练」提示', desc: '报告页底部的下轮练习建议' },
+    { key: 'report_show_ref_answer', label: '「参考答案」区', desc: '题库示范稿/参考回答（含场景 ref_note 说明）' }
+  ];
+
+  async function viewReportSettings() {
+    var data = await api('/admin/api/settings');
+    var toggles = REPORT_TOGGLE_DEFS.map(function (t) {
+      var on = data ? data[t.key] !== false : true;
+      return '<div class="card"><div class="card-head"><h3>' + esc(t.label) + '</h3><span class="spacer"></span>' +
+        '<label class="field-inline"><input type="checkbox" data-report-toggle="' + esc(t.key) + '"' + (on ? ' checked' : '') + '> 展示</label></div>' +
+        '<div class="card-body"><span class="muted">' + esc(t.desc) + '</span></div></div>';
+    }).join('');
+
+    var html = '<div class="fade-in">' +
+      '<div class="page-head"><div><h1>练习报告设置</h1><p>控制学员练习报告页各区块的展示；关闭后服务端不再下发对应字段，保存即时生效（学员下次拉报告即按新开关渲染）。</p></div>' +
+      '<span class="spacer"></span><button class="btn" data-action="reload-view">刷新</button></div>' +
+      '<div class="grid-2">' + toggles + '</div>' +
+      '<div class="card"><div class="card-body">' +
+      '<button class="btn primary" id="reportSettingsSave">保存设置</button> ' +
+      '<span class="muted" style="font-size:11.5px">评分五维度（观点逻辑/内容有效/语言精准/即时反应/语言流畅）与总分构成固定，不在此开关范围内。</span>' +
+      '</div></div></div>';
+    return { html: html };
+  }
+
+  function wireReportSettings() {
+    var btn = $('#reportSettingsSave');
+    if (!btn) return;
+    btn.addEventListener('click', async function () {
+      var body = {};
+      Array.prototype.forEach.call(document.querySelectorAll('[data-report-toggle]'), function (el) {
+        body[el.getAttribute('data-report-toggle')] = el.checked;
+      });
+      btn.disabled = true;
+      btn.textContent = '保存中…';
+      try {
+        await api('/admin/api/settings', { method: 'PUT', body: body });
+        showToast('练习报告设置已保存，即时生效');
+      } catch (err) {
+        showToast(err.message || '保存失败', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '保存设置';
+      }
+    });
   }
 
   /* ============================================================
@@ -721,7 +819,7 @@
         html += '<div style="margin-top:12px"><h4 style="margin:0 0 8px;font-size:12.5px;color:var(--text-sub)">最近核销</h4>' +
           '<div class="table-wrap"><table class="data"><thead><tr><th>兑换码</th><th>天数</th><th>用户</th><th>核销时间</th></tr></thead><tbody>' +
           redeems.map(function (r0) {
-            return '<tr><td class="mono">' + esc(r0.code) + '</td><td class="mono">' + esc(r0.days) + '</td>' +
+            return '<tr><td class="mono">' + esc(r0.code) + '</td><td class="mono">' + (String(r0.days) === '0' ? '<span class="pill green">永久</span>' : esc(r0.days) + '天') + '</td>' +
               '<td class="mono">' + esc(r0.used_by || '—') + '</td><td class="nowrap muted">' + esc(fmtTime(r0.used_at)) + '</td></tr>';
           }).join('') + '</tbody></table></div></div>';
       }
@@ -949,7 +1047,7 @@
   }
 
   function resourceRows(key, items) {
-    var cfg = RESOURCES[key];
+    var cfg = resourceCfg(key);
     // 场景管理按 6 大类分组渲染（首页宫格同序），其余资源保持平铺。
     if (key === 'scenes') {
       var cats = [];
@@ -971,15 +1069,55 @@
     }).join('');
   }
 
+  // 需求 1/2：六板块视图配置 = scenes 配置的板块化副本（name/描述/大类锁定）。
+  // category 字段 readonly 固定为板块名，保存时随表单提交，板块间数据互不串。
+  var _sceneGroupCfg = {};
+  function resourceCfg(key) {
+    if (_sceneGroupCfg[key]) return _sceneGroupCfg[key];
+    for (var i = 0; i < SCENE_GROUPS.length; i++) {
+      var g = SCENE_GROUPS[i];
+      if (g.key !== key) continue;
+      var base = RESOURCES.scenes;
+      var cfg = {};
+      for (var k in base) cfg[k] = base[k];
+      cfg.name = g.category;
+      cfg.desc = g.category + '板块（原「场景」按类目拆分）：场景描述 + 开场白 + 提示要点，本板块题目独立管理、与其他板块互不混用。';
+      cfg.fields = base.fields.map(function (f) {
+        if (f.name === 'category') {
+          return Object.assign({}, f, {
+            label: '所属板块',
+            hint: '六板块视图下固定为本板块，不可改动（换板块请复制题目到对应板块新建）'
+          });
+        }
+        return f;
+      });
+      cfg.fixedCategory = g.category;
+      _sceneGroupCfg[key] = cfg;
+      return cfg;
+    }
+    return RESOURCES[key];
+  }
+
   async function viewResource(key) {
-    var cfg = RESOURCES[key];
-    var data = await api(cfg.api);
+    var cfg = resourceCfg(key);
+    // 需求 1/2（2026-12-10）：六板块=scenes 表按 category 的过滤视图（数据零迁移）。
+    // 列表服务端过滤 + 新建/编辑时大类锁定为板块名，板块间数据互不串。
+    var group = null;
+    for (var gi = 0; gi < SCENE_GROUPS.length; gi++) {
+      if (SCENE_GROUPS[gi].key === key) group = SCENE_GROUPS[gi];
+    }
+    if (group) cfg = resourceCfg(key);
+    var data = await api(group ? cfg.api + '?category=' + encodeURIComponent(group.category) : cfg.api);
     var items = [];
     if (data) {
       if (Array.isArray(data.items)) items = data.items;
       else if (Array.isArray(data[cfg.listKey])) items = data[cfg.listKey];
     }
     items = items.map(normalizeItem);
+    if (group) {
+      // 双保险：后端已过滤，前端再按 category 兜底一次，防串板块
+      items = items.filter(function (it) { return (it.category || '') === group.category; });
+    }
     state.lists[key] = items;
 
     var enabledCount = items.filter(enabledOf).length;
@@ -1038,7 +1176,7 @@
   }
 
   function openResourceForm(key, item) {
-    var cfg = RESOURCES[key];
+    var cfg = resourceCfg(key);
     var isEdit = !!item;
     var fields = cfg.fields.map(function (f) {
       var value = f.default !== undefined ? f.default : '';
@@ -1046,8 +1184,16 @@
         if (f.type === 'json') value = prettyJSON(item[f.name]);
         else if (f.name === 'enabled') value = enabledOf(item) ? 1 : 0;
         else value = item[f.name] === null || item[f.name] === undefined ? '' : item[f.name];
+      } else if (cfg.fixedCategory && f.name === 'category') {
+        // 需求 2：板块内新建的题目默认归属本板块
+        value = cfg.fixedCategory;
       }
-      return fieldHTML(f, value);
+      var html = fieldHTML(f, value);
+      // 需求 2/4：六板块下所属板块锁定（readonly），题目归属固定本板块
+      if (cfg.fixedCategory && f.name === 'category') {
+        html = html.replace('<input', '<input readonly title="六板块视图下固定为本板块"');
+      }
+      return html;
     }).join('');
 
     var root = $('#modalRoot');
@@ -1193,7 +1339,7 @@
   async function toggleEnabled(input) {
     var key = input.getAttribute('data-key');
     var id = input.getAttribute('data-id');
-    var cfg = RESOURCES[key];
+    var cfg = resourceCfg(key);
     if (!cfg) return;
     var next = input.checked ? 1 : 0;
     // PRD §9：需要预览前台实际呈现再上架——上架动作加一道确认
@@ -1222,7 +1368,7 @@
   }
 
   async function deleteItem(key, id) {
-    var cfg = RESOURCES[key];
+    var cfg = resourceCfg(key);
     if (!cfg) return;
     var item = (state.lists[key] || []).filter(function (it) { return String(it.id) === String(id); })[0] || {};
     var label = item.title || item.name || ('#' + id);
@@ -1248,7 +1394,7 @@
   // 批5 PRD §9：复制题目（副本下架态，改几个字即成新题，方便批量建题）
   var _copying = false;
   async function copyItem(key, id) {
-    var cfg = RESOURCES[key];
+    var cfg = resourceCfg(key);
     if (!cfg) return;
     if (_copying) return; // 审查 B9：飞行中挡重复请求，防双击出两个副本
     _copying = true;
@@ -1265,7 +1411,7 @@
 
   // 批5 PRD §9：草稿预览弹窗（查看草稿内容 → 发布 / 丢弃）
   function openDraftModal(key, id) {
-    var cfg = RESOURCES[key];
+    var cfg = resourceCfg(key);
     var item = (state.lists[key] || []).filter(function (it) { return String(it.id) === String(id); })[0];
     if (!cfg || !item) return;
     var root = $('#modalRoot');
@@ -1286,7 +1432,7 @@
 
   var _draftActing = false;
   async function draftAction(key, id, actionField) {
-    var cfg = RESOURCES[key];
+    var cfg = resourceCfg(key);
     if (!cfg) return;
     if (_draftActing) return; // 审查 B9：防双击重复发布/丢弃
     _draftActing = true;
@@ -1346,12 +1492,22 @@
     }
 
     html += '<div class="card" style="margin-bottom:14px"><div class="card-head"><h3>生成兑换码</h3></div><div class="card-body">' +
+      // 需求 6（2026-12-10）：会员天数改下拉（365/永久/30/90/180/自定义），选「永久」生成 days=0 码，
+      // 选「自定义天数」显示输入框；永久码激活后小程序显示「会员有效期永久」。
       '<form id="codeGenForm" class="generate-bar">' +
-      '<label class="field"><span>会员天数</span><input class="input" type="number" name="days" min="1" max="3650" value="365" required></label>' +
+      '<label class="field"><span>会员时长</span><select class="input" name="duration" id="codeDuration">' +
+      '<option value="365" selected>365天</option>' +
+      '<option value="0">永久</option>' +
+      '<option value="30">30天</option>' +
+      '<option value="90">90天</option>' +
+      '<option value="180">180天</option>' +
+      '<option value="custom">自定义天数</option>' +
+      '</select></label>' +
+      '<label class="field" id="codeDaysWrap" hidden><span>天数（1–3650）</span><input class="input" type="number" name="days" min="1" max="3650" value="30"></label>' +
       '<label class="field"><span>生成数量</span><input class="input" type="number" name="count" min="1" max="200" value="10" required></label>' +
       '<label class="field wide"><span>批次号（可选）</span><input class="input" type="text" name="batch_id" maxlength="32" placeholder="留空自动生成"></label>' +
       '<button class="btn primary" type="submit">生成</button>' +
-      '<span class="muted" style="font-size:11.5px">单次上限 200 个，天数 1–3650</span>' +
+      '<span class="muted" style="font-size:11.5px">单次上限 200 个；选「永久」直接生成永久会员兑换码（激活后显示「会员有效期永久」）</span>' +
       '</form></div></div>';
 
     html += '<div class="card"><div class="card-head"><h3>兑换码列表</h3>' +
@@ -1385,10 +1541,13 @@
   async function onGenerateCodes(ev) {
     ev.preventDefault();
     var form = ev.currentTarget;
-    var days = parseInt(form.elements.days.value, 10);
+    // 需求 6：下拉选「永久」→ days=0（服务端写 member_until 哨兵 9999-12-31）；
+    // 选「自定义天数」→ 用隐藏输入框的值
+    var dur = form.elements.duration ? String(form.elements.duration.value) : '365';
+    var days = dur === 'custom' ? parseInt(form.elements.days.value, 10) : parseInt(dur, 10);
     var count = parseInt(form.elements.count.value, 10);
     var batch = (form.elements.batch_id.value || '').trim();
-    if (!days || days < 1 || days > 3650) { showToast('会员天数需在 1–3650 之间', true); return; }
+    if (dur !== '0' && (!days || days < 1 || days > 3650)) { showToast('会员天数需在 1–3650 之间（选「永久」则无需填写）', true); return; }
     if (!count || count < 1 || count > 200) { showToast('生成数量需在 1–200 之间', true); return; }
     var btn = form.querySelector('button[type="submit"]');
     btn.disabled = true;
@@ -1917,6 +2076,15 @@
     daily_pool: function () { return viewResource('daily_pool'); },
     categories: function () { return viewResource('categories'); },
     templates: function () { return viewResource('templates'); },
+    // 需求 1：六个场景板块（同一 scenes 模块按 category 过滤视图）
+    scene_job: function () { return viewResource('scene_job'); },
+    scene_work: function () { return viewResource('scene_work'); },
+    scene_public: function () { return viewResource('scene_public'); },
+    scene_daily: function () { return viewResource('scene_daily'); },
+    scene_biz: function () { return viewResource('scene_biz'); },
+    scene_conflict: function () { return viewResource('scene_conflict'); },
+    // 需求 5：练习报告设置入口
+    report_settings: viewReportSettings,
     codes: viewCodes,
     users: viewUsers,
     rounds: viewRounds,
@@ -1947,9 +2115,20 @@
       search.addEventListener('input', function () { filterRows(content, search.value); });
     }
 
+    if (key === 'report_settings') {
+      wireReportSettings();
+    }
+
     if (key === 'codes') {
       var genForm = $('#codeGenForm', content);
       if (genForm) genForm.addEventListener('submit', onGenerateCodes);
+      var durSel = $('#codeDuration', content);
+      var daysWrap = $('#codeDaysWrap', content);
+      if (durSel && daysWrap) {
+        durSel.addEventListener('change', function () {
+          daysWrap.hidden = durSel.value !== 'custom';
+        });
+      }
       var codeSearch = $('#codeSearch', content);
       if (codeSearch) {
         codeSearch.addEventListener('input', function () { filterRows(content, codeSearch.value); });

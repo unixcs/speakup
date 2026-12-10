@@ -47,19 +47,24 @@
     </view>
 
     <!-- 做得好 + 改进 -->
-    <view class="card">
-      <view class="block-head">
-        <text class="block-ico">✅</text>
-        <text class="block-title">这次做得好</text>
-      </view>
-      <!-- 服务端没给出时用中性说明，别拿一句通用话冒充 AI 点评 -->
-      <view class="prose block-body">{{praise || '这次点评没有给出「做得好」部分'}}</view>
+    <view class="card" wx:if="{{praise !== undefined || improvement !== undefined}}">
+      <!-- 服务端没给出时用中性说明，别拿一句通用话冒充 AI 点评；
+           练习报告设置（后台）关闭时服务端不下发字段，区块整体隐藏 -->
+      <block wx:if="{{praise !== undefined}}">
+        <view class="block-head">
+          <text class="block-ico">✅</text>
+          <text class="block-title">这次做得好</text>
+        </view>
+        <view class="prose block-body">{{praise || '这次点评没有给出「做得好」部分'}}</view>
+      </block>
 
-      <view class="block-head mt32">
-        <text class="block-ico">💡</text>
-        <text class="block-title">最重要的一个改进</text>
-      </view>
-      <view class="prose block-body">{{improvement || '这次点评没有给出改进建议'}}</view>
+      <block wx:if="{{improvement !== undefined}}">
+        <view class="block-head mt32">
+          <text class="block-ico">💡</text>
+          <text class="block-title">最重要的一个改进</text>
+        </view>
+        <view class="prose block-body">{{improvement || '这次点评没有给出改进建议'}}</view>
+      </block>
     </view>
 
     <!-- 原话摘录 -->

@@ -16,6 +16,14 @@ const (
 	KeyFreeTrialTotal  = "free_trial_total"
 	KeyReviewMode      = "review_mode"
 	KeyMemberUIVisible = "member_ui_visible" // false = 小程序隐藏会员/付费相关 UI（任务A）
+
+	// 练习报告展示开关（2026-12-10 后台需求 5「练习报告设置」入口）：关闭后报告接口
+	// 直接不下发对应字段，小程序报告页按字段缺省隐藏区块。默认全开=现网行为不变。
+	KeyReportShowPraise      = "report_show_praise"
+	KeyReportShowImprovement = "report_show_improvement"
+	KeyReportShowQuote       = "report_show_quote"
+	KeyReportShowNextTip     = "report_show_next_tip"
+	KeyReportShowRefAnswer   = "report_show_ref_answer"
 )
 
 // Defaults match the current production behaviour (gate off, one free trial).
@@ -24,6 +32,8 @@ const (
 	defaultFreeTrialTotal  = 1
 	defaultReviewMode      = false
 	defaultMemberUIVisible = true
+
+	defaultReportShow = true
 )
 
 // FreeTrialMax caps the admin-configurable trial count (防手滑设成天文数字).
@@ -35,11 +45,28 @@ type snapshot struct {
 	freeTrialTotal  int
 	reviewMode      bool
 	memberUIVisible bool
+	reportShow      map[string]bool // 练习报告五区块展示开关（key=settings 键名）
+}
+
+func defaultSnapshot() snapshot {
+	return snapshot{
+		gateEnabled:     defaultGateEnabled,
+		freeTrialTotal:  defaultFreeTrialTotal,
+		reviewMode:      defaultReviewMode,
+		memberUIVisible: defaultMemberUIVisible,
+		reportShow: map[string]bool{
+			KeyReportShowPraise:      defaultReportShow,
+			KeyReportShowImprovement: defaultReportShow,
+			KeyReportShowQuote:       defaultReportShow,
+			KeyReportShowNextTip:     defaultReportShow,
+			KeyReportShowRefAnswer:   defaultReportShow,
+		},
+	}
 }
 
 var (
 	mu   sync.RWMutex
-	snap snapshot = snapshot{defaultGateEnabled, defaultFreeTrialTotal, defaultReviewMode, defaultMemberUIVisible}
+	snap snapshot = defaultSnapshot()
 )
 
 // Store is the minimal DB surface needed (satisfied by *sql.DB).
@@ -48,7 +75,7 @@ type Store interface {
 }
 
 func load(db Store) snapshot {
-	s := snapshot{defaultGateEnabled, defaultFreeTrialTotal, defaultReviewMode, defaultMemberUIVisible}
+	s := defaultSnapshot()
 	var v string
 	if err := db.QueryRow(`SELECT value FROM settings WHERE key=?`, KeyGateEnabled).Scan(&v); err == nil {
 		s.gateEnabled = v == "true" || v == "1"
@@ -64,6 +91,9 @@ func load(db Store) snapshot {
 	if err := db.QueryRow(`SELECT value FROM settings WHERE key=?`, KeyMemberUIVisible).Scan(&v); err == nil {
 		s.memberUIVisible = v == "true" || v == "1"
 	}
+	for _, k := range []string{KeyReportShowPraise, KeyReportShowImprovement, KeyReportShowQuote, KeyReportShowNextTip, KeyReportShowRefAnswer} {
+		s.reportShow[k] = loadReportShow(db, k)
+	}
 	return s
 }
 
@@ -77,6 +107,15 @@ func clampInt(v, lo, hi int) int {
 	return v
 }
 
+// loadReportShow 读取单个报告展示开关（缺省=开）。
+func loadReportShow(db Store, key string) bool {
+	var v string
+	if err := db.QueryRow(`SELECT value FROM settings WHERE key=?`, key).Scan(&v); err != nil {
+		return defaultReportShow
+	}
+	return v != "false" && v != "0"
+}
+
 // Ensure seeds the three keys with defaults (idempotent; v6 migration also
 // preseeds, this covers DBs created before the migration and keeps behaviour
 // identical for rows deleted by hand).
@@ -86,6 +125,11 @@ func Ensure(db *sql.DB) error {
 		{KeyFreeTrialTotal, "1"},
 		{KeyReviewMode, "false"},
 		{KeyMemberUIVisible, "true"},
+		{KeyReportShowPraise, "true"},
+		{KeyReportShowImprovement, "true"},
+		{KeyReportShowQuote, "true"},
+		{KeyReportShowNextTip, "true"},
+		{KeyReportShowRefAnswer, "true"},
 	} {
 		if _, err := db.Exec(`INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)`, kv.k, kv.v); err != nil {
 			return err
@@ -110,7 +154,7 @@ func Load(db *sql.DB) error {
 // direct DB updates. Admin writes don't need it: Set refreshes the cache.
 func Invalidate() {
 	mu.Lock()
-	snap = snapshot{defaultGateEnabled, defaultFreeTrialTotal, defaultReviewMode, defaultMemberUIVisible}
+	snap = defaultSnapshot()
 	mu.Unlock()
 }
 
@@ -157,3 +201,17 @@ func Set(db *sql.DB, key, value string) error {
 	mu.Unlock()
 	return nil
 }
+
+// ---- 练习报告展示开关（后台「练习报告设置」） ----
+
+func reportShow(key string) bool {
+	mu.RLock()
+	defer mu.RUnlock()
+	return snap.reportShow[key]
+}
+
+func ReportShowPraise() bool      { return reportShow(KeyReportShowPraise) }
+func ReportShowImprovement() bool { return reportShow(KeyReportShowImprovement) }
+func ReportShowQuote() bool       { return reportShow(KeyReportShowQuote) }
+func ReportShowNextTip() bool     { return reportShow(KeyReportShowNextTip) }
+func ReportShowRefAnswer() bool   { return reportShow(KeyReportShowRefAnswer) }
