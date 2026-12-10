@@ -1277,11 +1277,12 @@ func (s *Server) handleAdminTemplates(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAdminCounts(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{}
 	var n int
+	// 口径与列表一致：全部条目数（含下架），角标数 = 列表「共 N 条」
 	for _, pair := range []struct{ key, sql string }{
-		{"topics", `SELECT COUNT(*) FROM topics WHERE enabled=1`},
-		{"stories", `SELECT COUNT(*) FROM stories WHERE enabled=1`},
-		{"daily_pool", `SELECT COUNT(*) FROM daily_pool`}, // 映射表无 enabled 列，全量计
-		{"templates", `SELECT COUNT(*) FROM templates WHERE enabled=1`},
+		{"topics", `SELECT COUNT(*) FROM topics`},
+		{"stories", `SELECT COUNT(*) FROM stories`},
+		{"daily_pool", `SELECT COUNT(*) FROM daily_pool`}, // 映射表无 enabled 列
+		{"templates", `SELECT COUNT(*) FROM templates`},
 	} {
 		if err := s.db.QueryRow(pair.sql).Scan(&n); err != nil {
 			s.writeErr(w, err)
@@ -1289,7 +1290,7 @@ func (s *Server) handleAdminCounts(w http.ResponseWriter, r *http.Request) {
 		}
 		out[pair.key] = n
 	}
-	rows, err := s.db.Query(`SELECT COALESCE(category,''), COUNT(*) FROM scenes WHERE enabled=1 GROUP BY COALESCE(category,'')`)
+	rows, err := s.db.Query(`SELECT COALESCE(category,''), COUNT(*) FROM scenes GROUP BY COALESCE(category,'')`)
 	if err != nil {
 		s.writeErr(w, err)
 		return
