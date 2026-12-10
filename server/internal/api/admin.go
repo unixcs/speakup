@@ -1280,7 +1280,7 @@ func (s *Server) handleAdminCounts(w http.ResponseWriter, r *http.Request) {
 	for _, pair := range []struct{ key, sql string }{
 		{"topics", `SELECT COUNT(*) FROM topics WHERE enabled=1`},
 		{"stories", `SELECT COUNT(*) FROM stories WHERE enabled=1`},
-		{"daily_pool", `SELECT COUNT(*) FROM daily_pool WHERE enabled=1`},
+		{"daily_pool", `SELECT COUNT(*) FROM daily_pool`}, // 映射表无 enabled 列，全量计
 		{"templates", `SELECT COUNT(*) FROM templates WHERE enabled=1`},
 	} {
 		if err := s.db.QueryRow(pair.sql).Scan(&n); err != nil {
