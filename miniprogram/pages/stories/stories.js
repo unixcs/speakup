@@ -11,6 +11,7 @@ const api = require('../../utils/api')
 const session = require('../../utils/session')
 const refUtil = require('../../utils/ref')
 const nav = require('../../utils/nav')
+const theme = require('../../utils/theme')
 
 /**
  * 「已练」集合：完成打卡成功的 story id（PRD §2.4：已练 = 完成打卡，不是 reviewed）。
@@ -69,6 +70,7 @@ function buildCustomSnapshot(title, article) {
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     keyword: '',
@@ -94,6 +96,7 @@ Page({
 
   /** 回页刷新已练集合（打卡后返回、别页练完回来都能看到最新状态，同 scenes） */
   onShow() {
+    theme.apply(this) // 主题同步：切换主题后回页即时生效
     // load() 只写 this.data.list；实例属性 this.list 由 load 成功后赋值（审查 S1：
     // 原先零赋值恒 undefined，打卡返回永不刷新）
     if (this._shownOnce && this.list) this.refreshDone()

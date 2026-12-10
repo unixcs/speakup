@@ -15,6 +15,7 @@ const copy = require('../../utils/copy')
 const icons = require('../../utils/icons')
 const nav = require('../../utils/nav')
 const refUtil = require('../../utils/ref')
+const theme = require('../../utils/theme')
 
 // 六大类线性图标映射（正本 8 图标逐字对应；文案以 scene_categories 库内两行无标点为准）
 const CAT_META = {
@@ -83,6 +84,7 @@ function enrichModules(list, newSet) {
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     hasData: false, // 拿到过一次数据之后，刷新失败只出顶部轻提示，不整页打回失败态
@@ -112,6 +114,7 @@ Page({
   },
 
   onShow() {
+    theme.apply(this) // 主题同步：切换主题后回页即时生效
     this.load()
   },
 

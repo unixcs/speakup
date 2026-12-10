@@ -13,6 +13,7 @@ const session = require('../../utils/session')
 const refUtil = require('../../utils/ref')
 const nav = require('../../utils/nav')
 const copy = require('../../utils/copy')
+const theme = require('../../utils/theme')
 
 /**
  * 「已练」集合（完成打卡口径）。
@@ -24,6 +25,7 @@ const practicedSet = new Set()
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     catLabel: '场景模拟',
@@ -63,6 +65,7 @@ Page({
   },
 
   onShow() {
+    theme.apply(this) // 主题同步：切换主题后回页即时生效
     // 从准备 / 录音页练完回来：「已练」标记和计数要刷新（题库本身走缓存，只重拉记录）
     // 首载还没就绪时不重拉：applyDone 会落在未就绪的 this.all 上，标记丢到下次 onShow 才恢复
     if (this._shownOnce && this.all) this.refreshDone()

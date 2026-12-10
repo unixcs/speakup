@@ -1,4 +1,4 @@
-<view class="page page-with-cta {{module === 'scene' ? 'page-scene' : ''}}">
+<view class="page page-with-cta {{module === 'scene' ? 'page-scene' : ''}} {{themeCls}}">
   <!-- 页头：场景形态「返回题库」左侧文字链 + 「第 X / N 题」右侧，分两端不挤在一排 -->
   <view class="page-head">
     <navigator class="back-link" wx:if="{{module === 'scene'}}" open-type="navigateBack" hover-class="back-link-press">‹ 返回题库</navigator>

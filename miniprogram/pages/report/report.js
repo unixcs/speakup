@@ -12,6 +12,7 @@ const fmt = require('../../utils/format')
 const config = require('../../utils/config')
 const audio = require('../../utils/audio')
 const nav = require('../../utils/nav')
+const theme = require('../../utils/theme')
 
 // 「这轮报告已经问过订阅」的轮次 id 存一个 key 里的滚动列表（最多留 20 个），别每轮留一个 storage 键
 const SUB_KEY = 'su_sub_rounds'
@@ -85,6 +86,7 @@ function parseRefNote(v) {
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     moduleLabel: '',
@@ -120,6 +122,7 @@ Page({
   },
 
   onLoad(options) {
+    theme.apply(this) // 主题首帧快照：同步 setData，首帧就带对主题
     this.roundId = Number((options && options.round_id) || 0)
     this._unloaded = false
     const win = wx.getWindowInfo ? wx.getWindowInfo() : {}

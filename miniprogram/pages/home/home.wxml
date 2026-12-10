@@ -1,4 +1,4 @@
-<view class="page jy-home">
+<view class="page jy-home {{themeCls}}">
   <!-- ══════════ 开屏层（2026-12-11 UI 美化 v4 · A）══════════
        机制：首页内容区之上的 fixed overlay；每天首次打开播一次；
        点任意处可跳过；不调 hideTabBar（原生导航与胶囊不受影响）；

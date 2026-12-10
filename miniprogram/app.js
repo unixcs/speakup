@@ -8,6 +8,7 @@
  *    （finish 可空 transcript）。不声明麦克风的直接后果见 docs/ARCHITECTURE.md「接入前置」。
  */
 const api = require('./utils/api')
+const theme = require('./utils/theme')
 
 App({
   globalData: {
@@ -19,6 +20,9 @@ App({
 
   onLaunch() {
     this.setupPrivacy()
+    // 主题：启动就按 storage 里的 key 刷原生部件（导航栏/tabBar/下拉底色）
+    // —— 小程序原生部件不在 DOM 里，靠 API 才能跟上主题；页面自身的 class 由各页 onLoad 同步 setData
+    theme.applyChrome(theme.current())
     // 静默登录：wx-login 失败（未配置 WX_APPID / 503）时自动降级 dev-login，两者都失败则访客态
     api.ensureLogin()
       .then((res) => {

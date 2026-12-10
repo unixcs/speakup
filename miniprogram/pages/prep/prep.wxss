@@ -5,7 +5,7 @@
 .topic-tag {
   padding: 6rpx 18rpx;
   border-radius: 10rpx;
-  background: rgba(57, 125, 100, 0.09);
+  background: var(--green-soft);
   color: var(--green);
   font-size: 23rpx;
 }
@@ -189,7 +189,7 @@
 }
 
 .pill-quiet {
-  background: rgba(23, 46, 37, 0.05);
+  background: var(--line);
   color: var(--muted);
   font-weight: 500;
 }
@@ -258,7 +258,7 @@
 .page-scene .scene-change {
   min-height: 84rpx;
   margin-top: 18rpx;
-  border: 1px solid rgba(57, 125, 100, 0.32);
+  border: 1px solid var(--green-line);
   border-radius: 999rpx;
   color: var(--green);
   font-size: 28rpx;

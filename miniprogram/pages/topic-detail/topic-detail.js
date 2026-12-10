@@ -9,12 +9,14 @@ const api = require('../../utils/api')
 const session = require('../../utils/session')
 const ref = require('../../utils/ref')
 const nav = require('../../utils/nav')
+const theme = require('../../utils/theme')
 
 const PREP_SECONDS = 60 // 2026-12-07 拍板：随机话题准备 60 秒
 const DAILY_PREP_SECONDS = 30 // 今日推荐仍 30 秒（拍板决议②；换题后保持，不回落 60）
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     topic: null,
@@ -29,6 +31,7 @@ Page({
   },
 
   onLoad(options) {
+    theme.apply(this) // 主题首帧快照：同步 setData，首帧就带对主题
     this.fixedId = options && options.id ? Number(options.id) : 0
     this.todayMode = Boolean(options && options.src === 'daily')
     // 顶部导航按模块切换（json 里是静态标题，运行时覆盖）

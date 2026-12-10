@@ -1,4 +1,4 @@
-<view class="page page-with-cta">
+<view class="page page-with-cta {{themeCls}}">
   <view class="page-head">
     <view class="head-left">{{custom ? '自选材料 · 复述总结' : '复述总结 · ' + level}}</view>
     <!-- demo 阅读页步骤 pill 恒显「步骤 1 / 3」（阅读→录音→报告；龙哥需求 6 准备页已删），倒计时大卡在故事卡内 -->
