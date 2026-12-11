@@ -266,10 +266,10 @@
   background: var(--card);
 }
 
-/* 「开始回应」主按钮：深绿白字 */
+/* 「开始回应」主按钮：主绿（与全局 .btn-primary 同口径，三主题层级一致） */
 .page-scene .cta-bar .btn-primary {
-  background: var(--deep-bg);
-  color: var(--on-deep);
+  background: var(--green);
+  color: var(--on-green);
 }
 
 /* ---------- 参考回应折叠卡（2026-12-10 对齐审计，demo question 页折叠块 1:1） ---------- */

@@ -3,6 +3,7 @@
  *
  * 用法（Windows 上跑）：
  *   node tools\mp-shots.js            # 三主题 × 11 页
+ *   set MP_REPORT_ROUND=156            # 报告页带真实轮次（默认 156，需先造轮次）
  *   node tools\mp-shots.js ink        # 只跑一个主题
  * 产出：D:\mnt\Projects\speakup\.shots\<theme>\<page>.png
  *
@@ -26,7 +27,7 @@ const PAGES = [
   ['prep', '/pages/prep/prep'],
   ['record', '/pages/record/record'],
   ['report-load', '/pages/report-load/report-load'],
-  ['report', '/pages/report/report'],
+  ['report', '/pages/report/report?round_id=' + (process.env.MP_REPORT_ROUND || '156')],
   ['scenes', '/pages/scenes/scenes'],
   ['stories', '/pages/stories/stories'],
   ['story-detail', '/pages/story-detail/story-detail?id=1'],

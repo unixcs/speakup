@@ -22,6 +22,7 @@ page {
   --on-green-soft: rgba(255, 255, 255, 0.85); /* 深绿卡上的次级文字 */
   --on-green-faint: rgba(255, 255, 255, 0.50); /* 深绿卡上的星芒装饰 */
   --deep-bg: #2C6350; /* 深绿块底（hero / 深绿按钮）：三主题下都保持“深”，不随主绿变浅 */
+  --deep-border: transparent; /* 深绿按钮描边：亮主题用不到，墨夜下防止暗底糊边 */
   --on-deep: #FFFFFF; /* 深绿块上的文字 */
   --on-deep-soft: rgba(255, 255, 255, 0.85);
   --on-deep-faint: rgba(255, 255, 255, 0.50);
@@ -81,6 +82,7 @@ page {
   --on-green-soft: rgba(15, 21, 18, 0.80);
   --on-green-faint: rgba(15, 21, 18, 0.45);
   --deep-bg: #1E4437; /* 墨夜：深绿块保持深墨绿（不抢主按钮浅荷绿的层级） */
+  --deep-border: rgba(134, 192, 166, 0.30);
   --on-deep: #E9EFEA;
   --on-deep-soft: rgba(233, 239, 234, 0.82);
   --on-deep-faint: rgba(233, 239, 234, 0.42);
@@ -131,6 +133,7 @@ page {
   --on-green-soft: rgba(255, 255, 255, 0.85);
   --on-green-faint: rgba(255, 255, 255, 0.50);
   --deep-bg: #24503F;
+  --deep-border: transparent;
   --on-deep: #FFFFFF;
   --on-deep-soft: rgba(255, 255, 255, 0.85);
   --on-deep-faint: rgba(255, 255, 255, 0.50);

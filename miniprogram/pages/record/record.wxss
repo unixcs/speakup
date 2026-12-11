@@ -287,6 +287,7 @@
   flex: 1;
   background: var(--deep-bg);
   color: var(--on-deep);
+  border: 1px solid var(--deep-border);
   font-weight: 600;
 }
 
