@@ -42,7 +42,8 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 KEYS = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|xox[bp]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{30,})\b")
 
 EMAIL_ALLOW = {"unixcs@qq.com",  # 仓署名邮箱，本来公开
-               "937@qq.com"}    # 备案联络邮箱，手册有意记档且已在公开快照中
+               "937@qq.com",    # 备案联络邮箱，手册有意记档且已在公开快照中
+               "i@izs.me"}     # npm 作者 Isaac Z. Schlueter 公开邮箱，随依赖 lock 元数据进仓（e2e-wxa 锁文件）
 # 测试夹具假 IP：*_test.go 里的 10.0.0.x（rate-limit 测试用，非真实内网）
 TEST_IP_OK = re.compile(r"10\.0\.0\.\d{1,3}")
 # 报告/文档中允许出现的脱敏占位（含「已脱敏」字样的行跳过）

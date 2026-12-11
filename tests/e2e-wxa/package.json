@@ -1,0 +1,13 @@
+{
+  "name": "e2e-wxa",
+  "private": true,
+  "description": "九言无头 E2E（wxa-runner + Playwright，本地 dell 与 GitHub Actions 双执行位）",
+  "scripts": {
+    "serve": "wxa-runner dev ../../miniprogram --no-watch --no-setup -p 3212",
+    "smoke": "node smoke.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0",
+    "wxa-runner": "0.14.0"
+  }
+}
