@@ -411,8 +411,9 @@ async function installDlProbe(mini) {
 async function installFakeRecorder(mini) {
   return mini.evaluate(() => {
     if (wx.__fakeRec) {
-      // 长驻模拟器里可能装的是旧版 fake（没有 fire.frame 等新钩子）：原地升级，不重装——
-      // 重装会换掉 fake 实例，而 recorder.js 的 bound 标记不会重新注册回调，钩子全断。
+      // 长驻模拟器里可能装的是旧版 fake（没有 fire.frame 等新钩子）：原地升级，不重装。
+      // recorder.js 的「已注册」标记已挂在录音器实例上（__suRecBound，2026-12-11），
+      // 重装新 fake 也会重新收到回调注册；但升级保实例更稳，还能保留旧钩子状态。
       const F = wx.__fakeRec
       if (!F.fire) F.fire = {}
       if (typeof F.fire.frame !== 'function') F.fire.frame = (res) => { if (F.h.frame) F.h.frame(res || {}) }
