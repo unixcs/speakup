@@ -1,7 +1,10 @@
 {
   "navigationBarTitleText": "九言",
+  "navigationStyle": "custom",
   "enablePullDownRefresh": true,
   "backgroundTextStyle": "dark",
-  "backgroundColor": "#F2F6F3",
-  "usingComponents": {}
+  "backgroundColor": "#E6EEE7",
+  "usingComponents": {
+    "jy-nav": "/components/jy-nav/jy-nav"
+  }
 }

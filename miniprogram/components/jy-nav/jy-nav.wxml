@@ -1,0 +1,5 @@
+<view class="jy-nav" style="height: {{statusBarHeight + navBarHeight}}px">
+  <view class="jy-nav-bar" style="margin-top: {{statusBarHeight}}px; height: {{navBarHeight}}px">
+    <text class="jy-nav-title">{{title}}</text>
+  </view>
+</view>

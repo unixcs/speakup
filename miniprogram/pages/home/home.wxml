@@ -1,5 +1,6 @@
 <wxs src="./home.wxs" module="deck" />
 <view class="page jy-home {{themeCls}}">
+  <jy-nav title="九言" />
   <!-- ══════════ 开屏层（2026-12-11 UI 美化 v4 · A）══════════
        机制：首页内容区之上的 fixed overlay；每天首次打开播一次；
        点任意处可跳过；不调 hideTabBar（原生导航与胶囊不受影响）；
@@ -122,7 +123,7 @@
       </view>
 
       <view class="jy-grid jy-grid-cat">
-        <view class="jy-tile jy-tile-sand" wx:for="{{sceneCats}}" wx:key="name" data-cat="{{item.name}}" bindtap="goSceneCat">
+        <view class="jy-tile jy-tier-{{item.tier}} jy-tile-sand" wx:for="{{sceneCats}}" wx:key="name" data-cat="{{item.name}}" bindtap="goSceneCat">
           <view class="jy-tile-head">
             <image class="jy-tile-ico" src="{{item.iconSvg}}" mode="aspectFit"/>
             <text class="jy-tile-name">{{item.name}}</text>

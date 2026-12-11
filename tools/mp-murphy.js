@@ -2053,6 +2053,50 @@ test('M38', '滑动换题（堆叠牌堆 v4.1）：手势提交路径触发服�
   t.ok(reset, 'deckBusy 已复位（牌堆回 idle，可连续滑）')
 })
 
+test('M39', '三 tab 页沉浸导航（v5 拍板 D2-B）：custom 导航配置 + jy-nav 渲染 + 状态栏适配', async (t) => {
+  const fs = require('fs')
+  const path = require('path')
+  // 1) 配置层：三页 json 声明 custom 导航并注册组件（沉浸的前提）
+  for (const pg of ['home', 'growth', 'me']) {
+    const jf = path.join(__dirname, '..', 'miniprogram', 'pages', pg, pg + '.json')
+    const conf = JSON.parse(fs.readFileSync(jf, 'utf8'))
+    t.ok(conf.navigationStyle === 'custom' && conf.usingComponents && conf.usingComponents['jy-nav'], pg + '.json 已声明 navigationStyle:custom 并注册 jy-nav')
+  }
+  // 2) 渲染层：三 tab 页 jy-nav 元素存在且高度 >= 状态栏+导航条（内容延伸到状态栏后面）
+  const tabs = [['/pages/home/home', '九言'], ['/pages/growth/growth', '成长'], ['/pages/me/me', '我的']]
+  for (const tab of tabs) {
+    await t.invalidate()
+    await mini.switchTab(tab[0])
+    await t.waitIdle(350, 8000)
+    await sleep(400)
+    const p = await mini.currentPage()
+    const nav = await p.$('jy-nav')
+    t.ok(nav, tab[0] + ' 渲染了 jy-nav（自定义标题「' + tab[1] + '」）')
+    if (nav) {
+      const sz = await nav.size()
+      t.ok(sz && sz.height >= 60, tab[1] + ' 导航区高度 ' + (sz ? Math.round(sz.height) : '?') + 'px ≥ 60（含状态栏+胶囊避让）')
+    }
+  }
+})
+
+test('M40', '首页 tile 色阶递进（v5 拍板 D3-B）：场景卡 tier 两卡一档序列 + 三主题档位变量齐全', async (t) => {
+  const fs = require('fs')
+  const path = require('path')
+  const d = await t.open('/pages/home/home')
+  const tiers = (d.sceneCats || []).map(function (c) { return c.tier })
+  t.ok(tiers.length >= 6, '场景卡已渲染 ' + tiers.length + ' 张')
+  if (tiers.length >= 6) {
+    const want = [2, 2, 3, 3, 4, 4].slice(0, tiers.length)
+    t.ok(JSON.stringify(tiers) === JSON.stringify(want), 'tier 两卡一档递进：' + tiers.join(','))
+  }
+  // 三主题都定义了四档底色/图标底/副文字变量（app.wxss）
+  const app = fs.readFileSync(path.join(__dirname, '..', 'miniprogram', 'app.wxss'), 'utf8')
+  for (const v of ['--tile-bg2', '--tile-bg3', '--tile-bg4', '--tile-ico', '--tile-desc']) {
+    const hits = (app.match(new RegExp(v + ':', 'g')) || []).length
+    t.ok(hits >= 3, v + ' 三主题均已定义（出现 ' + hits + ' 次）')
+  }
+})
+
 /* ---------------- 主流程 ---------------- */
 
 /** 启动前清空小程序用户文件系统：历轮用例的录音/音频与微信运行时日志

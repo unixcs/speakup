@@ -21,13 +21,15 @@ const THEMES = [
     key: 'bamboo',
     name: '竹青',
     desc: '默认',
-    swatch: ['#F2F6F3', '#E2F0E9', '#397D64'],
-    navBg: '#F2F6F3',
-    navText: 'black',
-    tabBg: '#F2F6F3',
-    tabColor: '#52655B',
+    // 2026-12-12 v5（拍板 D3-B）：底色往绿压一档（原 #F2F6F3 与日光白 #F4F2EE 肉眼难辨），
+    // 白卡在更绿的底上才浮得起来；swatch 同步。
+    swatch: ['#E6EEE7', '#DCEAE0', '#397D64'],
+    navBg: '#E6EEE7',
+    navText: '#000000', // 微信只认 #ffffff/#000000（2026-12-12 修 bug：原来传 'black' 整笔失败被静默吞）
+    tabBg: '#E6EEE7',
+    tabColor: '#3D5148',
     tabSelected: '#397D64',
-    pageBg: '#F2F6F3',
+    pageBg: '#E6EEE7',
     icons: { home: 'home', growth: 'growth', me: 'me' },
     // canvas / 内联 SVG 拿不到 CSS 变量，这里维护一份同口径的色值
     canvas: {
@@ -47,7 +49,7 @@ const THEMES = [
     desc: '深色护眼',
     swatch: ['#101512', '#1D2A24', '#86C0A6'],
     navBg: '#101512',
-    navText: 'white',
+    navText: '#ffffff', // 2026-12-12 修 bug：原来传 'white' 不是合法值
     tabBg: '#101512',
     tabColor: '#7E8C85',
     tabSelected: '#86C0A6',
@@ -68,13 +70,14 @@ const THEMES = [
     key: 'paper',
     name: '日光白',
     desc: '暖白纸感',
-    swatch: ['#F4F2EE', '#E8EDE6', '#2F6350'],
-    navBg: '#F4F2EE',
-    navText: 'black',
-    tabBg: '#F4F2EE',
-    tabColor: '#5A6360',
+    // 2026-12-12 v5（拍板 D3-B）：往暖纸压一档（原 #F4F2EE 近似竹青），色温拉开后切换一眼可辨
+    swatch: ['#F6F0E3', '#EFE7D2', '#2F6350'],
+    navBg: '#F6F0E3',
+    navText: '#000000', // 2026-12-12 修 bug：原来传 'black' 不是合法值
+    tabBg: '#F6F0E3',
+    tabColor: '#5A5346',
     tabSelected: '#2F6350',
-    pageBg: '#F4F2EE',
+    pageBg: '#F6F0E3',
     icons: { home: 'home-paper', growth: 'growth-paper', me: 'me-paper' },
     canvas: {
       icon: '#24503F',
@@ -144,12 +147,25 @@ function apply(page) {
 function applyChrome(key) {
   const t = byKey(key) || THEMES[0]
   // 导航栏
+  // 2026-12-12 修白块 bug：fail 不再静默——页面转场动画期间调用会 fail，
+  // 延迟 300ms 重试一次；仍失败打 warn 留痕（探针 tools/probe-chrome.js 可实测）。
   try {
     wx.setNavigationBarColor({
       frontColor: t.navText,
       backgroundColor: t.navBg,
       success: function () {},
-      fail: function () {}
+      fail: function (e) {
+        setTimeout(function () {
+          wx.setNavigationBarColor({
+            frontColor: t.navText,
+            backgroundColor: t.navBg,
+            success: function () {},
+            fail: function (e2) {
+              console.warn('[theme] setNavigationBarColor fail:', (e2 && e2.errMsg) || e)
+            }
+          })
+        }, 300)
+      }
     })
   } catch (e) {}
   // 下拉刷新背景（露底色）
@@ -163,6 +179,7 @@ function applyChrome(key) {
     })
   } catch (e) {}
   // tabBar 配色
+  // 2026-12-12 修白块 bug：与导航栏同参数——参数本身合法，疑似转场竞态 fail，同样重试一次
   try {
     wx.setTabBarStyle({
       color: t.tabColor,
@@ -170,7 +187,20 @@ function applyChrome(key) {
       backgroundColor: t.tabBg,
       borderStyle: 'white',
       success: function () {},
-      fail: function () {}
+      fail: function (e) {
+        setTimeout(function () {
+          wx.setTabBarStyle({
+            color: t.tabColor,
+            selectedColor: t.tabSelected,
+            backgroundColor: t.tabBg,
+            borderStyle: 'white',
+            success: function () {},
+            fail: function (e2) {
+              console.warn('[theme] setTabBarStyle fail:', (e2 && e2.errMsg) || e)
+            }
+          })
+        }, 300)
+      }
     })
   } catch (e) {}
   // tabBar 图标（位图按主题换一套）

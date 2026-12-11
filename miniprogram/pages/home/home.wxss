@@ -4,7 +4,7 @@
  * 定位：首屏只留「一题 + 三个入口」，其余下沉；层次靠卡片而不是文字标题。
  * 作用域：本页样式全部收在 .jy-home 内（自包含 token），不碰 app.wxss ——
  *        这样与二号服务器的三阶段改动零冲突，token 层合并后只对齐来源不迁全局。
- * 色板（正本）：底 #F2F6F3 / 卡 #FFFFFF / 推荐卡 #E2F0E9 / 主绿 #397D64 /
+ * 色板（正本）：底 #E6EEE7 / 卡 #FFFFFF / 推荐卡 #E2F0E9 / 主绿 #397D64 /
  *        主文字 #172E25 / 副文字 #52655B；辅色沿用正本 --blue-soft / --sand。
  * 动效纪律：只用 transform/opacity（低端机不掉帧），无 blur、无大面积 backdrop-filter。
  */
@@ -408,6 +408,33 @@
   line-height: 1.6;
   color: var(--ink);
   white-space: pre-line;
+}
+
+/* ── v5 拍板 D3-B：页面内色阶递进（tier2/3/4 逐档加深，tier1 保持白卡）──
+ * 底色/图标底/副文字色全走主题变量（app.wxss --tile-*），三主题自动换肤；
+ * 主字统一 --ink、副字用 --tile-desc 随底加深（浅色主题）/提亮（墨夜），全部 >=4.5:1 */
+.jy-tier-2 {
+  background: var(--tile-bg2);
+}
+
+.jy-tier-3 {
+  background: var(--tile-bg3);
+}
+
+.jy-tier-4 {
+  background: var(--tile-bg4);
+}
+
+.jy-tier-2 .jy-tile-ico,
+.jy-tier-3 .jy-tile-ico,
+.jy-tier-4 .jy-tile-ico {
+  background: var(--tile-ico);
+}
+
+.jy-tier-2 .jy-tile-desc,
+.jy-tier-3 .jy-tile-desc,
+.jy-tier-4 .jy-tile-desc {
+  color: var(--tile-desc);
 }
 
 /* ══════════════════ 骨架 / 失败 / 门禁 ══════════════════ */

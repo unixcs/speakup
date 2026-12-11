@@ -1,6 +1,6 @@
 /* app.wxss · 全局样式 token 与公共类
  * 视觉基准：2026-12-02 UIv2 拍板（正本色板）——主色翡翠绿 #397D64 / 图标深绿 #23604E /
- * 页面底 #F2F6F3 / 主文字 #172E25 / 副文字 #52655B / 推荐卡浅薄荷 #E2F0E9
+ * 页面底 #E6EEE7（v5 拍板 D3-B：原 #F2F6F3 往绿压一档）/ 主文字 #172E25 / 副文字 #52655B / 推荐卡浅薄荷 #E2F0E9
  * 全部页面复用这里的 CSS 自定义属性，页面 wxss 只写差异化布局。
  * 注：批次 C 收尾已把旧品牌绿系 / 旧暖底 / 旧墨色（rgb 三元组硬编码）全部换成 token 或新色值，
  *     相关 grep 已零命中；页面 wxss/js 里非品牌的手工取色仍待逐页铺开时统一。
@@ -39,10 +39,17 @@ page {
   --tint-4: #EFE7DB;
   --tint-5: #E4E9EE;
   --tint-6: #EAE6EF;
-  --bg: #F2F6F3;
+  --bg: #E6EEE7; /* v5（拍板 D3-B）：竹青底往绿压一档，白卡才浮得起来、与日光白拉开 */
   --card: #FFFFFF;
   --card-2: #E2F0E9; /* 推荐卡 / 浅色卡底 */
   --mint-card: #E2F0E9;
+  /* ── tile 色阶四档（拍板 D3-B：页面内明度递进，对标语落 s1→s5 机制）──
+   * tier1=白卡（原样），tier2/3/4 逐档加深；desc 字色随底换深，保对比度 >=4.5 */
+  --tile-bg2: #F3F8F3;
+  --tile-bg3: #E7F0E8;
+  --tile-bg4: #D8E7DB;
+  --tile-ico: rgba(255, 255, 255, 0.62); /* tier2+ 的图标底：浅色主题用白纱 */
+  --tile-desc: rgba(23, 46, 37, 0.78);
   --ink: #172E25;
   --orange: #E8A33D;
   --orange-deep: #7A4E0B; /* 琥珀语境的文字：对齐 demo 的 --accent-text（浅底上 6.3:1）；原 #C8791F 在白底上只有 3.4:1 */
@@ -104,6 +111,12 @@ page {
   --card: #18201C;
   --card-2: #1D2A24;
   --mint-card: #1D2A24;
+  /* 墨夜 tile 色阶四档：底同黑绿系逐档提亮，desc 用浅色半透，保 4.5:1 */
+  --tile-bg2: #223229;
+  --tile-bg3: #283D31;
+  --tile-bg4: #2F4839;
+  --tile-ico: rgba(255, 255, 255, 0.08);
+  --tile-desc: rgba(233, 239, 234, 0.82);
   --ink: #E9EFEA;
   --orange: #E8A33D;
   --orange-deep: #F2C27C;
@@ -122,7 +135,7 @@ page {
 }
 
 /* ══════════ 主题：日光白（暖白纸感）══════════
- * 与竹青的差别在温度：底偏暖（#F4F2EE），主绿压深一档（#2F6350）保证暖底上仍过 AA，
+ * 与竹青的差别在温度：底偏暖（#F6F0E3，v5 拍板 D3-B 由 #F4F2EE 拉开），主绿压深一档（#2F6350）保证暖底上仍过 AA，
  * 强调色换成陶土红（#C2410C），与「纸感」呼应。 */
 .jy-theme-paper {
   --green: #2F6350;
@@ -152,10 +165,16 @@ page {
   --tint-4: #EFE8DC;
   --tint-5: #E4E6EB;
   --tint-6: #EAE7EF;
-  --bg: #F4F2EE;
+  --bg: #F6F0E3; /* v5（拍板 D3-B）：日光白往暖纸压一档，与竹青拉开色温 */
   --card: #FFFFFF;
-  --card-2: #E8EDE6;
-  --mint-card: #E8EDE6;
+  --card-2: #EFE7D2;
+  --mint-card: #EFE7D2;
+  /* 暖纸 tile 色阶四档 */
+  --tile-bg2: #FAF5E8;
+  --tile-bg3: #F3ECD9;
+  --tile-bg4: #EAE0C6;
+  --tile-ico: rgba(255, 255, 255, 0.62);
+  --tile-desc: rgba(29, 42, 35, 0.78);
   --ink: #1D2A23;
   --orange: #C2410C;
   --orange-deep: #9A3412;

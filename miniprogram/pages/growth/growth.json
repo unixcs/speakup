@@ -1,6 +1,10 @@
 {
   "navigationBarTitleText": "成长",
+  "navigationStyle": "custom",
   "enablePullDownRefresh": true,
   "backgroundTextStyle": "dark",
-  "usingComponents": {}
+  "backgroundColor": "#E6EEE7",
+  "usingComponents": {
+    "jy-nav": "/components/jy-nav/jy-nav"
+  }
 }

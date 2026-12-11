@@ -290,7 +290,8 @@ Page({
       .catch((err) => {
         const msg = (err && (err.message || (err.data && err.data.message))) || ''
         wx.showToast({
-          title: msg.indexOf('频繁') >= 0 ? '换题太频繁，稍后再试' : '换一题失败，稍后再试',
+          // v5 拍板 D1-B：429 话术改软引导（限流已放宽到 30 次/分，能弹到这里只剩极限连滑）
+          title: msg.indexOf('频繁') >= 0 ? '滑太快啦，先把这道练了～' : '换一题失败，稍后再试',
           icon: 'none'
         })
       })
@@ -346,8 +347,9 @@ Page({
     clearTimeout(this._deckResetT)
     this._deckResetT = setTimeout(() => {
       // 飞出动画结束后通知 WXS 瞬时重排：L1 归位（旧内容，swap 成功后 setDaily 更新），幽灵卡回层位
+      // v5 拍板 D1-B：冷却 380→900ms（手势冷却期，防连滑撞限流；也符合「换完稍等半拍」的节奏）
       this.setData({ deckBusy: false })
-    }, 380)
+    }, 900)
   },
 
   onDeckCancel() {
@@ -429,6 +431,9 @@ Page({
         description: hook,
         iconKey: iconKey || meta.icon,
         iconSvg: (themedIcons()[iconKey || meta.icon] || themedIcons()[CAT_ICON_FALLBACK[0]] || ''),
+        // v5 拍板 D3-B：页面内色阶递进——首页 8 卡共四行，modules 占行1（tier1），
+        // 场景卡按行分 tier2/3/4（两卡一档），底色从浅到深像语落五练法卡墙一样有旋律
+        tier: sceneCats.length < 2 ? 2 : sceneCats.length < 4 ? 3 : 4,
         isNew: newSet.has('scene:' + name)
       })
     }

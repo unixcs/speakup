@@ -1,0 +1,21 @@
+/* 背景透明：page 的 var(--bg) 从屏幕顶铺下来（沉浸的关键），只画标题 */
+.jy-nav {
+  position: relative;
+}
+
+.jy-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.jy-nav-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 1rpx;
+  max-width: 60vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
