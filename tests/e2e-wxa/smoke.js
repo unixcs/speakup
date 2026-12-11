@@ -1,6 +1,7 @@
-// 九言无头 E2E 冒烟：wxa-runner dev server + Playwright
+// 九言无头 E2E：wxa-runner dev server + Playwright（本地 dell 与 GitHub Actions 双执行位）
 // 用法: node smoke.js [页面路径，默认 pages/home/home]
-// 断言: 页面渲染非空 + tabBar/导航存在 + 收集 console 报错清单
+// 断言: 正常态渲染（首页=问候/打卡/今日推荐/模块卡/场景宫格/tabBar）+ console 零报错
+// 登录与数据全部由 setup.js 夹具提供，不依赖后端、不接触生产。
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -8,6 +9,7 @@ const path = require('path');
 const PAGE = process.argv[2] || 'pages/home/home';
 const BASE = process.env.E2E_BASE || 'http://localhost:3212';
 const OUT = path.join(__dirname, 'artifacts');
+const HOME_TITLE = '如果可以回到十年前，你会对当时的自己说什么';
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -19,9 +21,23 @@ const OUT = path.join(__dirname, 'artifacts');
 
   const url = `${BASE}/?path=${PAGE}`;
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.waitForTimeout(4000); // 等基础库渲染 + 页面 onReady
+  await page.waitForTimeout(4000); // 等基础库渲染 + onShow→load→夹具应答→apply
 
-  const text = await page.evaluate(() => document.body.innerText || '');
+  // 小程序页面内容渲染在 shadow DOM（甚至 iframe）里，body.innerText 拿不到——递归穿透收集全文
+  const collect = async (ctx) => ctx.evaluate(() => {
+    const chunks = [document.body ? document.body.innerText : ''];
+    const walk = (root) => {
+      chunks.push(root.textContent || '');
+      root.querySelectorAll('*').forEach(el => { if (el.shadowRoot) walk(el.shadowRoot); });
+    };
+    walk(document);
+    return chunks.join('\n');
+  });
+  const texts = [await collect(page)];
+  for (const f of page.frames()) {
+    if (f !== page.mainFrame()) { try { texts.push(await collect(f)); } catch (e) { /* 跨域帧忽略 */ } }
+  }
+  const text = texts.join('\n');
   const domCount = await page.evaluate(() => document.querySelectorAll('*').length);
   const shot = path.join(OUT, PAGE.replace(/\//g, '_') + '.png');
   await page.screenshot({ path: shot, fullPage: true });
@@ -32,14 +48,23 @@ const OUT = path.join(__dirname, 'artifacts');
     textLen: text.length,
     hasTitle: text.includes('九言'),
     hasTabbar: /首页|成长|我的/.test(text),
+    // 首页正常态专项（夹具数据驱动）
+    hasGreeting: /早上好|下午好|晚上好/.test(text),
+    hasStreak: text.includes('连续打卡 3 天'),
+    hasDailyTopic: text.includes(HOME_TITLE),
+    hasModules: text.includes('复述总结') && text.includes('随机话题'),
+    hasScenes: text.includes('求职面试') && text.includes('冲突处理'),
+    hasActions: text.includes('就它了') && text.includes('换一道题'),
     consoleErrors: errors.length,
-    sample: text.slice(0, 120).replace(/\n+/g, ' | '),
-    screenshot: shot,
+    errorSample: errors.slice(0, 3),
+    screenshot: shot
   };
   console.log(JSON.stringify(checks, null, 2));
   await browser.close();
 
-  const pass = domCount > 50 && text.length > 10;
-  console.log(pass ? 'SMOKE PASS ✅' : 'SMOKE FAIL ❌ (页面疑似空白)');
-  process.exit(pass ? 0 : 1);
+  const homeOk = checks.hasTitle && checks.hasTabbar && checks.hasGreeting &&
+    checks.hasDailyTopic && checks.hasModules && checks.hasScenes && checks.hasActions &&
+    checks.consoleErrors === 0;
+  console.log(homeOk ? 'SMOKE PASS ✅（首页正常态：夹具数据全渲染、console 零报错）' : 'SMOKE FAIL ❌');
+  process.exit(homeOk ? 0 : 1);
 })().catch(e => { console.error('SMOKE ERROR ❌', e.message); process.exit(2); });

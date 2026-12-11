@@ -1,0 +1,75 @@
+# 九言 E2E + 发版流水线（方案三 · 公开仓 Actions 免费额度）
+# smoke job：无密钥依赖，push 即跑（wxa-runner 无头 + Playwright，夹具模式零后端接触）
+# upload job：tag → miniprogram-ci 上传体验版——等上传密钥进 Secrets 后启用（见底部注释）
+
+name: e2e-wxa
+
+on:
+  push:
+    branches: [master, 'feat/**']
+    paths: ['miniprogram/**', 'tests/e2e-wxa/**', '.github/workflows/e2e.yml']
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests/e2e-wxa
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'   # wxa-runner 要求 Node ≥22
+
+      - name: 安装依赖（锁定版本）
+        run: npm ci
+
+      - name: 安装 Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: 启动 wxa-runner（夹具模式，零后端依赖）
+        run: |
+          nohup npx wxa-runner dev ../../miniprogram --no-watch --setup ./setup.js -p 3212 > runner.log 2>&1 &
+          for i in $(seq 1 30); do grep -q "已启动" runner.log && break; sleep 1; done
+          grep -q "已启动" runner.log || { echo "::error::wxa-runner 启动失败"; cat runner.log; exit 1; }
+          grep "编译完成" runner.log
+
+      - name: 首页正常态冒烟（夹具数据七项断言 + console 零报错）
+        run: node smoke.js pages/home/home
+
+      - name: 归档截图产物
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: tests/e2e-wxa/artifacts/
+          if-no-files-found: ignore
+
+# ---------------------------------------------------------------------
+# 方案三 upload job（占位）：主人从 MP 后台下载上传密钥 + 关 IP 白名单后启用。
+# 红线：密钥只进 GitHub Secrets（MINI_PRIVATE_KEY / MINI_APPID），日志严禁回显；
+#       miniprogram-ci 钉版本；上传 desc 带提交号便于审计。
+#
+#   upload:
+#     if: startsWith(github.ref, 'refs/tags/v')
+#     runs-on: ubuntu-latest
+#     steps:
+#       - uses: actions/checkout@v4
+#       - uses: actions/setup-node@v4
+#         with: { node-version: '22' }
+#       - name: 写入上传密钥（不回显）
+#         run: echo "${{ secrets.MINI_PRIVATE_KEY }}" > /tmp/private.key
+#       - name: 上传体验版
+#         run: |
+#           npx --yes miniprogram-ci@latest upload \
+#             --pp ./miniprogram \
+#             --pkp /tmp/private.key \
+#             --appid ${{ secrets.MINI_APPID }} \
+#             --uv "${GITHUB_REF_NAME#v}" \
+#             --ud "actions ${{ github.sha }}" \
+#             --robot 1
+#       - name: 清理密钥
+#         if: always()
+#         run: shred -u /tmp/private.key
