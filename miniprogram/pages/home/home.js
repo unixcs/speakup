@@ -234,8 +234,16 @@ Page({
   },
 
   /* ══════════ 换题（B）══════════ */
-  // 点卡 / 点按钮 / 左右滑都走这里。池里有题 = 零等待秒切；池空 = 直接问服务端。
-  // 三条去重：_swallowTap（滑完吞掉 click）、_swapBusy（连点只出一题）、_refillPromise（补池在途时排队等它）
+  // 点卡 / 点按钮 / 左右滑都走这里。
+  // 去重两条：_swallowTap（滑完吞掉 click）、_swapBusy（连点只出一题）。
+  //
+  // 【2026-12-11 修正·去预取】原先进页先悄悄调一次 /v1/content/daily/swap 预取进池，
+  // 但该接口是「写」接口：预取会提前把服务端 user_daily 指到下一题，于是
+  //   ①首页卡面（GET /v1/home 的旧题）与服务端当前题不一致；
+  //   ②从卡面进详情页再点「换一题」，服务端可能又换回用户眼前这道题（墨菲 M37 实测 5→5，
+  //     「换了等于没换」）；
+  //   ③每次进首页都烧一次换题额度（服务端限流 10 次/分钟）。
+  // 候选接口另审另批之前，客户端不做预取：一次点击一次服务端换题，卡面给乐观反馈。
   swapDaily() {
     const that = this
     if (this._swallowTap) {
@@ -244,27 +252,8 @@ Page({
       return
     }
     if (this._swapBusy) return
-    const pooled = this._pool && this._pool.length ? this._pool.shift() : null
-    if (pooled) {
-      this.setDaily(pooled)
-      this.refillPool()
-      return
-    }
-    // 池空但补池在途：等它回来再取（而不是把用户的点击吞掉）
     this._swapBusy = true
-    const pending = this._refillPromise
-    const chain = pending
-      ? pending.then(() => {
-          const p2 = that._pool && that._pool.length ? that._pool.shift() : null
-          if (p2) {
-            that.setDaily(p2)
-            that.refillPool()
-            return null
-          }
-          return that.requestSwap()
-        })
-      : this.requestSwap()
-    Promise.resolve(chain).then(() => {
+    this.requestSwap().then(() => {
       that._swapBusy = false
     })
   },
@@ -310,27 +299,6 @@ Page({
       dailyTags: tagsOf(daily), // 与首载同口径：脏数据（JSON 串/逗号串）不让 wx:for 逐字符渲染
       dailyExpanded: false
     })
-  },
-
-  // 预取：进页后悄悄拉一题进池，第一次左右滑零等待。
-  // 限制：每页只预取一次（onShow 每次都拉会撞服务端 10 次/分钟限流），失败静默。
-  refillPool() {
-    if (this._refillPromise) return this._refillPromise
-    this._refillPromise = api
-      .swapDaily()
-      .then((daily) => {
-        if (daily && daily.id) {
-          if (!this._pool) this._pool = []
-          if (this._pool.length < 2) this._pool.push(daily)
-        }
-        return daily
-      })
-      .catch(() => null)
-      .then((daily) => {
-        this._refillPromise = null
-        return daily
-      })
-    return this._refillPromise
   },
 
   // 题干展开/收起：默认两行，短屏大字下点开看全文
@@ -512,12 +480,6 @@ Page({
       modules: enrichModules(home.modules, this._newSet),
       sceneCats: sceneCats
     })
-
-    // 首屏拿到题后预取一题进池：第一次左右滑零等待（每页只预取一次，防撞限流）
-    if (!this._prefetched && home.daily_topic) {
-      this._prefetched = true
-      this.refillPool()
-    }
   },
 
   /* ══════════ 交互 ══════════ */

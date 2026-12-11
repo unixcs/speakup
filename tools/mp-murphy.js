@@ -789,6 +789,12 @@ test('M13', '脏入口：无 draft 进录音页 / 无 ref 进录音页 / 无 id 
   await sleep(600)
   t.ok(d.loading === false && d.failed === true, '录音页题目 404：失败态')
   t.ok((await t.stat()).toasts.length === 0, 'toast 0 次')
+  // 测试隔离：自选材料流程（stories 导入）会把 story:0 快照塞进进程内存缓存，
+  // 同一 DevTools 会话里跨用例残留 → id=0 会命中缓存快照（设计如此）而不是走 404 失败态。
+  await mini.evaluate(() => {
+    const s = require('utils/session.js')
+    s.clearCachedRef('story:0')
+  })
   d = await t.open('/pages/story-detail/story-detail?id=0')
   await sleep(400)
   t.ok(d.loading === false && d.failed === true, '故事详情 404：失败态')
@@ -802,7 +808,7 @@ test('M14', '首页「换一题」：真的会换、连点不重复、按钮会�
   const r = await burst(t, '.jy-hero-change', 5)
   const d1 = await t.data()
   const s = await t.stat()
-  const swaps = s.log.filter((u) => u.indexOf('/v1/topics/random') >= 0).length
+  const swaps = s.log.filter((u) => u.indexOf('/v1/content/daily/swap') >= 0).length
   t.note('before=' + before + ' after=' + (d1.dailyTopic && d1.dailyTopic.id) + ' swaps=' + swaps + ' toasts=' + JSON.stringify(s.toasts))
   t.ok(d1.dailyTopic && d1.dailyTopic.id !== before, '换一题后题目变了')
   t.ok(d1.swapping === false, '换题按钮状态恢复')
@@ -1819,11 +1825,12 @@ test('M34', '试用态：有试用余量=内容放行+轻提示；「激活会�
   await mini.navigateBack().catch(() => {})
 })
 
-test('M35', '我的页删改（需求1 更新口径）：激活入口卡常驻额度卡位置、帮助区无重复；收藏/历史/联系/次数规则不存在；保留项齐全', async (t) => {
+test('M35', '我的页新口径（UI 美化 v4）：身份页 + 合规页脚永久可达 + 诊断区由 audit_ui 控', async (t) => {
   // 门禁开 + 试用尽：me 页只剩轻提示卡（PRD v2：无任何激活入口，额度用尽只显示剩余次数）
   await t.faults([{ match: '/v1/gate', mode: 'status', status: 200, body: GATE_LOCKED }])
   const d = await t.open('/pages/me/me')
   t.ok(d.gate && d.gate.locked === true, 'me 页门禁态下发 locked=true')
+  t.ok(d.auditUI === false, 'audit_ui 默认关：诊断区不显示')
   await t.shot('m35-me-locked')
 
   const page = await t.page()
@@ -1837,22 +1844,47 @@ test('M35', '我的页删改（需求1 更新口径）：激活入口卡常驻�
   const heroTicket = await page.$('.set-icon.ticket')
   t.ok(!!heroTicket, 'me 页有票券图标激活入口卡（原额度卡位置）')
 
-  // 保留项：设置区 .set-item 文本里应能找到意见反馈 / 关于九言 / 隐私 / 清理
+  // 合规红线（2026-12-11 v4）：隐私说明 / 意见反馈 永久可达 —— 降为页脚小字，
+  // 但不归 audit_ui 管：audit_ui 关着也必须点得到（合规项藏起来有审核风险）
+  const footLinks = await page.$$('.foot-link')
+  const footTexts = []
+  for (const el of footLinks) footTexts.push(await el.text())
+  const footJoined = footTexts.join('\n')
+  t.ok(footJoined.indexOf('意见反馈') >= 0, '页脚永久可达：意见反馈')
+  t.ok(footJoined.indexOf('隐私说明') >= 0, '页脚永久可达：隐私说明')
+
+  // 诊断项（关于九言 / 账号 ID / 清理缓存）默认隐藏 → 我的页是干净的身份页
   const items = await page.$$('.set-item')
   const texts = []
   for (const el of items) texts.push(await el.text())
   const joined = texts.join('\n')
-  // 需求 1 去重：帮助与设置区不得再出现「激活与兑换」（入口卡已上移）
-  const helpItems = texts.slice(1) // 第一项是入口卡的激活与兑换，帮助区从第二项起
-  t.ok(helpItems.every((x) => x.indexOf('激活与兑换') < 0), '帮助与设置区无重复激活入口')
-  const keep = ['意见反馈', '关于九言', '隐私', '清理']
-  for (const word of keep) {
-    t.ok(joined.indexOf(word) >= 0, 'me 页保留项仍在：' + word)
+  t.ok(texts.length === 1, '默认只有激活入口一个设置项（诊断区隐藏，实际 ' + texts.length + '）')
+  for (const word of ['关于九言', '清理']) {
+    t.ok(joined.indexOf(word) < 0, 'audit_ui 关时诊断项隐藏：' + word)
   }
+  // PRD v2 §8：已删除的入口不得复活
   const gone = ['激活会员', '我的收藏', '历史记录', '联系我们', '次数规则']
   for (const word of gone) {
     t.ok(joined.indexOf(word) < 0, 'me 页已删除「' + word + '」入口（PRD v2 §8）')
   }
+
+  // audit_ui=true：诊断区出现（提审模式，后台开关即时生效无需发版）
+  await t.faults([
+    { match: '/v1/gate', mode: 'status', status: 200, body: Object.assign({}, GATE_LOCKED, { audit_ui: true }) }
+  ])
+  await t.open('/pages/me/me')
+  await sleep(400)
+  const p2 = await t.page()
+  const d2 = await p2.data()
+  t.ok(d2.auditUI === true, 'audit_ui=true 已被我的页感知')
+  const items2 = await p2.$$('.set-item')
+  const texts2 = []
+  for (const el of items2) texts2.push(await el.text())
+  const joined2 = texts2.join('\n')
+  t.ok(joined2.indexOf('关于九言') >= 0, 'audit_ui=true 时「关于九言」出现')
+  t.ok(joined2.indexOf('清理') >= 0, 'audit_ui=true 时「清理本地缓存」出现')
+  t.ok(joined2.indexOf('账号 ID') >= 0, 'audit_ui=true 时「账号 ID」出现')
+  await t.shot('m35-me-audit-on')
   await t.faults([])
 })
 
