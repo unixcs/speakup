@@ -60,7 +60,7 @@
   padding: 6rpx 18rpx;
   border-radius: 10rpx;
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-text);
   font-size: 23rpx;
 }
 
@@ -70,7 +70,7 @@
   margin: -16rpx -8rpx;
   font-size: 24rpx;
   font-weight: 600;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .topic-title {
@@ -148,7 +148,7 @@
   line-height: 1.1;
   font-weight: 800;
   letter-spacing: 2rpx;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .timer-max {
@@ -165,7 +165,7 @@
 }
 
 .rec-hint-ok {
-  color: var(--green);
+  color: var(--green-text);
   font-weight: 600;
 }
 
@@ -323,7 +323,7 @@
 .privacy-title {
   font-size: 36rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .privacy-text {
@@ -336,6 +336,6 @@
 .privacy-link {
   margin: 16rpx 0 30rpx;
   font-size: 25rpx;
-  color: var(--green);
+  color: var(--green-text);
   text-decoration: underline;
 }

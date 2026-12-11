@@ -28,7 +28,18 @@ const THEMES = [
     tabColor: '#52655B',
     tabSelected: '#397D64',
     pageBg: '#F2F6F3',
-    icons: { home: 'home', growth: 'growth', me: 'me' }
+    icons: { home: 'home', growth: 'growth', me: 'me' },
+    // canvas / 内联 SVG 拿不到 CSS 变量，这里维护一份同口径的色值
+    canvas: {
+      icon: '#286451', // 线性图标描边（浅底）
+      iconAlt: '#245848', // 次按钮内的描边（浅底）
+      iconSolid: '#FFFFFF', // 主按钮内的实心图标
+      grid: 'rgba(57, 125, 100, 0.14)',
+      axis: 'rgba(57, 125, 100, 0.10)',
+      area: 'rgba(57, 125, 100, 0.16)',
+      line: '#397D64',
+      label: 'rgba(23, 46, 37, 0.72)'
+    }
   },
   {
     key: 'ink',
@@ -41,7 +52,17 @@ const THEMES = [
     tabColor: '#7E8C85',
     tabSelected: '#86C0A6',
     pageBg: '#101512',
-    icons: { home: 'home-ink', growth: 'growth-ink', me: 'me-ink' }
+    icons: { home: 'home-ink', growth: 'growth-ink', me: 'me-ink' },
+    canvas: {
+      icon: '#86C0A6', // 墨夜：描边改浅荷绿，压暗底才看得清
+      iconAlt: '#86C0A6',
+      iconSolid: '#0F1512', // 墨夜主按钮是浅荷绿，图标跟文字同色
+      grid: 'rgba(134, 192, 166, 0.16)',
+      axis: 'rgba(134, 192, 166, 0.12)',
+      area: 'rgba(134, 192, 166, 0.18)',
+      line: '#86C0A6',
+      label: 'rgba(233, 239, 234, 0.78)'
+    }
   },
   {
     key: 'paper',
@@ -54,7 +75,17 @@ const THEMES = [
     tabColor: '#5A6360',
     tabSelected: '#2F6350',
     pageBg: '#F4F2EE',
-    icons: { home: 'home-paper', growth: 'growth-paper', me: 'me-paper' }
+    icons: { home: 'home-paper', growth: 'growth-paper', me: 'me-paper' },
+    canvas: {
+      icon: '#24503F',
+      iconAlt: '#24503F',
+      iconSolid: '#FFFFFF',
+      grid: 'rgba(47, 99, 80, 0.14)',
+      axis: 'rgba(47, 99, 80, 0.10)',
+      area: 'rgba(47, 99, 80, 0.16)',
+      line: '#2F6350',
+      label: 'rgba(29, 42, 35, 0.72)'
+    }
   }
 ]
 
@@ -81,6 +112,12 @@ function current() {
 /** 当前主题对象 */
 function currentTheme() {
   return byKey(current()) || THEMES[0]
+}
+
+/** canvas / 内联 SVG 用的色值（CSS 变量取不到，只能走这份同口径表） */
+function canvasColors(key) {
+  const t = byKey(key) || THEMES[0]
+  return t.canvas || THEMES[0].canvas
 }
 
 /** 页面根节点要挂的主题类 */
@@ -174,6 +211,7 @@ module.exports = {
   current: current,
   currentTheme: currentTheme,
   cls: cls,
+  canvasColors: canvasColors,
   apply: apply,
   applyChrome: applyChrome,
   set: set

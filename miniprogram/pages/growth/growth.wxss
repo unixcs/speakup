@@ -32,7 +32,7 @@
   height: 54rpx;
   border-radius: 50%;
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -44,7 +44,7 @@
 .cal-month {
   font-size: 32rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .cal-week {
@@ -81,7 +81,7 @@
   align-items: center;
   justify-content: center;
   font-size: 25rpx;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .day-checked {
@@ -92,7 +92,7 @@
 
 .day-plan {
   border: 2rpx solid var(--green-line);
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .day-empty { color: var(--muted); }
@@ -182,7 +182,7 @@
 .pe-title {
   font-size: 30rpx;
   font-weight: 700;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .pe-desc {
@@ -225,7 +225,7 @@
 }
 
 .plan-cta {
-  color: var(--green);
+  color: var(--green-text);
   font-weight: 700;
 }
 
@@ -269,7 +269,7 @@
   text-align: right;
   font-size: 24rpx;
   font-weight: 700;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .trend-note {
@@ -310,7 +310,7 @@
 .hist-score {
   font-size: 34rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 /* 筛选 chips */

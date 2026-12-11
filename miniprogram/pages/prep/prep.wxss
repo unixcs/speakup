@@ -6,7 +6,7 @@
   padding: 6rpx 18rpx;
   border-radius: 10rpx;
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-text);
   font-size: 23rpx;
 }
 
@@ -30,7 +30,7 @@
   font-size: 104rpx;
   line-height: 1;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
   letter-spacing: 4rpx;
 }
 
@@ -87,7 +87,7 @@
 .scene-desc-toggle {
   flex: 0 0 auto;
   font-size: 23rpx;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .scene-desc-folded {
@@ -116,7 +116,7 @@
 }
 
 .dir-check {
-  color: var(--green);
+  color: var(--green-text);
   font-weight: 700;
 }
 
@@ -143,7 +143,7 @@
 .count-unlimited {
   font-size: 64rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
   letter-spacing: 2rpx;
 }
 
@@ -260,7 +260,7 @@
   margin-top: 18rpx;
   border: 1px solid var(--green-line);
   border-radius: 999rpx;
-  color: var(--green);
+  color: var(--green-text);
   font-size: 28rpx;
   font-weight: 700;
   background: var(--card);
@@ -289,7 +289,7 @@
 
 .ref-arrow {
   font-size: 20rpx;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .ref-title {

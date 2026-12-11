@@ -17,6 +17,16 @@ const nav = require('../../utils/nav')
 const refUtil = require('../../utils/ref')
 const theme = require('../../utils/theme')
 
+/** 主题化图标缓存：描边色写在 SVG 里，切主题要换一张表 */
+let _iconCache = { key: '', map: null }
+function themedIcons() {
+  const key = theme.current()
+  if (!_iconCache.map || _iconCache.key !== key) {
+    _iconCache = { key: key, map: icons.forTheme(theme.canvasColors(key)) }
+  }
+  return _iconCache.map
+}
+
 // 六大类线性图标映射（正本 8 图标逐字对应；文案以 scene_categories 库内两行无标点为准）
 const CAT_META = {
   求职面试: { icon: 'briefcase' },
@@ -65,7 +75,8 @@ function enrichModules(list, newSet) {
       title: m.title || meta.label || key,
       // demo 两行痛点文案优先（copy.js homeDesc = demo 逐字），后端单行 description 不再用
       desc: meta.homeDesc || m.desc || m.description || m.subtitle || '',
-      iconSvg: icons.ICONS[meta.icon || 'book'] || '',
+      iconKey: meta.icon || 'book',
+      iconSvg: (themedIcons()[meta.icon || 'book'] || ''),
       // 分组语义：复述=蓝、话题=绿、其它=琥珀（替代被删掉的区块标题）
       tone: key === 'story' ? 'blue' : key === 'topic' ? 'green' : 'sand',
       isNew: Boolean(newSet && newSet.has(key))
@@ -106,7 +117,25 @@ Page({
     swipeDir: 0,
     // 批次D：门禁态（gate_enabled 且未激活且试用用尽 → 显示未激活卡）
     gate: null,
-    icons: icons.ICONS
+    icons: icons.ICONS // 首次渲染用默认（竹青）表，onShow 里按主题重建
+  },
+
+  /** 主题变了要重建图标（描边色写在 SVG 里，CSS 管不到） */
+  refreshThemeIcons() {
+    const map = themedIcons()
+    this.setData({ icons: map })
+    // 列表里的模块/场景图标也是同一张表，一并换掉
+    const patch = {
+      modules: (this.data.modules || []).map((m) => ({
+        ...m,
+        iconSvg: map[m.iconKey || (copy.MODULE_META[m.key] || {}).icon || 'book'] || m.iconSvg
+      })),
+      sceneCats: (this.data.sceneCats || []).map((c) => ({
+        ...c,
+        iconSvg: map[c.iconKey || (CAT_META[c.name] || {}).icon || 'book'] || c.iconSvg
+      }))
+    }
+    this.setData(patch)
   },
 
   onLoad() {
@@ -115,6 +144,7 @@ Page({
 
   onShow() {
     theme.apply(this) // 主题同步：切换主题后回页即时生效
+    this.refreshThemeIcons() // 图标描边色在 SVG 里，跟着主题换
     this.load()
   },
 
@@ -448,7 +478,8 @@ Page({
       sceneCats.push({
         name: name,
         description: hook,
-        iconSvg: icons.ICONS[iconKey || meta.icon] || icons.ICONS[CAT_ICON_FALLBACK[0]] || '',
+        iconKey: iconKey || meta.icon,
+        iconSvg: (themedIcons()[iconKey || meta.icon] || themedIcons()[CAT_ICON_FALLBACK[0]] || ''),
         isNew: newSet.has('scene:' + name)
       })
     }

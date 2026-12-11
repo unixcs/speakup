@@ -51,6 +51,11 @@ Page({
     this.load()
   },
 
+  onShow() {
+    // 换主题回本页：同步重刷主题类（首帧快照逻辑在 onLoad，这里补回页场景）
+    theme.apply(this)
+  },
+
   load() {
     const that = this
     this.setData({ loading: true, failed: false })

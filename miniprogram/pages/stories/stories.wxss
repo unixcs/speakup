@@ -40,7 +40,7 @@ page {
   transform: translateY(-50%);
   font-size: 100rpx;
   line-height: 1;
-  color: var(--green);
+  color: var(--green-text);
   opacity: 0.18;
 }
 
@@ -92,7 +92,7 @@ page {
   padding: 2rpx 12rpx;
   border-radius: 999rpx;
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-text);
   font-size: 22rpx;
   font-weight: 600;
 }
@@ -114,9 +114,9 @@ page {
 }
 
 .filter-chip-on {
-  border-color: var(--green);
+  border-color: var(--green-text);
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-text);
   font-weight: 700;
 }
 
@@ -228,13 +228,13 @@ page {
   padding: 2rpx 14rpx;
   border-radius: 999rpx;
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-text);
   font-size: 22rpx;
 }
 
 .story-chevron {
   flex: 0 0 auto;
-  color: var(--green);
+  color: var(--green-text);
   opacity: 0.45;
   font-size: 30rpx;
 }
@@ -337,7 +337,7 @@ page {
 
 .import-count {
   font-weight: 700;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .import-error {
@@ -373,7 +373,7 @@ page {
   border: 1px solid var(--green-line);
   border-radius: 999rpx;
   background: transparent;
-  color: var(--green);
+  color: var(--green-text);
   font-size: 30rpx;
   font-weight: 700;
 }

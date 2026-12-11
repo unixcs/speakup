@@ -30,12 +30,12 @@
   gap: 12rpx;
   font-size: 38rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .badge-star {
   font-size: 30rpx;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .total {
@@ -96,7 +96,7 @@
 .block-title {
   font-size: 32rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .block-body {
@@ -180,7 +180,7 @@
 .ref-title {
   font-size: 31rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .ref-desc {

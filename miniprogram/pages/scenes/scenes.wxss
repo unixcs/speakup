@@ -88,9 +88,9 @@ page {
 }
 
 .filter-chip-on {
-  border-color: var(--green);
+  border-color: var(--green-text);
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-text);
   font-weight: 700;
 }
 
@@ -207,7 +207,7 @@ page {
 
 .row-cat {
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .row-done {
@@ -217,7 +217,7 @@ page {
 
 .row-chevron {
   flex: 0 0 auto;
-  color: var(--green);
+  color: var(--green-text);
   opacity: 0.45;
   font-size: 30rpx;
 }
@@ -260,7 +260,7 @@ page {
   /* 需求 7 验收：选中项柔和绿色底，不再出现蓝色（审查 S3，对齐 stories filter-chip-on） */
   border: 1rpx solid var(--green);
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-text);
   font-weight: 700;
 }
 

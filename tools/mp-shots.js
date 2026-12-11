@@ -24,7 +24,7 @@ const PAGES = [
   ['home', '/pages/home/home'],
   ['growth', '/pages/growth/growth'],
   ['me', '/pages/me/me'],
-  ['prep', '/pages/prep/prep'],
+  ['prep', '/pages/prep/prep?module=topic&ref_id=1'],
   ['record', '/pages/record/record'],
   ['report-load', '/pages/report-load/report-load'],
   ['report', '/pages/report/report?round_id=' + (process.env.MP_REPORT_ROUND || '156')],

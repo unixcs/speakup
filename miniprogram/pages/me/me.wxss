@@ -17,7 +17,7 @@
   justify-content: center;
   font-size: 52rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .user-main { flex: 1; min-width: 0; }
@@ -28,7 +28,7 @@
   gap: 12rpx;
   font-size: 38rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .edit-ico {
@@ -92,7 +92,7 @@
 .metric-num {
   font-size: 58rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
   line-height: 1.1;
 }
 
@@ -171,7 +171,7 @@
 .remind-title {
   font-size: 30rpx;
   font-weight: 700;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .remind-desc {
@@ -225,7 +225,7 @@ button.set-btn {
 .set-title {
   font-size: 30rpx;
   font-weight: 700;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .set-desc {
@@ -435,7 +435,7 @@ button.foot-link::after {
 }
 
 .theme-opt-on {
-  border-color: var(--green);
+  border-color: var(--green-text);
   background: var(--green-soft);
 }
 
@@ -471,5 +471,5 @@ button.foot-link::after {
   right: 12rpx;
   font-size: 22rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }

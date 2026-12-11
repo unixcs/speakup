@@ -13,6 +13,7 @@
  */
 page {
   --green: #397D64;
+  --green-text: #23604E; /* 绿字（浅底上的品牌绿文字）：正本图标绿，浅底对比度 >=4.5 */
   --green-deep: #2C6350;
   --brand: #23604E;
   --green-soft: rgba(57, 125, 100, 0.12);
@@ -73,6 +74,7 @@ page {
  * 对比度：主文字/底 ≈ 14:1，副文字/底 ≈ 7:1，主绿/底 ≈ 8:1，均过 AA。 */
 .jy-theme-ink {
   --green: #86C0A6;
+  --green-text: #86C0A6; /* 绿字（墨夜底浅荷绿，浅字压暗底） */
   --green-deep: #A9D7C2;
   --brand: #86C0A6;
   --green-soft: rgba(134, 192, 166, 0.16);
@@ -85,7 +87,7 @@ page {
   --deep-border: rgba(134, 192, 166, 0.30);
   --on-deep: #E9EFEA;
   --on-deep-soft: rgba(233, 239, 234, 0.82);
-  --on-deep-faint: rgba(233, 239, 234, 0.42);
+  --on-deep-faint: rgba(233, 239, 234, 0.50);
   --danger: #F0A08A;
   --danger-soft: #2A1A17;
   --gold-a: #F0B95C;
@@ -124,6 +126,7 @@ page {
  * 强调色换成陶土红（#C2410C），与「纸感」呼应。 */
 .jy-theme-paper {
   --green: #2F6350;
+  --green-text: #24503F; /* 绿字（日光白底深绿，浅底对比度 >=4.5） */
   --green-deep: #24503F;
   --brand: #1F4A3A;
   --green-soft: rgba(47, 99, 80, 0.12);
@@ -137,7 +140,7 @@ page {
   --on-deep: #FFFFFF;
   --on-deep-soft: rgba(255, 255, 255, 0.85);
   --on-deep-faint: rgba(255, 255, 255, 0.50);
-  --danger: #C2410C;
+  --danger: #B03A08; /* 纸主题警示文字：白底 6.1:1、警示底 5.2:1 */
   --danger-soft: #FBE9E3;
   --gold-a: #D99A2B;
   --gold-b: #B87A16;
@@ -200,7 +203,7 @@ view, text, scroll-view, button, input, textarea, canvas {
   font-size: 56rpx;
   font-weight: 800;
   letter-spacing: 2rpx;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .head-left {
@@ -212,7 +215,7 @@ view, text, scroll-view, button, input, textarea, canvas {
   padding: 10rpx 26rpx;
   border-radius: 999rpx;
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-text);
   font-size: 24rpx;
   font-weight: 600;
   white-space: nowrap;
@@ -247,7 +250,7 @@ view, text, scroll-view, button, input, textarea, canvas {
   font-size: 52rpx;
   line-height: 1.32;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
   letter-spacing: 1rpx;
 }
 
@@ -301,7 +304,7 @@ view, text, scroll-view, button, input, textarea, canvas {
 .card-title {
   font-size: 30rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
   margin-bottom: 16rpx;
 }
 
@@ -326,7 +329,7 @@ view, text, scroll-view, button, input, textarea, canvas {
 .row-value {
   font-size: 30rpx;
   font-weight: 700;
-  color: var(--green);
+  color: var(--green-text);
   text-align: right;
 }
 
@@ -341,7 +344,7 @@ view, text, scroll-view, button, input, textarea, canvas {
 .sec-title {
   font-size: 36rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .sec-more {
@@ -381,13 +384,13 @@ view, text, scroll-view, button, input, textarea, canvas {
 
 .btn-ghost {
   background: transparent;
-  color: var(--green);
+  color: var(--green-text);
   border: 2rpx solid var(--green-line);
 }
 
 .btn-white {
   background: var(--card);
-  color: var(--green);
+  color: var(--green-text);
 }
 
 /* app.json 的 style:v2 给 button 写了 button:not([size=mini]){width:184px}，权重压过 .btn-block：
@@ -444,7 +447,7 @@ button.btn-block { width: 100%; }
   margin-top: 30rpx;
   text-align: center;
   font-size: 25rpx;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .tip-lines {
@@ -530,7 +533,7 @@ button.btn-block { width: 100%; }
 .mod-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .mod-desc {
@@ -546,7 +549,7 @@ button.btn-block { width: 100%; }
 }
 
 /* ---------- 通用文本 ---------- */
-.txt-green { color: var(--green); }
+.txt-green { color: var(--green-text); }
 .txt-orange { color: var(--orange); }
 .txt-muted { color: var(--muted); }
 .bold { font-weight: 700; }

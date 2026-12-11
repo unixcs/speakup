@@ -42,7 +42,7 @@ page {
   transform: translateY(-50%);
   font-size: 100rpx; /* clamp(44px,14vw,84px) @390≈54.6px */
   line-height: 1;
-  color: var(--green);
+  color: var(--green-text);
   opacity: 0.18;
 }
 
@@ -142,7 +142,7 @@ page {
   border-radius: 999rpx;
   background: var(--green-soft);
   font-size: 23rpx;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 /* ---------- 换一道题 ---------- */
@@ -156,7 +156,7 @@ page {
   border: 1px solid var(--green-line);
   border-radius: 999rpx;
   background: transparent;
-  color: var(--green);
+  color: var(--green-text);
   font-size: 30rpx;
   font-weight: 700;
 }
