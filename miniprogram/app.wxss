@@ -19,6 +19,24 @@ page {
   --green-line: rgba(57, 125, 100, 0.30);
   --brand-soft: rgba(57, 125, 100, 0.30);
   --on-green: #FFFFFF; /* 主按钮上的文字色：墨夜主题主绿变浅，字要反过来变深 */
+  --on-green-soft: rgba(255, 255, 255, 0.85); /* 深绿卡上的次级文字 */
+  --on-green-faint: rgba(255, 255, 255, 0.50); /* 深绿卡上的星芒装饰 */
+  --deep-bg: #2C6350; /* 深绿块底（hero / 深绿按钮）：三主题下都保持“深”，不随主绿变浅 */
+  --on-deep: #FFFFFF; /* 深绿块上的文字 */
+  --on-deep-soft: rgba(255, 255, 255, 0.85);
+  --on-deep-faint: rgba(255, 255, 255, 0.50);
+  --danger: #B4442C; /* 错误/警示文字（白底 5.4:1） */
+  --danger-soft: #FDEEEE; /* 错误/警示底色 */
+  --gold-a: #E4A93F; /* 评分条渐变起点 */
+  --gold-b: #D98E29; /* 评分条渐变终点 */
+  --grad-warm-1: #FDEEDA; /* 暖色渐变卡起点（阅读倒计时等） */
+  --grad-warm-2: #E8F2E6; /* 暖色渐变卡终点 */
+  --tint-1: #EFE3DA;
+  --tint-2: #DDE2EE;
+  --tint-3: #E3EADF;
+  --tint-4: #EFE7DB;
+  --tint-5: #E4E9EE;
+  --tint-6: #EAE6EF;
   --bg: #F2F6F3;
   --card: #FFFFFF;
   --card-2: #E2F0E9; /* 推荐卡 / 浅色卡底 */
@@ -60,6 +78,24 @@ page {
   --green-line: rgba(134, 192, 166, 0.36);
   --brand-soft: rgba(134, 192, 166, 0.30);
   --on-green: #0F1512;
+  --on-green-soft: rgba(15, 21, 18, 0.80);
+  --on-green-faint: rgba(15, 21, 18, 0.45);
+  --deep-bg: #1E4437; /* 墨夜：深绿块保持深墨绿（不抢主按钮浅荷绿的层级） */
+  --on-deep: #E9EFEA;
+  --on-deep-soft: rgba(233, 239, 234, 0.82);
+  --on-deep-faint: rgba(233, 239, 234, 0.42);
+  --danger: #F0A08A;
+  --danger-soft: #2A1A17;
+  --gold-a: #F0B95C;
+  --gold-b: #C98F2B;
+  --grad-warm-1: #2E2A22;
+  --grad-warm-2: #1E2C26;
+  --tint-1: #2A231E;
+  --tint-2: #1F2833;
+  --tint-3: #1E2C26;
+  --tint-4: #2B2A22;
+  --tint-5: #212A33;
+  --tint-6: #2A2433;
   --bg: #101512;
   --card: #18201C;
   --card-2: #1D2A24;
@@ -92,6 +128,24 @@ page {
   --green-line: rgba(47, 99, 80, 0.30);
   --brand-soft: rgba(47, 99, 80, 0.28);
   --on-green: #FFFFFF;
+  --on-green-soft: rgba(255, 255, 255, 0.85);
+  --on-green-faint: rgba(255, 255, 255, 0.50);
+  --deep-bg: #24503F;
+  --on-deep: #FFFFFF;
+  --on-deep-soft: rgba(255, 255, 255, 0.85);
+  --on-deep-faint: rgba(255, 255, 255, 0.50);
+  --danger: #C2410C;
+  --danger-soft: #FBE9E3;
+  --gold-a: #D99A2B;
+  --gold-b: #B87A16;
+  --grad-warm-1: #F6ECDC;
+  --grad-warm-2: #E9EFE5;
+  --tint-1: #EFE4DA;
+  --tint-2: #E1E3EA;
+  --tint-3: #E6EBE1;
+  --tint-4: #EFE8DC;
+  --tint-5: #E4E6EB;
+  --tint-6: #EAE7EF;
   --bg: #F4F2EE;
   --card: #FFFFFF;
   --card-2: #E8EDE6;
@@ -177,7 +231,7 @@ view, text, scroll-view, button, input, textarea, canvas {
 }
 
 .hero-sand { background: var(--sand); }
-.hero-tan { background: #EADFCB; }
+.hero-tan { background: var(--tan); }
 .hero-mint { background: var(--mint); }
 
 .hero-overline {
@@ -448,12 +502,12 @@ button.btn-block { width: 100%; }
   margin-bottom: 18rpx;
 }
 
-.tint-1 { background: #EFE3DA; }
-.tint-2 { background: var(--blue-soft); }
-.tint-3 { background: #E3EADF; }
-.tint-4 { background: #EFE7DB; }
-.tint-5 { background: #E4E9EE; }
-.tint-6 { background: #EAE6EF; }
+.tint-1 { background: var(--tint-1); }
+.tint-2 { background: var(--tint-2); }
+.tint-3 { background: var(--tint-3); }
+.tint-4 { background: var(--tint-4); }
+.tint-5 { background: var(--tint-5); }
+.tint-6 { background: var(--tint-6); }
 
 .mod-icon {
   flex: 0 0 auto;

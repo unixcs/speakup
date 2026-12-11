@@ -67,15 +67,15 @@
 
 /* 龙哥 2026-12-11（阶段一）：场景准备页顶部主题卡统一深绿（参照题库页 bank-hero），
  * 星芒装饰转适配深绿背景的半透明浅色；话题形态 hero 不受影响 */
-.hero-deep { background: var(--green-deep); }
+.hero-deep { background: var(--deep-bg); }
 
-.hero-deep .hero-overline { color: rgba(255, 255, 255, 0.85); }
+.hero-deep .hero-overline { color: var(--on-deep-soft); }
 
-.hero-deep .hero-title { color: #ffffff; }
+.hero-deep .hero-title { color: var(--on-deep); }
 
-.hero-deep .hero-sub { color: rgba(255, 255, 255, 0.88); }
+.hero-deep .hero-sub { color: var(--on-deep-soft); }
 
-.hero-deep .astro .ar { background: rgba(255, 255, 255, 0.5); }
+.hero-deep .astro .ar { background: var(--on-deep-faint); }
 
 /* 场景描述卡折叠交互：标签左上角 + 展开提示右侧；折叠时正文只留一行预览 */
 .scene-desc-head {
@@ -268,8 +268,8 @@
 
 /* 「开始回应」主按钮：深绿白字 */
 .page-scene .cta-bar .btn-primary {
-  background: var(--green-deep);
-  color: #FFFFFF;
+  background: var(--deep-bg);
+  color: var(--on-deep);
 }
 
 /* ---------- 参考回应折叠卡（2026-12-10 对齐审计，demo question 页折叠块 1:1） ---------- */

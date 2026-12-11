@@ -68,7 +68,7 @@
   margin-bottom: 22rpx;
   padding: 30rpx 0;
   border-radius: 16rpx;
-  background: linear-gradient(90deg, #fdeeda 0%, #e8f2e6 100%);
+  background: linear-gradient(90deg, var(--grad-warm-1) 0%, var(--grad-warm-2) 100%);
 }
 
 .read-count-num {

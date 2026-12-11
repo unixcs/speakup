@@ -56,8 +56,8 @@ page {
   display: flex;
   align-items: center;
   border-radius: 999rpx;
-  background: var(--green-deep);
-  color: #FFFFFF;
+  background: var(--deep-bg);
+  color: var(--on-deep);
   font-size: 24rpx;
   font-weight: 700;
   white-space: nowrap;
@@ -271,8 +271,8 @@ page {
   margin-bottom: 24rpx;
   padding: 34rpx 38rpx;
   border-radius: var(--radius);
-  background: var(--green-deep);
-  color: #fff;
+  background: var(--deep-bg);
+  color: var(--on-deep);
 }
 
 .bank-hero-deco {
@@ -282,7 +282,7 @@ page {
   top: -30rpx;
   font-size: 150rpx;
   line-height: 1;
-  color: #fff;
+  color: var(--on-deep);
   opacity: 0.08;
 }
 
@@ -312,7 +312,7 @@ page {
 .bank-hero-stat {
   flex: 1;
   padding: 18rpx 22rpx;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid var(--on-deep-faint);
   border-radius: 14rpx;
 }
 

@@ -189,8 +189,8 @@ page {
   min-height: 96rpx;
   box-sizing: border-box;
   border-radius: 999rpx;
-  background: var(--green-deep);
-  color: #FFFFFF;
+  background: var(--deep-bg);
+  color: var(--on-deep);
   font-size: 30rpx;
   font-weight: 700;
 }

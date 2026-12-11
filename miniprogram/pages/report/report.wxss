@@ -67,7 +67,7 @@
   flex: 1;
 }
 .dim-bar .bar-fill {
-  background: linear-gradient(90deg, #E4A93F, #D98E29);
+  background: linear-gradient(90deg, var(--gold-a), var(--gold-b));
 }
 
 .dim-score {
@@ -338,8 +338,8 @@
 
 .exit-keep {
   flex: 1;
-  background: var(--green-deep);
-  color: #FFFFFF;
+  background: var(--deep-bg);
+  color: var(--on-deep);
   font-weight: 600;
 }
 

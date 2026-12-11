@@ -11,7 +11,7 @@
   width: 128rpx;
   height: 128rpx;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--card-glass);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -366,7 +366,7 @@ button.foot-link::after {
 .redeem-err {
   margin-top: 14rpx;
   font-size: 24rpx;
-  color: var(--danger, #c25b4e);
+  color: var(--danger);
   text-align: center;
 }
 
@@ -411,7 +411,7 @@ button.foot-link::after {
 
 /* 需求 1：票券图标红色底（沿用现有图标底样式口径） */
 .set-icon.ticket {
-  background: #fdeeee;
+  background: var(--danger-soft);
 }
 
 /* ---------- 外观：主题切换器（2026-12-11 v4 · P3） ---------- */

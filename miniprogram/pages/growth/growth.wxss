@@ -2,13 +2,13 @@
 .hero-title { white-space: nowrap; }
 
 /* 成长主题卡深绿（参照题库页 bank-hero）+ 星芒半透明浅色 */
-.hero-deep { background: var(--green-deep); }
+.hero-deep { background: var(--deep-bg); }
 
-.hero-deep .hero-overline { color: rgba(255, 255, 255, 0.85); }
+.hero-deep .hero-overline { color: var(--on-deep-soft); }
 
-.hero-deep .hero-title { color: #ffffff; }
+.hero-deep .hero-title { color: var(--on-deep); }
 
-.hero-deep .astro .ar { background: rgba(255, 255, 255, 0.5); }
+.hero-deep .astro .ar { background: var(--on-deep-faint); }
 
 /* 主标题字号自适应：≤2 位数字 / 3-4 位 / ≥5 位，均保证单行不换行不截断 */
 .gt-title-md { font-size: 42rpx; }
@@ -86,7 +86,7 @@
 
 .day-checked {
   background: var(--green);
-  color: #FFFFFF;
+  color: var(--on-green);
   font-weight: 700;
 }
 
@@ -331,7 +331,7 @@
 
 .chip-on {
   background: var(--green);
-  color: #FFFDF8;
+  color: var(--on-green);
   font-weight: 700;
 }
 
