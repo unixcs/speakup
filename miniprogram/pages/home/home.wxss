@@ -118,7 +118,66 @@
   animation: jySplashRise 0.6s ease 0.9s both;
 }
 
-/* ══════════════════ 今日推荐大卡（B） ══════════════════ */
+/* ══════════════════ 今日推荐大卡 · 堆叠式（2026-12-12 v4.1）══════════════════ */
+/* 牌堆：顶层实卡在文档流撑高度，两层幽灵卡绝对定位贴同一盒（高度自动跟实卡）。
+   拖拽/飞出/回弹的 transform 由 home.wxs 内联控制，这里只管静态层位与幽灵外观。 */
+.jy-deck {
+  position: relative;
+}
+
+.jy-deck .jy-deck-l1 {
+  position: relative;
+  z-index: 3;
+}
+
+/* 注意：幽灵卡同时带 .jy-hero 类，其 position:relative 在文件靠后处声明；
+   这里必须用 .jy-deck 前缀提高优先级，否则幽灵卡会掉回文档流纵向堆叠（真机截图实锤） */
+.jy-deck .jy-deck-l2,
+.jy-deck .jy-deck-l3 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.jy-deck .jy-deck-l2 {
+  z-index: 2;
+  transform: translateY(3px) scale(0.97);
+  opacity: 0.55;
+}
+
+.jy-deck .jy-deck-l3 {
+  z-index: 1;
+  transform: translateY(7px) scale(0.94);
+  opacity: 0.3;
+}
+
+/* 幽灵卡：与实卡同底色同圆角，内部只留骨架线条（主题色变量自动适配三主题） */
+.jy-hero-ghost {
+  pointer-events: none;
+}
+
+.jy-ghost-lines {
+  padding: 116rpx 0 0;
+}
+
+.jy-ghost-line {
+  height: 34rpx;
+  border-radius: 10rpx;
+  background: var(--line);
+  margin-top: 22rpx;
+}
+
+.jy-ghost-w1 {
+  width: 78%;
+}
+
+.jy-ghost-w2 {
+  width: 52%;
+}
+
 .jy-hero {
   position: relative;
   box-sizing: border-box;
@@ -134,10 +193,7 @@
   opacity: 0.72;
 }
 
-/* 拖动中：关掉过渡，卡片严格跟手；松手后恢复回弹动画 */
-.jy-hero-swiping {
-  transition: none;
-}
+/* 拖动中的过渡由 WXS 内联控制（跟手时 none，松手后按动作给 ease），不再用类切换 */
 
 /* 右上声波纹：自绘 SVG，opacity .08 不抢题干 */
 .jy-hero-wave {

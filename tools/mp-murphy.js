@@ -2017,6 +2017,42 @@ test('M37', '今日推荐全链路（龙哥需求 1/3/10）：src=daily 进题�
   await cleanupRound('topic', drec.snapshot && drec.snapshot.refId)
 })
 
+test('M38', '滑动换题（堆叠牌堆 v4.1）：手势提交路径触发服务端换题 + deckBusy 复位（旧死逻辑回归哨）', async (t) => {
+  const d = await t.open('/pages/home/home')
+  t.ok(d.dailyTopic && d.dailyTopic.id, '今日推荐已下发（id=' + ((d.dailyTopic && d.dailyTopic.id) || '无') + '）')
+  const before = d.dailyTopic && d.dailyTopic.id
+  if (!before) return
+  // automator 驱不动视图层 WXS 触摸事件（跟手/飞出真机验），直接调页面提交回调——
+  // 与 WXS onDeckCommit 同一入口。旧死逻辑：请求根本不发出（吞分支吞掉自己）。
+  await t.call('onDeckCommit', { dir: 1 })
+  let swapOk = false
+  for (let i = 0; i < 12; i++) {
+    const log = (await t.stat()).log.filter((u) => u.indexOf('POST /v1/content/daily/swap') >= 0)
+    if (log.length) {
+      swapOk = true
+      break
+    }
+    await sleep(250)
+  }
+  t.ok(swapOk, '手势提交已发出 POST /v1/content/daily/swap（旧死逻辑此请求不存在）')
+  let after = null
+  for (let i = 0; i < 20; i++) {
+    after = await t.data()
+    if (after.dailyTopic && after.dailyTopic.id !== before && !after.swapping) break
+    await sleep(250)
+  }
+  t.ok(after.dailyTopic && after.dailyTopic.id !== before, '换题生效（' + before + ' → ' + (after.dailyTopic && after.dailyTopic.id) + '）')
+  let reset = false
+  for (let i = 0; i < 10; i++) {
+    if (!(await t.data()).deckBusy) {
+      reset = true
+      break
+    }
+    await sleep(200)
+  }
+  t.ok(reset, 'deckBusy 已复位（牌堆回 idle，可连续滑）')
+})
+
 /* ---------------- 主流程 ---------------- */
 
 /** 启动前清空小程序用户文件系统：历轮用例的录音/音频与微信运行时日志

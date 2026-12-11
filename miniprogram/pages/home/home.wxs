@@ -1,0 +1,117 @@
+// home.wxs · 推荐卡堆叠拖拽引擎（视图层）
+// 为什么放 WXS：拖拽跟手如果走 setData，每帧都要过逻辑层通信，真机 25fps 左右会卡顿；
+// WXS 直接在视图线程 setStyle，60fps 跟手 + 飞出/回弹一次内联过渡到位。
+// 状态机：idle → dragging →（达标 commit | 未达标 bounce）→ JS 回调 → deckBusy=false 瞬时重排回 idle。
+// 纵向滑动一律放行给页面滚动（先锁主轴）。
+var TH = 48 // 换题阈值（px，与旧逻辑一致）
+var LOCK = 10 // 轴锁死区（px）
+var DAMP = 420 // 阻尼：位移越大阻力越大，卡片拖不出屏
+var FLY_EASE = 'transform 0.34s cubic-bezier(0.30, 0.72, 0.33, 1), opacity 0.30s ease'
+var BACK_EASE = 'transform 0.26s cubic-bezier(0.34, 1.4, 0.44, 1), opacity 0.22s ease' // 轻微过冲回弹
+
+var st = { x: 0, y: 0, axis: '', moved: false, busy: false }
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v))
+}
+
+function deck(owner) {
+  return {
+    l1: owner.selectComponent('.jy-deck-l1'),
+    l2: owner.selectComponent('.jy-deck-l2'),
+    l3: owner.selectComponent('.jy-deck-l3')
+  }
+}
+
+function start(e, owner) {
+  if (st.busy) return
+  var t = e.touches && e.touches[0]
+  if (!t) return
+  st.x = t.clientX
+  st.y = t.clientY
+  st.axis = ''
+  st.moved = false
+  // 新手势开始：解除上次滑动提交留下的吞点击标记（滑动手势不一定派发 click，
+  // 不解除会误吞用户下一次点卡换题）
+  owner.callMethod('onDeckTouch')
+}
+
+function move(e, owner) {
+  if (st.busy) return
+  var t = e.touches && e.touches[0]
+  if (!t) return
+  var dx = t.clientX - st.x
+  var dy = t.clientY - st.y
+  if (!st.axis) {
+    if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return
+    st.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+  }
+  if (st.axis !== 'x') return
+  st.moved = true
+  var damp = dx / (1 + Math.abs(dx) / DAMP)
+  var p = clamp(Math.abs(damp) / (TH * 1.7), 0, 1) // 换题进度（幽灵卡跟随预期的生长量）
+  var rot = clamp(dx * 0.045, -9, 9)
+  var d = deck(owner)
+  if (d.l1) d.l1.setStyle({ transition: 'none', transform: 'translateX(' + damp + 'px) rotate(' + rot + 'deg)' })
+  if (d.l2) d.l2.setStyle({ transition: 'none', transform: 'translateY(' + 3 * (1 - p) + 'px) scale(' + (0.97 + 0.03 * p) + ')' })
+  if (d.l3) d.l3.setStyle({ transition: 'none', transform: 'translateY(' + 7 * (1 - p) + 'px) scale(' + (0.94 + 0.03 * p) + ')' })
+  owner.callMethod('onDeckDrag', { dir: damp > 0 ? 1 : -1 })
+}
+
+function end(e, owner) {
+  if (st.busy) return
+  var t = e.changedTouches && e.changedTouches[0]
+  var dx = t ? t.clientX - st.x : 0
+  if (!st.moved || st.axis !== 'x' || Math.abs(dx) < TH) {
+    // 未达标：回弹，什么都不换
+    var d0 = deck(owner)
+    if (d0.l1) d0.l1.setStyle({ transition: BACK_EASE, transform: 'translateX(0) rotate(0deg)', opacity: '1' })
+    if (d0.l2) d0.l2.setStyle({ transition: BACK_EASE, transform: 'translateY(3px) scale(0.97)', opacity: '0.55' })
+    if (d0.l3) d0.l3.setStyle({ transition: BACK_EASE, transform: 'translateY(7px) scale(0.94)', opacity: '0.30' })
+    owner.callMethod('onDeckCancel', {})
+    return
+  }
+  // 达标：顶层卡飞出，下层浮起补位（内容由 JS 侧 swap 结果填充）
+  var dir = dx > 0 ? 1 : -1
+  st.busy = true
+  var d = deck(owner)
+  if (d.l1) {
+    d.l1.setStyle({
+      transition: FLY_EASE,
+      transform: 'translateX(' + dir * 110 + 'vw) rotate(' + dir * 16 + 'deg)',
+      opacity: '0'
+    })
+  }
+  if (d.l2) d.l2.setStyle({ transition: FLY_EASE, transform: 'translateX(0) translateY(0px) scale(1)', opacity: '1' })
+  if (d.l3) d.l3.setStyle({ transition: FLY_EASE, transform: 'translateY(3px) scale(0.97)', opacity: '0.55' })
+  owner.callMethod('onDeckCommit', { dir: dir })
+}
+
+function cancel(e, owner) {
+  if (st.busy) return
+  var d = deck(owner)
+  if (d.l1) d.l1.setStyle({ transition: BACK_EASE, transform: 'translateX(0) rotate(0deg)', opacity: '1' })
+  if (d.l2) d.l2.setStyle({ transition: BACK_EASE, transform: 'translateY(3px) scale(0.97)', opacity: '0.55' })
+  if (d.l3) d.l3.setStyle({ transition: BACK_EASE, transform: 'translateY(7px) scale(0.94)', opacity: '0.30' })
+  owner.callMethod('onDeckCancel', {})
+}
+
+// JS 侧飞出动画结束后把 deckBusy 置回 false：瞬时重排回 idle（无过渡，被顶层卡遮住看不见）
+function prop(v, old, owner) {
+  if (v === false && st.busy) {
+    st.busy = false
+    var d = deck(owner)
+    if (d.l1) d.l1.setStyle({ transition: 'none', transform: 'translateX(0) rotate(0deg)', opacity: '1' })
+    if (d.l2) d.l2.setStyle({ transition: 'none', transform: 'translateY(3px) scale(0.97)', opacity: '0.55' })
+    if (d.l3) d.l3.setStyle({ transition: 'none', transform: 'translateY(7px) scale(0.94)', opacity: '0.30' })
+  }
+  return v
+}
+
+module.exports = {
+  touchstart: start,
+  touchmove: move,
+  touchend: end,
+  touchcancel: cancel,
+  prop: prop
+}

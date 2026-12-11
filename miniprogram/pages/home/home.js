@@ -46,22 +46,12 @@ const CAT_ICON_FALLBACK = ['briefcase', 'people-chat', 'mic', 'chat-double', 'ha
 const SPLASH_SLOGAN = '把下一句，说清楚。'
 // 开屏时长（毫秒）——评审定档：1.2s，点任意处可跳过
 const SPLASH_MS = 1200
-// 换题手势阈值（px，与 rpx 混用会算错；这里统一用 px）
-const SWIPE_THRESHOLD = 48
-const SWIPE_AXIS_LOCK = 10
 
 /** 推荐卡的标签：服务端给的是数组，脏数据可能是 JSON 串或逗号串（别让 wx:for 去遍历字符串） */
 function tagsOf(daily) {
   const t = daily && daily.tags
   if (Array.isArray(t)) return t.map((x) => String(x))
   return refUtil.normalizeTags(t)
-}
-
-/** 今日日期键：开屏「每天一次」的记号 */
-function todayKey() {
-  const d = new Date()
-  const p = (n) => String(n).padStart(2, '0')
-  return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate())
 }
 
 // 龙哥需求 11（2026-12-10）：new_modules 键集合 → 「New」徽标判定。
@@ -111,8 +101,8 @@ Page({
     splashLeaving: false,
     splashSlogan: SPLASH_SLOGAN,
     splashSkipHint: false,
-    // 手势：swipeX 为跟手位移（px），swipeDir 决定提示方向
-    swipeX: 0,
+    // 手势：WXS 视图层拖拽（home.wxs）直接改样式，JS 只接提交/取消回调；deckBusy 通知 WXS 重排期间禁触
+    deckBusy: false,
     swiping: false,
     swipeDir: 0,
     // 批次D：门禁态（gate_enabled 且未激活且试用用尽 → 显示未激活卡）
@@ -161,26 +151,10 @@ Page({
   },
 
   /* ══════════ 开屏层（A）══════════ */
-  // 每天首启播一次：storage 记号 jy_splash_seen_<YYYYMMDD>。
+  // 每次冷启动都播（2026-12-11 主人反馈：每天一次会让开屏几乎永远看不见——小程序热启动
+  // 不走 onLoad，只有杀进程/杀微信重开才到这里，同一次冷启动内 onShow 不重播）。
   // 不调 hideTabBar（原生导航与胶囊不受影响），不阻塞数据加载。
   startSplash() {
-    const key = 'jy_splash_seen_' + todayKey()
-    let seen = false
-    try {
-      seen = !!wx.getStorageSync(key)
-    } catch (e) {
-      seen = false
-    }
-    if (seen) {
-      // 今天已经开过了：首帧直接撤掉（否则会闪一帧开屏）
-      this.setData({ splashShow: false })
-      return
-    }
-    try {
-      wx.setStorageSync(key, 1)
-    } catch (e) {
-      // 存不进去也不影响使用，只是今天会重复播
-    }
     this.setData({ splashShow: true, splashLeaving: false, splashSkipHint: false })
     this._splashT1 = setTimeout(() => {
       this.setData({ splashSkipHint: true })
@@ -275,12 +249,21 @@ Page({
   //   ③每次进首页都烧一次换题额度（服务端限流 10 次/分钟）。
   // 候选接口另审另批之前，客户端不做预取：一次点击一次服务端换题，卡面给乐观反馈。
   swapDaily() {
-    const that = this
+    // 吞掉滑动换题后系统仍可能派发的 click（防把「换题」误成「就它了」）。
+    // 【2026-12-11 真机实锤】旧实现 touchend 里先设 _swallowTap=true 再调 swapDaily，
+    // 结果手势自己发起的调用被这个分支吞掉 return —— 滑动永远不触发换题（按钮路径
+    // 不受影响，墨菲 36/36 照样绿，因为没人测过滑动手势）。现在手势路径改走
+    // WXS onDeckCommit → doSwap（绕过吞分支），本分支只吞后续 click。
     if (this._swallowTap) {
-      // 刚刚滑过：吞掉这次点击，别把「换题」变成误触「就它了」
       this._swallowTap = false
       return
     }
+    this.doSwap()
+  },
+
+  // 真正的换题动作（点卡/点按钮/滑动手势三路共用；连点只出一题）
+  doSwap() {
+    const that = this
     if (this._swapBusy) return
     this._swapBusy = true
     this.requestSwap().then(() => {
@@ -336,73 +319,39 @@ Page({
     this.setData({ dailyExpanded: !this.data.dailyExpanded })
   },
 
-  /* ══════════ 左右滑手势（B）══════════ */
-  // 用 bind（不 catch）touchmove：纵向滚动仍由页面原生处理；我们只认横向。
-  onCardTouchStart(e) {
-    const t = e.touches && e.touches[0]
-    if (!t) return
-    this._touch = {
-      x: t.clientX,
-      y: t.clientY,
-      t: Date.now(),
-      axis: '',
-      moved: false
+  /* ══════════ 左右滑手势（B · 2026-12-12 堆叠重做）══════════
+   * 拖拽跟手/飞出/回弹全部在 WXS 视图层完成（home.wxs，不经过 setData，60fps 丝滑）。
+   * JS 只接三个回调：拖动方向提示、松手达标提交、未达标回弹。
+   * 提交路径绕过 swapDaily 的吞点击分支（旧实现吞分支误伤手势调用，滑动永远不触发换题）。
+   */
+  onDeckDrag(e) {
+    const dir = (e && e.dir) || 1
+    if (!this.data.swiping) {
+      this.setData({ swiping: true, swipeDir: dir })
+    } else if (dir !== this.data.swipeDir) {
+      this.setData({ swipeDir: dir })
     }
   },
 
-  onCardTouchMove(e) {
-    const t = e.touches && e.touches[0]
-    const st = this._touch
-    if (!t || !st) return
-    const dx = t.clientX - st.x
-    const dy = t.clientY - st.y
-    if (!st.axis) {
-      // 先锁主轴：横向意图明确才接管，纵向滑动一律放行给页面滚动
-      if (Math.abs(dx) < SWIPE_AXIS_LOCK && Math.abs(dy) < SWIPE_AXIS_LOCK) return
-      st.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
-      if (st.axis === 'y') return
-    }
-    if (st.axis !== 'x') return
-    st.moved = true
-    // 阻尼跟手：位移越大阻力越大（别把卡片拖出屏幕）
-    const damp = dx / (1 + Math.abs(dx) / 420)
-    const now = Date.now()
-    if (!st.last || now - st.last > 40) {
-      st.last = now
-      this.setData({ swipeX: Math.round(damp), swiping: true, swipeDir: damp > 0 ? 1 : -1 })
-    } else {
-      // 节流窗口内也更新方向，保证提示不迟钝
-      if ((damp > 0 ? 1 : -1) !== this.data.swipeDir) {
-        this.setData({ swipeDir: damp > 0 ? 1 : -1 })
-      }
-    }
+  // WXS 手势开始回调：清吞点击标记（见 home.wxs start）
+  onDeckTouch() {
+    this._swallowTap = false
   },
 
-  onCardTouchEnd(e) {
-    const st = this._touch
-    this._touch = null
-    if (!st || st.axis !== 'x' || !st.moved) {
-      this.resetSwipe()
-      return
-    }
-    const t = e.changedTouches && e.changedTouches[0]
-    const dx = t ? t.clientX - st.x : this.data.swipeX
-    if (Math.abs(dx) >= SWIPE_THRESHOLD) {
-      this._swallowTap = true // 滑完这次的 click 要吞掉
-      this.resetSwipe()
-      this.swapDaily()
-    } else {
-      this.resetSwipe()
-    }
+  onDeckCommit() {
+    // 手势达标：吞掉后续可能的 click（防误触就它了）+ 立即换题（一次手势一次服务端换题，契约不变）
+    this._swallowTap = true
+    this.setData({ swiping: false })
+    this.doSwap()
+    clearTimeout(this._deckResetT)
+    this._deckResetT = setTimeout(() => {
+      // 飞出动画结束后通知 WXS 瞬时重排：L1 归位（旧内容，swap 成功后 setDaily 更新），幽灵卡回层位
+      this.setData({ deckBusy: false })
+    }, 380)
   },
 
-  onCardTouchCancel() {
-    this.resetSwipe()
-  },
-
-  // 复位：松手未达阈值 → 回弹（CSS transition 负责补间）
-  resetSwipe() {
-    this.setData({ swipeX: 0, swiping: false, swipeDir: 0 })
+  onDeckCancel() {
+    this.setData({ swiping: false, swipeDir: 0 })
   },
 
   noop() {},

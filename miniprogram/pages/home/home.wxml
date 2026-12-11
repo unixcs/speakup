@@ -1,3 +1,4 @@
+<wxs src="./home.wxs" module="deck" />
 <view class="page jy-home {{themeCls}}">
   <!-- ══════════ 开屏层（2026-12-11 UI 美化 v4 · A）══════════
        机制：首页内容区之上的 fixed overlay；每天首次打开播一次；
@@ -52,21 +53,30 @@
       <!-- 试用余量轻提示（门禁开 + 未激活 + 还有免费次数）：内容照常放行；审核联动时隐藏 -->
       <view class="trial-tip" wx:if="{{gate.showTrial && !gate.memberUiHidden}}">新用户福利：还剩 {{gate.trialLeft}} 次免费 AI 点评 · <text class="trial-link" bindtap="goActivate">激活会员不限次</text></view>
 
-      <!-- ══════════ 今日推荐大卡（2026-12-11 UI 美化 v4 · B）══════════
-           1:1 复刻稳稳表达「今日推荐练习」大卡逻辑 + 九言超集交互：
-           · 点卡任意处 = 换一道题（按钮区 catchtap 阻断，点「就它了」照常进练习）
-           · 左右滑 = 换一道题（跟手位移 + 松手判定；滑动后吞掉点击，不误触「就它了」）
-           · 换题 = 一次点击一次服务端换题（2026-12-11 去预取：swap 是写接口，
-             预取会提前推进服务端 user_daily，导致详情页换题换回同一题）
-           层次：渐变底 + 声波纹装饰 + 22px 大题干 + 可展开全文 + 沉底双按钮 -->
-      <view class="jy-hero {{swiping ? 'jy-hero-swiping' : ''}} {{swapping ? 'jy-hero-busy' : ''}}"
-            style="transform: translateX({{swipeX}}px);"
-            wx:if="{{dailyTopic}}"
-            bindtap="swapDaily"
-            bindtouchstart="onCardTouchStart"
-            bindtouchmove="onCardTouchMove"
-            bindtouchend="onCardTouchEnd"
-            bindtouchcancel="onCardTouchCancel">
+      <!-- ══════════ 今日推荐大卡 · 堆叠式（2026-12-12 v4.1）══════════
+           对标语落/稳稳的堆叠卡：顶层实卡（当前题）+ 两层半透明幽灵卡做深度。
+           · 拖拽/飞出/回弹全在 WXS 视图层（home.wxs），60fps 不掉帧
+           · 松手达标 → 顶层飞出、幽灵卡浮起补位，服务端 swap 结果填入（写接口契约不变）
+           · 点卡任意处 = 换一道题；按钮区 catchtap 阻断；滑后吞 click
+           · 服务端 pickFromDailyPool 是 ORDER BY RANDOM()（非确定性），下层卡无法
+             预知下一题，故用幽灵卡而非预取内容（客户端不预取是 12-11 审查结论） -->
+      <view class="jy-deck" wx:if="{{dailyTopic}}"
+            bindtouchstart="{{deck.touchstart}}"
+            bindtouchmove="{{deck.touchmove}}"
+            bindtouchend="{{deck.touchend}}"
+            bindtouchcancel="{{deck.touchcancel}}"
+            change:prop="{{deck.prop}}"
+            prop="{{deckBusy}}">
+        <view class="jy-hero jy-hero-ghost jy-deck-l3" aria-hidden="true">
+          <view class="jy-hero-wave"></view>
+          <view class="jy-ghost-lines"><view class="jy-ghost-line jy-ghost-w1"></view><view class="jy-ghost-line jy-ghost-w2"></view></view>
+        </view>
+        <view class="jy-hero jy-hero-ghost jy-deck-l2" aria-hidden="true">
+          <view class="jy-hero-wave"></view>
+          <view class="jy-ghost-lines"><view class="jy-ghost-line jy-ghost-w1"></view><view class="jy-ghost-line jy-ghost-w2"></view></view>
+        </view>
+        <view class="jy-hero jy-deck-l1 {{swapping ? 'jy-hero-busy' : ''}}"
+              bindtap="swapDaily">
         <view class="jy-hero-wave"></view>
         <view class="jy-hero-top">
           <view class="jy-hero-chip">今日推荐</view>
@@ -90,6 +100,7 @@
           </view>
         </view>
         <view class="jy-hero-expand {{dailyExpanded ? 'jy-hero-expand-on' : ''}}" catchtap="toggleDailyExpand">{{dailyExpanded ? '收起' : '展开全文'}}</view>
+        </view>
       </view>
       <view class="card empty empty-sm daily-empty" wx:else>
         <view>今日推荐还没准备好</view>
