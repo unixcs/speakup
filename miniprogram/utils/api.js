@@ -418,7 +418,7 @@ const SILENT = { silent: true }
  */
 const inflight = {}
 const mem = {}
-const TTL_CONTENT = 10 * 60 * 1000 // 题库内容：后台改动不频繁
+const TTL_CONTENT = 60 * 1000 // 题库内容：缩短为1分钟，使后台调整题目顺序后更快生效
 const TTL_USER = 15 * 1000 // 用户数据：额度 / 打卡 / 记录
 
 let gen = 0 // 全局代次：每失效一次 +1。失效之前发出的在途请求，回来的是「写前数据」
