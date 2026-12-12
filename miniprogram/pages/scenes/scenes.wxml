@@ -77,8 +77,8 @@
       <view class="row-main">
         <view class="row-title">{{item.title}}</view>
         <view class="row-preview" wx:if="{{item.preview}}">{{item.preview}}</view>
-        <view class="row-meta" wx:if="{{item.category || item.done}}">
-          <text class="row-cat" wx:if="{{item.category}}">{{item.category}}</text>
+        <view class="row-meta" wx:if="{{item.subCategory || item.category || item.done}}">
+          <text class="row-cat" wx:if="{{item.subCategory || item.category}}">{{item.subCategory || item.category}}</text>
           <text class="row-done" wx:if="{{item.done}}">已练</text>
         </view>
       </view>

@@ -1,6 +1,6 @@
 /**
  * pages/scenes · 场景题库（批1 UI 改造，2026-12-08 PRD v2）
- * 数据：GET /v1/scenes → [{id,title,description,opener,tips[],category}]
+ * 数据：GET /v1/scenes → [{id,title,description,opener,tips[],category,category_id,sub_category}]
  *       GET /v1/growth/checkins?module=scene → ref_ids（已练判定 = 完成打卡，2026-12-07 拍板；
  *       reviewd 未打卡不算，见 growth/history 并存口径）
  * 版式（批1）：去掉重复计数行（总题数 / 已练 n），筛选条改三档「全部/未练/已练」单行盟片，
@@ -33,11 +33,12 @@ Page({
     status: 'all', // all | undone | done
     query: '',
     showCat: false, // 未按大类进来（全量列表）时，题卡上附小类目盟片
-    // 批4 两级小类目：大类盟片（全量入口）/ 子类目盟片（选中大类后出现）；服务端已滤空类目
+    // 大类盟片（scene 库，按板块名过滤）+ 小类目盟片（scene_job 库，按 category_id 过滤）；服务端已滤空类目
     rootCats: [],
-    rootId: 0, // 0=全部大类
+    rootId: 0, // 0=全部大类（仅用于胶囊高亮，过滤按 rootName）
+    rootName: '', // 大类名，按 scenes.category 匹配；categoryId 是 scene_job 小类目，不能拿来过滤板块
     subCats: [],
-    subId: 0, // 0=全部小类目
+    subId: 0, // 0=全部小类目（scene_job 库，按 scenes.category_id 过滤）
     list: [],
     shown: [],
     // 2026-12-10 对齐审计：题库页深绿 hero 大卡（demo sceneHero 逐字：overline/title/sub + 题库数量/表达建议）
@@ -114,8 +115,10 @@ Page({
       const rootCats = (res[2] && res[2].categories) || []
       // 入口大类：带参进来时按名称选中（找到 id 才拉子类目）；全量入口默认「全部」
       let rootId = 0
+      let rootName = ''
       if (cat !== '场景模拟') {
         const hit = rootCats.find((c) => c.name === cat)
+        rootName = cat
         if (hit) rootId = hit.id
       }
       const pool = cat === '场景模拟' ? raw : raw.filter((s) => (s.category || '') === cat)
@@ -134,8 +137,9 @@ Page({
           title: s.title || '',
           preview: preview,
           category: s.category || '',
-          categoryId: s.category_id || 0,
+          categoryId: s.category_id || 0, // scene_job 小类目 id，按它过滤小类目胶囊
           subCategoryId: s.sub_category_id || 0,
+          subCategory: s.sub_category || '',
           done: false
         })
       }
@@ -151,6 +155,7 @@ Page({
         total: list.length,
         rootCats: rootCats,
         rootId: rootId,
+        rootName: rootName,
         hero: {
           overline: heroOverline,
           title: heroMeta.heroTitle || heroFallback.title,
@@ -159,19 +164,17 @@ Page({
           advice: '30–180 秒'
         }
       })
-      if (rootId) that.loadSubCats(rootId)
+      that.loadJobCats()
       that.applyDone(records)
     }).catch(() => that.setData({ loading: false, failed: true }))
   },
 
-  /** 拉某大类下的二级小类目（服务端已滤空类目；没有二级的大类返回空 → 盟片行隐藏） */
-  loadSubCats(rootId) {
+  /** 六场景共用 scene_job 小类目库：与后台「小类目」下拉同源，按 scenes.category_id 过滤 */
+  loadJobCats() {
     const that = this
     api
-      .categories('scene', rootId)
+      .categories('scene_job')
       .then((res) => {
-        // 选中大类被删/清空后回「全部」；下架重抽后 rootId 可能已不属于当前列表
-        if (String(that.data.rootId) !== String(rootId)) return
         that.setData({ subCats: (res && res.categories) || [], subId: 0 })
       })
       .catch(() => that.setData({ subCats: [], subId: 0 }))
@@ -182,8 +185,10 @@ Page({
     if (!this.data.showCat) return
     const id = Number(e.currentTarget.dataset.id) || 0
     if (id === this.data.rootId) return
-    this.setData({ rootId: id, subCats: [], subId: 0 }, () => {
-      if (id) this.loadSubCats(id)
+    const hit = (this.data.rootCats || []).find((c) => c.id === id)
+    const rootName = id ? hit && hit.name || '' : ''
+    this.setData({ rootId: id, rootName: rootName, subCats: [], subId: 0 }, () => {
+      this.loadJobCats()
       this.apply()
     })
   },
@@ -200,14 +205,14 @@ Page({
     const status = this.data.status
     const query = (this.data.query || '').trim().toLowerCase()
     const doneReady = Boolean(this._doneLoaded)
-    const rootId = this.data.rootId
+    const rootName = this.data.rootName
     const subId = this.data.subId
     let shown = this.all || []
     // 未练/已练依赖已练集合：集合还没下发（_doneLoaded=false）时不过滤，行为等同「全部」
     if (doneReady && status === 'done') shown = shown.filter((s) => practicedSet.has(String(s.id)))
     if (doneReady && status === 'undone') shown = shown.filter((s) => !practicedSet.has(String(s.id)))
-    if (rootId) shown = shown.filter((s) => String(s.categoryId) === String(rootId))
-    if (subId) shown = shown.filter((s) => String(s.subCategoryId) === String(subId))
+    if (rootName) shown = shown.filter((s) => s.category === rootName)
+    if (subId) shown = shown.filter((s) => String(s.categoryId) === String(subId))
     if (query) {
       shown = shown.filter(
         (s) =>
@@ -226,6 +231,7 @@ Page({
       title: s.title,
       preview: s.preview,
       category: s.category,
+      subCategory: s.subCategory,
       done: s.done
     }))
     this.setData({

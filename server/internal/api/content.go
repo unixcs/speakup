@@ -43,8 +43,9 @@ type sceneView struct {
 	Opener        string          `json:"opener,omitempty"`
 	RefAnswer     string          `json:"ref_answer,omitempty"`
 	Category      string          `json:"category,omitempty"`
-	CategoryID    int64           `json:"category_id"`     // 大类（库级小类目）
-	SubCategoryID int64           `json:"sub_category_id"` // 小类目（大类内二级，批4）
+	CategoryID    int64           `json:"category_id"`            // 场景小类目 id（module=scene_job）
+	SubCategoryID int64           `json:"sub_category_id"`        // 预留：scene 库二级小类目
+	SubCategory   string          `json:"sub_category,omitempty"` // 小类目名称，供小程序列表展示
 	Tips          json.RawMessage `json:"tips"`
 }
 
@@ -128,7 +129,7 @@ func scanScene(s interface{ Scan(...any) error }) (*sceneView, error) {
 	var sc sceneView
 	var tips string
 	if err := s.Scan(&sc.ID, &sc.Title, &sc.Description, &sc.Opener, &sc.Category, &tips, &sc.RefAnswer,
-		&sc.CategoryID, &sc.SubCategoryID); err != nil {
+		&sc.CategoryID, &sc.SubCategoryID, &sc.SubCategory); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, store.ErrNotFound
 		}
@@ -543,6 +544,7 @@ func (s *Server) dailyTopic() (*topicView, error) {
 	t.RefAnswer = "" // don't leak reference answers on the home card
 	return &t, nil
 }
+
 // sceneCountsByCategory：启用场景按大类计数（审查 S1：home 只需要个数）。
 func (s *Server) sceneCountsByCategory() (map[string]int, error) {
 	rows, err := s.db.Query(`SELECT COALESCE(category,''), COUNT(*) FROM scenes
@@ -564,9 +566,11 @@ func (s *Server) sceneCountsByCategory() (map[string]int, error) {
 }
 
 func (s *Server) enabledScenes() ([]sceneView, error) {
-	rows, err := s.db.Query(`SELECT id, title, description, COALESCE(opener,''), COALESCE(category,''), COALESCE(tips,'[]'), COALESCE(ref_answer,''),
-		COALESCE(category_id,0), COALESCE(sub_category_id,0)
-		FROM scenes WHERE enabled=1 ORDER BY sort, id`)
+	rows, err := s.db.Query(`SELECT s.id, s.title, s.description, COALESCE(s.opener,''), COALESCE(s.category,''),
+		COALESCE(s.tips,'[]'), COALESCE(s.ref_answer,''), COALESCE(s.category_id,0), COALESCE(s.sub_category_id,0),
+		COALESCE(c.name,'')
+		FROM scenes s LEFT JOIN categories c ON c.id = s.category_id
+		WHERE s.enabled=1 ORDER BY s.sort, s.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -626,7 +630,7 @@ func (s *Server) enabledSceneCategories() ([]sceneCategoryView, error) {
 	rows, err := s.db.Query(`SELECT c.id, c.name, COALESCE(c.emoji,''), COALESCE(c.description,'')
 		FROM categories c
 		WHERE c.module='scene' AND c.enabled=1
-		  AND (SELECT COUNT(1) FROM scenes s WHERE s.category_id=c.id AND s.enabled=1) > 0
+		  AND (SELECT COUNT(1) FROM scenes s WHERE s.category=c.name AND s.enabled=1) > 0
 		ORDER BY c.sort, c.id`)
 	if err != nil {
 		return nil, err
@@ -644,13 +648,15 @@ func (s *Server) enabledSceneCategories() ([]sceneCategoryView, error) {
 }
 
 // enabledCategories 按库返回前台可见的小类目（PRD v2 §3/§9：空类目只在后台可见，前台隐藏）。
-// module ∈ topic/story/scene；parentID=0 取库级（场景库即六大类），>0 取某大类下的二级小类目。
-// 可见 = enabled=1 且该层至少有一条已上架题目归属（大类按 scenes.category_id，小类按 sub_category_id）。
+// module ∈ topic/story/scene/scene_job；scene=六大板块（按 scenes.category 名称匹配），
+// scene_job=六场景共用小类目库（按 scenes.category_id 匹配）；parentID>0 取 scene 库二级小类目。
+// 可见 = enabled=1 且该层至少有一条已上架题目归属（scene 大类按 scenes.category 名称，scene_job 小类按 scenes.category_id）。
 func (s *Server) enabledCategories(module string, parentID int64) ([]map[string]any, error) {
 	exists := map[string]string{
-		"topic": "(SELECT COUNT(1) FROM topics t WHERE t.category_id=c.id AND t.enabled=1) > 0",
-		"scene": "(SELECT COUNT(1) FROM scenes s WHERE s.category_id=c.id AND s.enabled=1) > 0",
-		"story": "(SELECT COUNT(1) FROM stories st WHERE st.category_id=c.id AND st.enabled=1) > 0",
+		"topic":     "(SELECT COUNT(1) FROM topics t WHERE t.category_id=c.id AND t.enabled=1) > 0",
+		"scene":     "(SELECT COUNT(1) FROM scenes s WHERE s.category=c.name AND s.enabled=1) > 0",
+		"scene_job": "(SELECT COUNT(1) FROM scenes s WHERE s.category_id=c.id AND s.enabled=1) > 0",
+		"story":     "(SELECT COUNT(1) FROM stories st WHERE st.category_id=c.id AND st.enabled=1) > 0",
 	}[module]
 	if exists == "" {
 		return nil, errors.New("invalid module")
@@ -683,9 +689,9 @@ func (s *Server) enabledCategories(module string, parentID int64) ([]map[string]
 func (s *Server) handleCategories(w http.ResponseWriter, r *http.Request, u *store.User) {
 	module := strings.TrimSpace(r.URL.Query().Get("module"))
 	switch module {
-	case "topic", "scene", "story":
+	case "topic", "scene", "scene_job", "story":
 	default:
-		httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene")
+		httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene/scene_job")
 		return
 	}
 	var parent int64
