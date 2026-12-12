@@ -1,9 +1,9 @@
 # 版本记录（CHANGELOG）
 
 > 小程序版本号唯一来源：`miniprogram/utils/config.js` 的 `APP_VERSION`（上传前 bump）。
-> 体验版统一在 feng-1 微信开发者工具上传（`cli.bat upload -v x.y.z -d "描述"`），包体大小取上传回显。
+> 体验版自 2026-12-12 起走 GitHub Actions 方案三（tag `v*` → smoke → miniprogram-ci robot-1 上传，先 smoke 后 upload 防坏版本）；Win DevTools 降级为真机验收兜底。
 > 惯例：**每次上传体验版后在本表追加一行**；`-d` 描述一并记录（MP 后台按描述区分版本）。
-> 墨菲 = `tools/mp-murphy.js` 全量用例；冒烟 = `scripts/dev_smoke.sh`（131 项）。
+> 墨菲（automator，依赖 DevTools GUI）已随 Win 工作流停用；回归 = wxa-runner smoke（夹具模式，dell/Actions 双执行位）+ 三主题截图审查（docs/ui-shots/）。
 
 | 版本 | 上传日期 | commit | 包体 | 内容 | 验收 |
 |---|---|---|---|---|---|
@@ -21,6 +21,8 @@
 | v0.2.11 | 2026-12-11 | `e994eb4` | 201.7KB | 龙哥 UI 改版批次：六大场景准备页统一深绿 + 场景描述折叠、成长页重构（删统计/日历压缩/模块重排）、我的页瘦身 + 激活码输入美化、复述小类目筛选修复（数字 id 字符串化）、材料重提清旧报错 | murphy 36/36（tx 编排 fengwin，报告见 handoff/reports/2026-12-11） |
 | v0.2.12 | 2026-12-11 | `d611af5` | 235.5KB | v4 UI 大改批次：首页精简重构（推荐大卡+整卡点击+滑动换题+开屏 1.2s 可跳过）、三主题切换（竹青/墨夜/日光白）+动态 tabBar+首帧快照、我的页重设计+audit_ui 可控诊断（隐私/反馈永久可达）、全页 token 化+三主题可读性收口（--green-text 分色/墨夜描边/canvas·SVG 随主题）、recorder 测试桩根修 | murphy 36/36 · walk 11/0 console.error=0 · ui_gate 全绿 · 两轮 33 张三主题截图复审通过 |
 | v0.2.13 | 2026-12-11 | `500204b` | 241.7KB | 主人实机三反馈修复：①滑动换题死逻辑根修（吞分支吞掉自己，M38 回归哨）+ 推荐卡改堆叠式牌堆（WXS 视图层拖拽 60fps + 两层幽灵卡，服务端 swap 契约不变）；②录音提交 500 = 生产 /app/data/audio 属主漂移 root:root（容器 app 用户写不进），已 chown 修复，客户端无改动；③开屏改每次冷启动播放（原每日一次=热启动永不触发） | murphy 37/37 · walk 11/0 console.error=0 · ui_gate 全绿 · 三主题截图复审 |
+| v0.2.14 | 2026-12-12 | `5b40731` | 245.9KB | v5 三体验修复（限流30/分+冷却900ms+软话术 / navText bug修+三tab页沉浸 / 三主题底色拉开+tile四档色阶）随 feat 合并进 master；**方案三 Actions 首传成功**（robot-1，run 48955331459 全绿） | Actions smoke ✅；瑕疵：包内版本串未 bump（仍显 v0.2.13） |
+| v0.2.15 | 2026-12-12 | `75ed383` | —（Actions 回显） | 版本字符串对齐重传（config.js bump，代码与 v0.2.14 相同仅版本号）；三主题 11 页截图已入库 docs/ui-shots/2026-12-12/ | Actions smoke+upload |
 
 ## 待办口径
 
