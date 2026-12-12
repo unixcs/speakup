@@ -1,0 +1,68 @@
+[
+  {
+    "name": "01-home",
+    "url": "http://localhost:3212/?path=pages/home/home",
+    "textLen": 270,
+    "screenshot": "/mnt/Projects/speakup/tests/e2e-wxa/artifacts/shots/ink/01-home.png"
+  },
+  {
+    "name": "02-growth",
+    "url": "http://localhost:3212/?path=pages/growth/growth",
+    "textLen": 316,
+    "screenshot": "/mnt/Projects/speakup/tests/e2e-wxa/artifacts/shots/ink/02-growth.png"
+  },
+  {
+    "name": "03-me",
+    "url": "http://localhost:3212/?path=pages/me/me",
+    "textLen": 179,
+    "screenshot": "/mnt/Projects/speakup/tests/e2e-wxa/artifacts/shots/ink/03-me.png"
+  },
+  {
+    "name": "04-scenes",
+    "url": "http://localhost:3212/?path=pages/scenes/scenes",
+    "textLen": 436,
+    "screenshot": "/mnt/Projects/speakup/tests/e2e-wxa/artifacts/shots/ink/04-scenes.png"
+  },
+  {
+    "name": "05-stories",
+    "url": "http://localhost:3212/?path=pages/stories/stories",
+    "textLen": 429,
+    "screenshot": "/mnt/Projects/speakup/tests/e2e-wxa/artifacts/shots/ink/05-stories.png"
+  },
+  {
+    "name": "06-topic-detail",
+    "url": "http://localhost:3212/?path=pages/topic-detail/topic-detail",
+    "textLen": 205,
+    "screenshot": "/mnt/Projects/speakup/tests/e2e-wxa/artifacts/shots/ink/06-topic-detail.png"
+  },
+  {
+    "name": "07-story-detail",
+    "url": "http://localhost:3212/?path=pages/story-detail/story-detail&id=201",
+    "textLen": 291,
+    "screenshot": "/mnt/Projects/speakup/tests/e2e-wxa/artifacts/shots/ink/07-story-detail.png"
+  },
+  {
+    "name": "08-prep",
+    "url": "http://localhost:3212/?path=pages/prep/prep&module=topic&ref_id=101",
+    "textLen": 276,
+    "screenshot": "/mnt/Projects/speakup/tests/e2e-wxa/artifacts/shots/ink/08-prep.png"
+  },
+  {
+    "name": "09-record",
+    "url": "http://localhost:3212/?path=pages/record/record&module=topic&ref_id=101",
+    "textLen": 304,
+    "screenshot": "/mnt/Projects/speakup/tests/e2e-wxa/artifacts/shots/ink/09-record.png"
+  },
+  {
+    "name": "10-report",
+    "url": "http://localhost:3212/?path=pages/report/report&round_id=901",
+    "textLen": 403,
+    "screenshot": "/mnt/Projects/speakup/tests/e2e-wxa/artifacts/shots/ink/10-report.png"
+  },
+  {
+    "name": "11-report-load",
+    "url": "http://localhost:3212/?path=pages/report-load/report-load&round_id=901",
+    "textLen": 403,
+    "screenshot": "/mnt/Projects/speakup/tests/e2e-wxa/artifacts/shots/ink/11-report-load.png"
+  }
+]
