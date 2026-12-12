@@ -24,7 +24,7 @@
 | v0.2.12 | 2026-12-11 | `d611af5` | 235.5KB | v4 UI 大改批次：首页精简重构（推荐大卡+整卡点击+滑动换题+开屏 1.2s 可跳过）、三主题切换（竹青/墨夜/日光白）+动态 tabBar+首帧快照、我的页重设计+audit_ui 可控诊断（隐私/反馈永久可达）、全页 token 化+三主题可读性收口（--green-text 分色/墨夜描边/canvas·SVG 随主题）、recorder 测试桩根修 | murphy 36/36 · walk 11/0 console.error=0 · ui_gate 全绿 · 两轮 33 张三主题截图复审通过 |
 | v0.2.13 | 2026-12-11 | `500204b` | 241.7KB | 主人实机三反馈修复：①滑动换题死逻辑根修（吞分支吞掉自己，M38 回归哨）+ 推荐卡改堆叠式牌堆（WXS 视图层拖拽 60fps + 两层幽灵卡，服务端 swap 契约不变）；②录音提交 500 = 生产 /app/data/audio 属主漂移 root:root（容器 app 用户写不进），已 chown 修复，客户端无改动；③开屏改每次冷启动播放（原每日一次=热启动永不触发） | murphy 37/37 · walk 11/0 console.error=0 · ui_gate 全绿 · 三主题截图复审 |
 | v0.2.14 | 2026-12-12 | `5b40731` | 245.9KB | v5 三体验修复（限流30/分+冷却900ms+软话术 / navText bug修+三tab页沉浸 / 三主题底色拉开+tile四档色阶）随 feat 合并进 master；**方案三 Actions 首传成功**（robot-1，run 48955331459 全绿） | Actions smoke ✅；瑕疵：包内版本串未 bump（仍显 v0.2.13） |
-| v0.2.15 | 2026-12-12 | `75ed383` | —（Actions 回显） | 版本字符串对齐重传（config.js bump，代码与 v0.2.14 相同仅版本号）；三主题 11 页截图已入库 docs/ui-shots/2026-12-12/ | Actions smoke+upload |
+| v0.2.15 | 2026-12-12 | `14d7ac1` | 245.9KB | 版本字符串对齐重传（config.js bump，代码与 v0.2.14 相同仅版本号）；三主题 11 页截图已入库 docs/ui-shots/2026-12-12/ | Actions smoke+upload 双绿（run 48972021434） |
 
 ## 待办口径
 
