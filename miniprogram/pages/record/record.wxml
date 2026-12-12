@@ -1,4 +1,4 @@
-<view class="page page-with-cta">
+<view class="page page-with-cta {{themeCls}}">
   <!-- 自定义导航（PRD v2：左上角返回要弹「退出录音？」确认；系统返回手势不弹窗直接丢弃） -->
   <view class="nav" style="padding-top:{{statusBarH}}px">
     <view class="nav-bar">

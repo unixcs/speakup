@@ -49,9 +49,9 @@ const HOME_TITLE = '如果可以回到十年前，你会对当时的自己说什
     hasTitle: text.includes('九言'),
     hasTabbar: /首页|成长|我的/.test(text),
     // 首页正常态专项（夹具数据驱动；v5 UI 已移除问候条，不再断言，避免时区相关 flaky）
-    // 2026-12-12：PR#2 重做今日推荐卡（每日精选→今日推荐标签+meta 行+双按钮），旧「左右滑动换题」提示已移除，断言对齐新 UI
+    // v0.2.17 止损回滚：前端回到 v0.2.15 牌堆 UI，断言同步改回（PR#2 视觉层回退，功能层 v0.2.18 重接）
     hasDailyTopic: text.includes(HOME_TITLE),
-    hasDeckHint: text.includes('今日推荐') && text.includes('准备 30 秒'),
+    hasDeckHint: text.includes('今日推荐') && text.includes('左右滑动换题'),
     hasModules: text.includes('复述总结') && text.includes('随机话题'),
     hasScenes: text.includes('求职面试') && text.includes('冲突处理'),
     hasActions: text.includes('就它了') && text.includes('换一道题'),

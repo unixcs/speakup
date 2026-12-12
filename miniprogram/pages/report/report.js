@@ -12,6 +12,7 @@ const fmt = require('../../utils/format')
 const config = require('../../utils/config')
 const audio = require('../../utils/audio')
 const nav = require('../../utils/nav')
+const theme = require('../../utils/theme')
 
 // 「这轮报告已经问过订阅」的轮次 id 存一个 key 里的滚动列表（最多留 20 个），别每轮留一个 storage 键
 const SUB_KEY = 'su_sub_rounds'
@@ -85,6 +86,7 @@ function parseRefNote(v) {
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     moduleLabel: '',
@@ -120,6 +122,7 @@ Page({
   },
 
   onLoad(options) {
+    this._lastTheme = theme.apply(this) // 主题首帧快照：同步 setData，首帧就带对主题
     this.roundId = Number((options && options.round_id) || 0)
     this._unloaded = false
     const win = wx.getWindowInfo ? wx.getWindowInfo() : {}
@@ -128,6 +131,15 @@ Page({
       footNote: '完成打卡后，本轮成绩和录音才会正式保存'
     })
     this.load()
+  },
+
+  onShow() {
+    // 从「我的」换完主题回本页：主题类要重刷，雷达 canvas 颜色不跟 CSS 变量走，得重画
+    const key = theme.apply(this)
+    if (this._lastTheme && this._lastTheme !== key) {
+      if (this.data.dims && this.data.dims.length >= 3) this.drawRadar(this.data.dims)
+    }
+    this._lastTheme = key
   },
 
   onUnload() {
@@ -319,6 +331,8 @@ Page({
         const width = res[0].width
         const height = res[0].height
         const ctx = node.getContext('2d')
+        // canvas 拿不到 CSS 变量：颜色走 theme 的同口径色表（墨夜下深绿会糊）
+        const C = theme.canvasColors(theme.current())
         const dpr = (wx.getWindowInfo && wx.getWindowInfo().pixelRatio) || 2
         node.width = width * dpr
         node.height = height * dpr
@@ -331,7 +345,7 @@ Page({
         const angle = (i) => (Math.PI * 2 * i) / n - Math.PI / 2
 
         // 网格环
-        ctx.strokeStyle = 'rgba(57, 125, 100, 0.14)'
+        ctx.strokeStyle = C.grid
         ctx.lineWidth = 1
         for (let ring = 1; ring <= 3; ring++) {
           ctx.beginPath()
@@ -347,7 +361,7 @@ Page({
         }
 
         // 轴
-        ctx.strokeStyle = 'rgba(57, 125, 100, 0.10)'
+        ctx.strokeStyle = C.axis
         for (let i = 0; i < n; i++) {
           const a = angle(i)
           ctx.beginPath()
@@ -369,9 +383,9 @@ Page({
           else ctx.lineTo(x, y)
         }
         ctx.closePath()
-        ctx.fillStyle = 'rgba(57, 125, 100, 0.16)'
+        ctx.fillStyle = C.area
         ctx.fill()
-        ctx.strokeStyle = '#397D64'
+        ctx.strokeStyle = C.line
         ctx.lineWidth = 2
         ctx.stroke()
 
@@ -381,7 +395,7 @@ Page({
           const rr = (r * scoreOf(i)) / 100
           ctx.beginPath()
           ctx.arc(cx + rr * Math.cos(a), cy + rr * Math.sin(a), 3, 0, Math.PI * 2)
-          ctx.fillStyle = '#397D64'
+          ctx.fillStyle = C.line
           ctx.fill()
 
           const lx = cx + (r + 14) * Math.cos(a)
@@ -393,7 +407,7 @@ Page({
           } else {
             ctx.textAlign = Math.cos(a) > 0 ? 'left' : 'right'
           }
-          ctx.fillStyle = 'rgba(23, 46, 37, 0.72)'
+          ctx.fillStyle = C.label
           ctx.fillText(dims[i].label + ' ' + dims[i].score, lx, ly)
         }
       })

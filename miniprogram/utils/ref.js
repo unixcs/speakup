@@ -77,9 +77,7 @@ function normalizeScene(data) {
     questions: [],
     level: '',
     // 大类透传：prep 页「换一题」按同大类抽（PRD 2.4 第 X / 总题数也按它归池）
-    category: data.category || '',
-    // 小类目名称（scene_job 库）：列表行展示用，题库筛选仍用 categoryId
-    subCategory: data.sub_category || ''
+    category: data.category || ''
   }
 }
 

@@ -1,4 +1,4 @@
-<view class="page">
+<view class="page {{themeCls}}">
   <!-- 龙哥需求 1：主标题按模块切换；需求 2：绿卡三行文案双分支 -->
   <view class="page-h2">{{todayMode ? '今日推荐' : '随机话题'}}</view>
 

@@ -1,4 +1,4 @@
-<view class="page load-page">
+<view class="page load-page {{themeCls}}">
   <view class="page-head">
     <view class="head-left">AI 表达教练 · {{moduleLabel}}</view>
     <view class="pill">第 {{roundNo}} 轮</view>

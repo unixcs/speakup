@@ -5,8 +5,8 @@
 .topic-tag {
   padding: 6rpx 18rpx;
   border-radius: 10rpx;
-  background: rgba(57, 125, 100, 0.09);
-  color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-text);
   font-size: 23rpx;
 }
 
@@ -30,7 +30,7 @@
   font-size: 104rpx;
   line-height: 1;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
   letter-spacing: 4rpx;
 }
 
@@ -65,6 +65,38 @@
   font-size: 32rpx;
 }
 
+/* 龙哥 2026-12-11（阶段一）：场景准备页顶部主题卡统一深绿（参照题库页 bank-hero），
+ * 星芒装饰转适配深绿背景的半透明浅色；话题形态 hero 不受影响 */
+.hero-deep { background: var(--deep-bg); }
+
+.hero-deep .hero-overline { color: var(--on-deep-soft); }
+
+.hero-deep .hero-title { color: var(--on-deep); }
+
+.hero-deep .hero-sub { color: var(--on-deep-soft); }
+
+.hero-deep .astro .ar { background: var(--on-deep-faint); }
+
+/* 场景描述卡折叠交互：标签左上角 + 展开提示右侧；折叠时正文只留一行预览 */
+.scene-desc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.scene-desc-toggle {
+  flex: 0 0 auto;
+  font-size: 23rpx;
+  color: var(--green-text);
+}
+
+.scene-desc-folded {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+
 /* 龙哥需求 9：原「准备不限时」卡删除后，场景 guidance 改挂在说话人卡底部小字 */
 .scene-guidance {
   margin-top: 16rpx;
@@ -84,7 +116,7 @@
 }
 
 .dir-check {
-  color: var(--green);
+  color: var(--green-text);
   font-weight: 700;
 }
 
@@ -111,7 +143,7 @@
 .count-unlimited {
   font-size: 64rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
   letter-spacing: 2rpx;
 }
 
@@ -157,7 +189,7 @@
 }
 
 .pill-quiet {
-  background: rgba(23, 46, 37, 0.05);
+  background: var(--line);
   color: var(--muted);
   font-weight: 500;
 }
@@ -170,34 +202,32 @@
   background: var(--card);
 }
 
-/* 提问卡：浅绿底 + 深绿字 */
+/* 提问卡：场景描述改白卡黑字（龙哥 2026-12-11），标签回归默认绿底样式 */
 .page-scene .topic-card-scene {
   padding: 24rpx 26rpx 28rpx;
-  background: var(--green-soft);
+  background: var(--card);
 }
 
-.page-scene .topic-card-scene .topic-tag {
-  background: rgba(255, 255, 255, 0.62);
-  color: var(--green-deep);
-}
-
+/* 龙哥 2026-12-11（阶段一）：场景描述正文与提问正文字体样式对调——
+ * 描述正文用原提问样式（28rpx/400/1.8，颜色按文档改黑色） */
 .page-scene .topic-card-scene .topic-title {
   margin-top: 16rpx;
-  font-size: 32rpx;
-  line-height: 1.6;
-  font-weight: 600;
-  color: var(--green-deep);
+  font-size: 28rpx;
+  line-height: 1.8;
+  font-weight: 400;
+  color: var(--text);
 }
 
-/* 对方开场卡：白卡内浅绿引文块 */
+/* 对方开场卡：白卡内浅绿引文块；提问正文用原场景描述样式（32rpx/700/1.6，龙哥对调 2026-12-11） */
 .page-scene .quote-box {
   margin-top: 4rpx;
   padding: 20rpx 22rpx;
   border-radius: 16rpx;
   background: var(--green-soft);
-  color: var(--green-deep);
-  font-size: 28rpx;
-  line-height: 1.8;
+  color: var(--text);
+  font-size: 32rpx;
+  line-height: 1.6;
+  font-weight: 700;
 }
 
 .page-scene .card-title {
@@ -228,18 +258,18 @@
 .page-scene .scene-change {
   min-height: 84rpx;
   margin-top: 18rpx;
-  border: 1px solid rgba(57, 125, 100, 0.32);
+  border: 1px solid var(--green-line);
   border-radius: 999rpx;
-  color: var(--green);
+  color: var(--green-text);
   font-size: 28rpx;
   font-weight: 700;
   background: var(--card);
 }
 
-/* 「开始回应」主按钮：深绿白字 */
+/* 「开始回应」主按钮：主绿（与全局 .btn-primary 同口径，三主题层级一致） */
 .page-scene .cta-bar .btn-primary {
-  background: var(--green-deep);
-  color: #FFFFFF;
+  background: var(--green);
+  color: var(--on-green);
 }
 
 /* ---------- 参考回应折叠卡（2026-12-10 对齐审计，demo question 页折叠块 1:1） ---------- */
@@ -259,7 +289,7 @@
 
 .ref-arrow {
   font-size: 20rpx;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .ref-title {

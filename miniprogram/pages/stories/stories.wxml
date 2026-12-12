@@ -1,4 +1,4 @@
-<view class="page">
+<view class="page {{themeCls}}">
   <!-- 导入材料表单（demo screen='import' 1:1）：页内视图切换 -->
   <block wx:if="{{importing}}">
     <view class="page-head">

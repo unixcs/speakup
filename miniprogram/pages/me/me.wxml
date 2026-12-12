@@ -1,9 +1,8 @@
-<view class="page">
-  <view class="page-head">
-    <view class="page-title">我的</view>
-  </view>
+<view class="page jy-me {{themeCls}}">
+  <jy-nav title="我的" />
+  <!-- 龙哥 2026-12-11（阶段三）：删左上角大标题「我的」，下方内容自然上移不保留空白 -->
 
-  <!-- 用户卡 -->
+  <!-- 身份卡：头像 + 昵称 + 身份口径（会员有效期 / 余量） -->
   <view class="hero user-hero">
     <view class="astro">
       <view class="ar ar1"></view><view class="ar ar2"></view><view class="ar ar3"></view><view class="ar ar4"></view>
@@ -34,7 +33,7 @@
     </view>
   </view>
 
-  <!-- 激活与兑换入口卡（需求 1）：移到原「今日会员剩余」卡片位置；点击弹窗不跳页（需求 2）。
+  <!-- 激活与兑换入口卡（需求 1）：点击弹窗不跳页（需求 2）。
        member_ui_visible 开关/review_mode 时隐藏（审核联动） -->
   <view class="card" wx:if="{{gate && !gate.memberUiHidden}}">
     <view class="set-item" bindtap="openRedeem">
@@ -47,10 +46,7 @@
     </view>
   </view>
 
-  <!-- 我的训练数据 -->
-  <view class="sec">
-    <view class="sec-title">我的练习数据</view>
-  </view>
+  <!-- 练习数据：卡片自带标签，不再单起「我的练习数据」区块标题（2026-12-11 首页同理精简） -->
   <view class="card metrics">
     <view class="metric">
       <view class="metric-num">{{totalRounds}}</view>
@@ -68,7 +64,26 @@
     </view>
   </view>
 
-  <!-- 练习提醒：模板 id 与服务端实发都就绪才放出（config.REMIND_READY） -->
+  <!-- 外观（2026-12-11 v4 · P3 三主题）：竹青 / 墨夜 / 日光白，切换即时生效并持久化 -->
+  <view class="sec">
+    <view class="sec-title">外观</view>
+  </view>
+  <view class="card theme-picker">
+    <view class="theme-opt {{themeKey === item.key ? 'theme-opt-on' : ''}}"
+          wx:for="{{themes}}" wx:key="key" data-key="{{item.key}}" bindtap="pickTheme">
+      <view class="theme-sw">
+        <view class="theme-dot" style="background:{{item.swatch[0]}}"></view>
+        <view class="theme-dot" style="background:{{item.swatch[1]}}"></view>
+        <view class="theme-dot" style="background:{{item.swatch[2]}}"></view>
+      </view>
+      <view class="theme-name">{{item.name}}</view>
+      <view class="theme-desc">{{item.desc}}</view>
+      <view class="theme-check" wx:if="{{themeKey === item.key}}">✓</view>
+    </view>
+  </view>
+
+  <!-- 练习提醒：模板 id 与服务端实发都就绪才放出（config.REMIND_READY）。
+       合规红线：提醒一旦开启，必须始终留有这里的关闭开关（v4 审查修订） -->
   <block wx:if="{{remindReady}}">
   <view class="sec">
     <view class="sec-title">练习提醒</view>
@@ -88,59 +103,50 @@
   </view>
   </block>
 
-  <!-- 帮助与设置（批1）：意见反馈 / 账号 ID / 关于 / 隐私 / 清理缓存；头部按需插入激活与兑换入口 -->
-  <view class="sec">
-    <view class="sec-title">帮助与设置</view>
-  </view>
-  <view class="card card-flat">
-    <!-- 激活入口已上移到额度卡位置（需求 1），此处不再重复 -->
-    <!-- 微信原生「意见反馈」页：不依赖任何后台配置，用户能发文字和截图 -->
-    <button class="set-btn" open-type="feedback" hover-class="set-press">
+  <!-- 诊断区（2026-12-11 UI 美化 v4 · audit_ui 控制）：
+       后台 audit_ui=true 才显示（提审用），默认隐藏让「我的」页是干净的身份页。
+       合规入口（隐私说明 / 意见反馈）不在这里，永远可达 —— 见页脚。 -->
+  <block wx:if="{{auditUI}}">
+    <view class="sec">
+      <view class="sec-title">诊断信息</view>
+    </view>
+    <view class="card card-flat">
       <view class="set-item">
-        <view class="set-icon">💬</view>
+        <view class="set-icon">🆔</view>
         <view class="set-main">
-          <view class="set-title">意见反馈</view>
-          <view class="set-desc">点评不准、体验问题欢迎告诉我们</view>
+          <view class="set-title">账号 ID</view>
+          <!-- 长按即可选中复制，不调用剪贴板接口 -->
+          <view class="set-desc"><text user-select="{{true}}">{{accountId || '登录后显示'}}</text></view>
+        </view>
+      </view>
+      <view class="set-item" bindtap="showAbout">
+        <view class="set-icon">ℹ️</view>
+        <view class="set-main">
+          <view class="set-title">关于九言</view>
+          <view class="set-desc">AI 生成内容说明与算法备案信息</view>
         </view>
         <view class="set-arrow">›</view>
       </view>
-    </button>
-    <view class="set-item">
-      <view class="set-icon">🆔</view>
-      <view class="set-main">
-        <view class="set-title">账号 ID</view>
-        <!-- 长按即可选中复制，不调用剪贴板接口 -->
-        <view class="set-desc"><text user-select="{{true}}">{{accountId || '登录后显示'}}</text></view>
+      <view class="set-item" bindtap="clearCache">
+        <view class="set-icon">🧹</view>
+        <view class="set-main">
+          <view class="set-title">清理本地缓存</view>
+          <view class="set-desc">不影响云端记录与会员权益</view>
+        </view>
+        <view class="set-arrow">›</view>
       </view>
     </view>
-    <view class="set-item" bindtap="showAbout">
-      <view class="set-icon">ℹ️</view>
-      <view class="set-main">
-        <view class="set-title">关于九言</view>
-        <view class="set-desc">AI 生成内容说明与算法备案信息</view>
-      </view>
-      <view class="set-arrow">›</view>
-    </view>
-    <view class="set-item" bindtap="showPrivacy">
-      <view class="set-icon">🔒</view>
-      <view class="set-main">
-        <view class="set-title">隐私说明</view>
-        <view class="set-desc">我们收集什么、不收集什么</view>
-      </view>
-      <view class="set-arrow">›</view>
-    </view>
-    <view class="set-item" bindtap="clearCache">
-      <view class="set-icon">🧹</view>
-      <view class="set-main">
-        <view class="set-title">清理本地缓存</view>
-        <view class="set-desc">不影响云端记录与会员权益</view>
-      </view>
-      <view class="set-arrow">›</view>
-    </view>
-  </view>
+  </block>
 
+  <!-- 页脚：合规入口永久可达（不归 audit_ui 管，审核员随时能点） -->
   <view class="foot">
-    <view>{{appName}} · {{version}}</view>
+    <view class="foot-links">
+      <!-- 微信原生「意见反馈」页：不依赖任何后台配置，用户能发文字和截图 -->
+      <button class="foot-link" open-type="feedback" hover-class="none">意见反馈</button>
+      <text class="foot-sep">·</text>
+      <view class="foot-link" bindtap="showPrivacy">隐私说明</view>
+    </view>
+    <view class="foot-sub">{{appName}} · {{version}}</view>
   </view>
 
   <!-- 激活与兑换弹窗（需求 2）：居中精简弹窗，替代原独立激活页 -->
@@ -148,15 +154,19 @@
     <view class="redeem-pop" catchtap="noop">
       <view class="redeem-x" bindtap="closeRedeem">×</view>
       <view class="redeem-title">输入激活码</view>
-      <input
-        class="redeem-input"
-        value="{{code}}"
-        placeholder="输入激活码"
-        placeholder-class="redeem-ph"
-        bindinput="onCodeInput"
-        confirm-type="done"
-        bindconfirm="redeem"
-      />
+      <!-- 龙哥 2026-12-11（阶段三）：输入框加绿边框+钥匙图标+浅绿底，占位文字改清晰灰色 -->
+      <view class="redeem-input-wrap">
+        <text class="redeem-key">🔑</text>
+        <input
+          class="redeem-input"
+          value="{{code}}"
+          placeholder="请输入激活码"
+          placeholder-class="redeem-ph"
+          bindinput="onCodeInput"
+          confirm-type="done"
+          bindconfirm="redeem"
+        />
+      </view>
       <view class="redeem-err" wx:if="{{redeemErr}}">{{redeemErr}}</view>
       <button class="btn btn-primary redeem-cta" bindtap="redeem" loading="{{redeeming}}">立即激活</button>
       <view class="redeem-steps">

@@ -13,11 +13,13 @@ const ref = require('../../utils/ref')
 const copy = require('../../utils/copy')
 const nav = require('../../utils/nav')
 const recorder = require('../../utils/recorder')
+const theme = require('../../utils/theme')
 
 const TOPIC_COUNTDOWN = 60 // 2026-12-07 拍板：随机话题准备 60 秒
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     module: 'topic',
     moduleLabel: '随机话题',
     hero: copy.HERO_COPY.topic,
@@ -34,11 +36,13 @@ Page({
     sceneIndex: 0,
     sceneTotal: 0,
     switchingScene: false,
-    // 2026-12-10 对齐审计：场景卡说话人标签（面试官问/同事问/现场要求…）+ 参考回应折叠
+    // 2026-12-10 对齐审计：场景卡说话人标签（面试官问/对方问/现场要求…）+ 参考回应折叠
     sceneSpeaker: '对方说',
     sceneGuidance: '',
     showRef: false,
-    hasRef: false
+    hasRef: false,
+    // 龙哥 2026-12-11：场景描述卡默认折叠，点卡片展开/收起
+    sceneDescOpen: false
   },
 
   onLoad(options) {
@@ -79,6 +83,7 @@ Page({
   },
 
   onShow() {
+    theme.apply(this) // 主题同步：切换主题后回页即时生效
     this._hidden = false
     if (this.data.snapshot) this.startCountdown()
   },
@@ -107,8 +112,15 @@ Page({
       sceneSpeaker: meta.speaker || '对方说',
       sceneGuidance: meta.guidance || '',
       hasRef: Boolean(snap.refAnswer),
-      showRef: false
+      showRef: false,
+      sceneDescOpen: false
     })
+  },
+
+  // 龙哥 2026-12-11：场景描述卡展开/收起（话题形态卡片不响应）
+  onSceneCardTap() {
+    if (this.data.module !== 'scene') return
+    this.setData({ sceneDescOpen: !this.data.sceneDescOpen })
   },
 
   hydrate() {
