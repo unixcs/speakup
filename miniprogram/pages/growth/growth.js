@@ -10,7 +10,6 @@ const fmt = require('../../utils/format')
 const copy = require('../../utils/copy')
 const config = require('../../utils/config')
 const nav = require('../../utils/nav')
-const theme = require('../../utils/theme')
 
 function addDays(dateStr, n) {
   if (!dateStr || dateStr.length < 10) return ''
@@ -36,7 +35,6 @@ const HIST_CHIPS = [
 
 Page({
   data: {
-    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     hasData: false,
@@ -45,8 +43,6 @@ Page({
     streak: 0,
     totalRounds: 0,
     avgScore: '—',
-    // 龙哥 2026-12-11（阶段二）：主标题字号自适应类（按数字位数切换）
-    titleCls: 'gt-title-md',
     cells: [],
     weekHeads: ['日', '一', '二', '三', '四', '五', '六'],
     canNext: false,
@@ -66,7 +62,6 @@ Page({
   },
 
   onShow() {
-    theme.apply(this) // 主题同步：切换主题后回页即时生效
     this.load()
   },
 
@@ -279,10 +274,6 @@ Page({
     const nowMonth = fmt.monthStr()
     const plan = res.plan || {}
     const started = !!plan.started
-    // 龙哥 2026-12-11（阶段二）：主标题「坚持 N 天，每次开口都算数」单行自适应——按数字位数选字号
-    const streakNum = Number(res.streak || 0)
-    const digitLen = String(Math.abs(streakNum)).length
-    const titleCls = digitLen <= 2 ? 'gt-title-md' : (digitLen <= 4 ? 'gt-title-sm' : 'gt-title-xs')
     this._loadedMonth = this.data.month
     this.setData({
       loading: false,
@@ -290,8 +281,7 @@ Page({
       hasData: true,
       monthLoading: false,
       gate: gv,
-      streak: streakNum,
-      titleCls: titleCls,
+      streak: Number(res.streak || 0),
       totalRounds: Number(res.total_rounds || 0),
       avgScore: fmt.scoreText(res.avg_score),
       cells: cells,

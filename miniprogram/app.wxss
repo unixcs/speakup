@@ -1,55 +1,18 @@
 /* app.wxss · 全局样式 token 与公共类
  * 视觉基准：2026-12-02 UIv2 拍板（正本色板）——主色翡翠绿 #397D64 / 图标深绿 #23604E /
- * 页面底 #E6EEE7（v5 拍板 D3-B：原 #F2F6F3 往绿压一档）/ 主文字 #172E25 / 副文字 #52655B / 推荐卡浅薄荷 #E2F0E9
+ * 页面底 #F2F6F3 / 主文字 #172E25 / 副文字 #52655B / 推荐卡浅薄荷 #E2F0E9
  * 全部页面复用这里的 CSS 自定义属性，页面 wxss 只写差异化布局。
  * 注：批次 C 收尾已把旧品牌绿系 / 旧暖底 / 旧墨色（rgb 三元组硬编码）全部换成 token 或新色值，
  *     相关 grep 已零命中；页面 wxss/js 里非品牌的手工取色仍待逐页铺开时统一。
- *
- * 2026-12-11 UI 美化 v4 · P1/P3：三主题 token 层
- *   - `page` 上给的是竹青（默认）一套变量；
- *   - `.jy-theme-ink` / `.jy-theme-paper` 是另外两套变量组，页面根 view 挂 {{themeCls}} 即可换肤；
- *   - 变量组只改颜色/质感，不改任何布局尺寸（换肤不动版式）；
- *   - 新增 token 一律带主题三套值，页面里不再出现裸色值（除主题专属装饰）。
  */
 page {
   --green: #397D64;
-  --green-text: #23604E; /* 绿字（浅底上的品牌绿文字）：正本图标绿，浅底对比度 >=4.5 */
   --green-deep: #2C6350;
   --brand: #23604E;
   --green-soft: rgba(57, 125, 100, 0.12);
-  --green-line: rgba(57, 125, 100, 0.30);
-  --brand-soft: rgba(57, 125, 100, 0.30);
-  --on-green: #FFFFFF; /* 主按钮上的文字色：墨夜主题主绿变浅，字要反过来变深 */
-  --on-green-soft: rgba(255, 255, 255, 0.85); /* 深绿卡上的次级文字 */
-  --on-green-faint: rgba(255, 255, 255, 0.50); /* 深绿卡上的星芒装饰 */
-  --deep-bg: #2C6350; /* 深绿块底（hero / 深绿按钮）：三主题下都保持“深”，不随主绿变浅 */
-  --deep-border: transparent; /* 深绿按钮描边：亮主题用不到，墨夜下防止暗底糊边 */
-  --on-deep: #FFFFFF; /* 深绿块上的文字 */
-  --on-deep-soft: rgba(255, 255, 255, 0.85);
-  --on-deep-faint: rgba(255, 255, 255, 0.50);
-  --danger: #B4442C; /* 错误/警示文字（白底 5.4:1） */
-  --danger-soft: #FDEEEE; /* 错误/警示底色 */
-  --gold-a: #E4A93F; /* 评分条渐变起点 */
-  --gold-b: #D98E29; /* 评分条渐变终点 */
-  --grad-warm-1: #FDEEDA; /* 暖色渐变卡起点（阅读倒计时等） */
-  --grad-warm-2: #E8F2E6; /* 暖色渐变卡终点 */
-  --tint-1: #EFE3DA;
-  --tint-2: #DDE2EE;
-  --tint-3: #E3EADF;
-  --tint-4: #EFE7DB;
-  --tint-5: #E4E9EE;
-  --tint-6: #EAE6EF;
-  --bg: #E6EEE7; /* v5（拍板 D3-B）：竹青底往绿压一档，白卡才浮得起来、与日光白拉开 */
+  --bg: #F2F6F3;
   --card: #FFFFFF;
-  --card-2: #E2F0E9; /* 推荐卡 / 浅色卡底 */
   --mint-card: #E2F0E9;
-  /* ── tile 色阶四档（拍板 D3-B：页面内明度递进，对标语落 s1→s5 机制）──
-   * tier1=白卡（原样），tier2/3/4 逐档加深；desc 字色随底换深，保对比度 >=4.5 */
-  --tile-bg2: #F3F8F3;
-  --tile-bg3: #E7F0E8;
-  --tile-bg4: #D8E7DB;
-  --tile-ico: rgba(255, 255, 255, 0.62); /* tier2+ 的图标底：浅色主题用白纱 */
-  --tile-desc: rgba(23, 46, 37, 0.78);
   --ink: #172E25;
   --orange: #E8A33D;
   --orange-deep: #7A4E0B; /* 琥珀语境的文字：对齐 demo 的 --accent-text（浅底上 6.3:1）；原 #C8791F 在白底上只有 3.4:1 */
@@ -61,10 +24,6 @@ page {
   --line: rgba(23, 46, 37, 0.1);
   --text: #172E25;
   --muted: #52655B;
-  --shadow: rgba(23, 46, 37, 0.06);
-  --green-shadow: rgba(23, 74, 55, 0.22); /* 主按钮投影 */
-  --card-glass: rgba(255, 255, 255, 0.72); /* 卡上玻璃感次按钮底 */
-  --on-card: #172E25;
   --radius: 24rpx;
 
   background: var(--bg);
@@ -73,123 +32,6 @@ page {
   font-size: 28rpx;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-}
-
-/* ══════════ 主题：墨夜（深色）══════════
- * 深色不是把颜色反过来：底用带绿的墨黑（#101512），主绿提亮到 #86C0A6，
- * 文字用近白的墨绿（#E9EFEA），强调色仍是琥珀（与开屏同色系）。
- * 对比度：主文字/底 ≈ 14:1，副文字/底 ≈ 7:1，主绿/底 ≈ 8:1，均过 AA。 */
-.jy-theme-ink {
-  --green: #86C0A6;
-  --green-text: #86C0A6; /* 绿字（墨夜底浅荷绿，浅字压暗底） */
-  --green-deep: #A9D7C2;
-  --brand: #86C0A6;
-  --green-soft: rgba(134, 192, 166, 0.16);
-  --green-line: rgba(134, 192, 166, 0.36);
-  --brand-soft: rgba(134, 192, 166, 0.30);
-  --on-green: #0F1512;
-  --on-green-soft: rgba(15, 21, 18, 0.80);
-  --on-green-faint: rgba(15, 21, 18, 0.45);
-  --deep-bg: #1E4437; /* 墨夜：深绿块保持深墨绿（不抢主按钮浅荷绿的层级） */
-  --deep-border: rgba(134, 192, 166, 0.30);
-  --on-deep: #E9EFEA;
-  --on-deep-soft: rgba(233, 239, 234, 0.82);
-  --on-deep-faint: rgba(233, 239, 234, 0.50);
-  --danger: #F0A08A;
-  --danger-soft: #2A1A17;
-  --gold-a: #F0B95C;
-  --gold-b: #C98F2B;
-  --grad-warm-1: #2E2A22;
-  --grad-warm-2: #1E2C26;
-  --tint-1: #2A231E;
-  --tint-2: #1F2833;
-  --tint-3: #1E2C26;
-  --tint-4: #2B2A22;
-  --tint-5: #212A33;
-  --tint-6: #2A2433;
-  --bg: #101512;
-  --card: #18201C;
-  --card-2: #1D2A24;
-  --mint-card: #1D2A24;
-  /* 墨夜 tile 色阶四档：底同黑绿系逐档提亮，desc 用浅色半透，保 4.5:1 */
-  --tile-bg2: #223229;
-  --tile-bg3: #283D31;
-  --tile-bg4: #2F4839;
-  --tile-ico: rgba(255, 255, 255, 0.08);
-  --tile-desc: rgba(233, 239, 234, 0.82);
-  --ink: #E9EFEA;
-  --orange: #E8A33D;
-  --orange-deep: #F2C27C;
-  --mint: #1E2C26;
-  --mint-2: #24322B;
-  --sand: #2B2A22;
-  --tan: #2E2A23;
-  --blue-soft: #1F2833;
-  --line: rgba(233, 239, 234, 0.12);
-  --text: #E9EFEA;
-  --muted: #9CAAA2;
-  --shadow: rgba(0, 0, 0, 0.45);
-  --green-shadow: rgba(0, 0, 0, 0.5);
-  --card-glass: rgba(255, 255, 255, 0.08);
-  --on-card: #E9EFEA;
-}
-
-/* ══════════ 主题：日光白（暖白纸感）══════════
- * 与竹青的差别在温度：底偏暖（#F6F0E3，v5 拍板 D3-B 由 #F4F2EE 拉开），主绿压深一档（#2F6350）保证暖底上仍过 AA，
- * 强调色换成陶土红（#C2410C），与「纸感」呼应。 */
-.jy-theme-paper {
-  --green: #2F6350;
-  --green-text: #24503F; /* 绿字（日光白底深绿，浅底对比度 >=4.5） */
-  --green-deep: #24503F;
-  --brand: #1F4A3A;
-  --green-soft: rgba(47, 99, 80, 0.12);
-  --green-line: rgba(47, 99, 80, 0.30);
-  --brand-soft: rgba(47, 99, 80, 0.28);
-  --on-green: #FFFFFF;
-  --on-green-soft: rgba(255, 255, 255, 0.85);
-  --on-green-faint: rgba(255, 255, 255, 0.50);
-  --deep-bg: #24503F;
-  --deep-border: transparent;
-  --on-deep: #FFFFFF;
-  --on-deep-soft: rgba(255, 255, 255, 0.85);
-  --on-deep-faint: rgba(255, 255, 255, 0.50);
-  --danger: #B03A08; /* 纸主题警示文字：白底 6.1:1、警示底 5.2:1 */
-  --danger-soft: #FBE9E3;
-  --gold-a: #D99A2B;
-  --gold-b: #B87A16;
-  --grad-warm-1: #F6ECDC;
-  --grad-warm-2: #E9EFE5;
-  --tint-1: #EFE4DA;
-  --tint-2: #E1E3EA;
-  --tint-3: #E6EBE1;
-  --tint-4: #EFE8DC;
-  --tint-5: #E4E6EB;
-  --tint-6: #EAE7EF;
-  --bg: #F6F0E3; /* v5（拍板 D3-B）：日光白往暖纸压一档，与竹青拉开色温 */
-  --card: #FFFFFF;
-  --card-2: #EFE7D2;
-  --mint-card: #EFE7D2;
-  /* 暖纸 tile 色阶四档 */
-  --tile-bg2: #FAF5E8;
-  --tile-bg3: #F3ECD9;
-  --tile-bg4: #EAE0C6;
-  --tile-ico: rgba(255, 255, 255, 0.62);
-  --tile-desc: rgba(29, 42, 35, 0.78);
-  --ink: #1D2A23;
-  --orange: #C2410C;
-  --orange-deep: #9A3412;
-  --mint: #E4E8DF;
-  --mint-2: #EBEFE7;
-  --sand: #EFE5D8;
-  --tan: #F0E7D6;
-  --blue-soft: #E1E3EA;
-  --line: rgba(29, 42, 35, 0.12);
-  --text: #1D2A23;
-  --muted: #5A6360;
-  --shadow: rgba(29, 42, 35, 0.07);
-  --green-shadow: rgba(29, 42, 35, 0.2);
-  --card-glass: rgba(255, 255, 255, 0.72);
-  --on-card: #1D2A23;
 }
 
 view, text, scroll-view, button, input, textarea, canvas {
@@ -222,19 +64,19 @@ view, text, scroll-view, button, input, textarea, canvas {
   font-size: 56rpx;
   font-weight: 800;
   letter-spacing: 2rpx;
-  color: var(--green-text);
+  color: var(--green);
 }
 
 .head-left {
   font-size: 26rpx;
-  color: var(--muted);
+  color: rgba(23, 46, 37, 0.72);
 }
 
 .pill {
   padding: 10rpx 26rpx;
   border-radius: 999rpx;
   background: var(--green-soft);
-  color: var(--green-text);
+  color: var(--green);
   font-size: 24rpx;
   font-weight: 600;
   white-space: nowrap;
@@ -242,7 +84,7 @@ view, text, scroll-view, button, input, textarea, canvas {
 
 .pill-ghost {
   background: transparent;
-  border: 2rpx solid var(--green-line);
+  border: 2rpx solid rgba(57, 125, 100, 0.28);
 }
 
 /* ---------- Hero 卡（浅绿大标题卡） ---------- */
@@ -256,7 +98,7 @@ view, text, scroll-view, button, input, textarea, canvas {
 }
 
 .hero-sand { background: var(--sand); }
-.hero-tan { background: var(--tan); }
+.hero-tan { background: #EADFCB; }
 .hero-mint { background: var(--mint); }
 
 .hero-overline {
@@ -269,14 +111,14 @@ view, text, scroll-view, button, input, textarea, canvas {
   font-size: 52rpx;
   line-height: 1.32;
   font-weight: 800;
-  color: var(--green-text);
+  color: var(--green);
   letter-spacing: 1rpx;
 }
 
 .hero-sub {
   margin-top: 10rpx;
   font-size: 26rpx;
-  color: var(--muted);
+  color: rgba(23, 46, 37, 0.68);
   padding-right: 120rpx;
 }
 
@@ -299,7 +141,7 @@ view, text, scroll-view, button, input, textarea, canvas {
   height: 148rpx;
   margin-left: -1.5rpx;
   margin-top: -74rpx;
-  background: var(--brand-soft);
+  background: rgba(57, 125, 100, 0.3);
   border-radius: 3rpx;
 }
 
@@ -323,7 +165,7 @@ view, text, scroll-view, button, input, textarea, canvas {
 .card-title {
   font-size: 30rpx;
   font-weight: 800;
-  color: var(--green-text);
+  color: var(--green);
   margin-bottom: 16rpx;
 }
 
@@ -348,7 +190,7 @@ view, text, scroll-view, button, input, textarea, canvas {
 .row-value {
   font-size: 30rpx;
   font-weight: 700;
-  color: var(--green-text);
+  color: var(--green);
   text-align: right;
 }
 
@@ -363,7 +205,7 @@ view, text, scroll-view, button, input, textarea, canvas {
 .sec-title {
   font-size: 36rpx;
   font-weight: 800;
-  color: var(--green-text);
+  color: var(--green);
 }
 
 .sec-more {
@@ -393,23 +235,23 @@ view, text, scroll-view, button, input, textarea, canvas {
 
 .btn-primary {
   background: var(--green);
-  color: var(--on-green);
+  color: #FFFFFF;
 }
 
 .btn-orange {
   background: var(--orange);
-  color: var(--on-green);
+  color: #FFFFFF;
 }
 
 .btn-ghost {
   background: transparent;
-  color: var(--green-text);
-  border: 2rpx solid var(--green-line);
+  color: var(--green);
+  border: 2rpx solid rgba(57, 125, 100, 0.32);
 }
 
 .btn-white {
-  background: var(--card);
-  color: var(--green-text);
+  background: #FFFFFF;
+  color: var(--green);
 }
 
 /* app.json 的 style:v2 给 button 写了 button:not([size=mini]){width:184px}，权重压过 .btn-block：
@@ -446,12 +288,12 @@ button.btn-block { width: 100%; }
   background: var(--tan);
   font-size: 26rpx;
   line-height: 1.65;
-  color: var(--orange-deep);
+  color: #6E5A38;
 }
 
 .tip-tan {
   background: var(--tan);
-  color: var(--orange-deep);
+  color: #6E5A38;
 }
 
 /* 页面底部小字说明 / 返回入口 */
@@ -466,7 +308,7 @@ button.btn-block { width: 100%; }
   margin-top: 30rpx;
   text-align: center;
   font-size: 25rpx;
-  color: var(--green-text);
+  color: var(--green);
 }
 
 .tip-lines {
@@ -475,7 +317,7 @@ button.btn-block { width: 100%; }
 
 .tip-mint {
   background: var(--mint-2);
-  color: var(--green-deep);
+  color: #33544A;
 }
 
 .mute-note {
@@ -490,7 +332,7 @@ button.btn-block { width: 100%; }
   position: relative;
   height: 14rpx;
   border-radius: 999rpx;
-  background: var(--green-soft);
+  background: rgba(57, 125, 100, 0.14);
   overflow: hidden;
 }
 
@@ -527,12 +369,12 @@ button.btn-block { width: 100%; }
   margin-bottom: 18rpx;
 }
 
-.tint-1 { background: var(--tint-1); }
-.tint-2 { background: var(--tint-2); }
-.tint-3 { background: var(--tint-3); }
-.tint-4 { background: var(--tint-4); }
-.tint-5 { background: var(--tint-5); }
-.tint-6 { background: var(--tint-6); }
+.tint-1 { background: #EFE3DA; }
+.tint-2 { background: var(--blue-soft); }
+.tint-3 { background: #E3EADF; }
+.tint-4 { background: #EFE7DB; }
+.tint-5 { background: #E4E9EE; }
+.tint-6 { background: #EAE6EF; }
 
 .mod-icon {
   flex: 0 0 auto;
@@ -552,23 +394,23 @@ button.btn-block { width: 100%; }
 .mod-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: var(--green-text);
+  color: var(--green);
 }
 
 .mod-desc {
   margin-top: 6rpx;
   font-size: 24rpx;
-  color: var(--muted);
+  color: rgba(23, 46, 37, 0.62);
 }
 
 .mod-arrow {
   flex: 0 0 auto;
   font-size: 30rpx;
-  color: var(--green-line);
+  color: rgba(57, 125, 100, 0.35);
 }
 
 /* ---------- 通用文本 ---------- */
-.txt-green { color: var(--green-text); }
+.txt-green { color: var(--green); }
 .txt-orange { color: var(--orange); }
 .txt-muted { color: var(--muted); }
 .bold { font-weight: 700; }
@@ -593,7 +435,7 @@ button.btn-block { width: 100%; }
 .prose {
   font-size: 29rpx;
   line-height: 1.95;
-  color: var(--ink);
+  color: #24382F;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -603,10 +445,10 @@ button.btn-block { width: 100%; }
   margin-top: 8rpx;
   padding: 24rpx 26rpx;
   border-radius: 16rpx;
-  background: var(--green-soft);
+  background: rgba(57, 125, 100, 0.06);
   font-size: 28rpx;
   line-height: 1.85;
-  color: var(--ink);
+  color: #23423A;
   word-break: break-word;
 }
 

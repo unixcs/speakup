@@ -66,11 +66,9 @@ func New(db *sql.DB, cfg config.Config, authMgr *auth.Manager, llm *review.Clien
 		finishLimiter: httpx.NewLimiter(12, time.Minute),
 		// 审查 A1/A2/B2：三个新接口原本只挂 withUser 无限速——visit 可刷表膨胀、
 		// materials/check 纯 CPU 可被打满、swap 全池 RANDOM 扫描独占写槽
-		// swap 2026-12-12 v5（主人拍板 D1-B）：10→30/min。原 10/min 是「换一题按钮」时代定的，
-		// 堆叠卡手势把换题做成高频自然动作后正常连滑就撞闸；swap 只推进 user_daily 游标无滥用收益
 		visitLimiter: httpx.NewLimiter(10, time.Minute),
 		checkLimiter: httpx.NewLimiter(10, time.Minute),
-		swapLimiter:  httpx.NewLimiter(30, time.Minute),
+		swapLimiter:  httpx.NewLimiter(10, time.Minute),
 		encSeen:      make(map[int64]int),
 	}
 }
@@ -134,6 +132,7 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 		prefix = "/admin" // 零值 config（测试）防御：空 pattern 会让 ServeMux panic
 	}
 	adminMux := http.NewServeMux()
+	adminMux.HandleFunc("GET /api/login-mode", s.handleAdminLoginMode)
 	adminMux.HandleFunc("POST /api/login", s.handleAdminLogin)
 	adminMux.HandleFunc("PUT /api/password", s.withAdmin(s.handleAdminPassword))
 	adminMux.HandleFunc("GET /api/stats", s.withAdmin(s.handleAdminStats))
@@ -148,6 +147,22 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 	adminMux.HandleFunc("POST /api/stories", s.withAdmin(s.handleAdminStories))
 	adminMux.HandleFunc("PUT /api/stories/{id}", s.withAdmin(s.handleAdminStories))
 	adminMux.HandleFunc("DELETE /api/stories/{id}", s.withAdmin(s.handleAdminStories))
+	// 复述总结内嵌新增：复用今日推荐交互，但不使用题目标签，字段为正文 + 3个引导讲述关键点。
+	adminMux.HandleFunc("POST /api/stories/publish", s.withAdmin(s.handleStoryQuickPublish))
+	adminMux.HandleFunc("PUT /api/stories/publish", s.withAdmin(s.handleStoryQuickPublish))
+	adminMux.HandleFunc("POST /api/stories/batch-publish", s.withAdmin(s.handleStoryBatchPublish))
+	// 求职面试板块：复用「复述总结」页内表单（标题+正文+小类目+3 引导讲述关键点），落在 scenes 表
+	adminMux.HandleFunc("POST /api/scenes/publish", s.withAdmin(s.handleSceneQuickPublish))
+	adminMux.HandleFunc("PUT /api/scenes/publish", s.withAdmin(s.handleSceneQuickPublish))
+	adminMux.HandleFunc("POST /api/scenes/batch-publish", s.withAdmin(s.handleSceneBatchPublish))
+	// 题库顺序（方案 A）：整板块按传入 ids 顺序批量写 sort，与小程序 /v1/scenes 的 ORDER BY sort,id 对齐
+	adminMux.HandleFunc("POST /api/scenes/reorder", s.withAdmin(s.handleSceneReorder))
+	// 复述总结题库顺序：整库按传入 ids 顺序批量写 stories.sort，与小程序 /v1/stories 的 ORDER BY sort,id 对齐
+	adminMux.HandleFunc("POST /api/stories/reorder", s.withAdmin(s.handleStoryReorder))
+	// 随机话题：页内表单快捷上架 / 编辑 / 批量上传（与今日推荐、复述总结同一套交互）
+	adminMux.HandleFunc("POST /api/topics/publish", s.withAdmin(s.handleTopicQuickPublish))
+	adminMux.HandleFunc("PUT /api/topics/publish", s.withAdmin(s.handleTopicQuickPublish))
+	adminMux.HandleFunc("POST /api/topics/batch-publish", s.withAdmin(s.handleTopicBatchPublish))
 	adminMux.HandleFunc("GET /api/scenes", s.withAdmin(s.handleAdminScenes))
 	adminMux.HandleFunc("POST /api/scenes", s.withAdmin(s.handleAdminScenes))
 	adminMux.HandleFunc("PUT /api/scenes/{id}", s.withAdmin(s.handleAdminScenes))
@@ -166,6 +181,9 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 	// 批4 PRD §9：今日推荐专属题池管理
 	adminMux.HandleFunc("GET /api/daily-pool", s.withAdmin(s.handleAdminDailyPool))
 	adminMux.HandleFunc("POST /api/daily-pool", s.withAdmin(s.handleAdminDailyPool))
+	adminMux.HandleFunc("POST /api/daily-pool/publish", s.withAdmin(s.handleDailyPoolPublish))
+	adminMux.HandleFunc("PUT /api/daily-pool/publish", s.withAdmin(s.handleDailyPoolPublish))
+	adminMux.HandleFunc("POST /api/daily-pool/batch-publish", s.withAdmin(s.handleDailyPoolBatchPublish))
 	adminMux.HandleFunc("DELETE /api/daily-pool/{id}", s.withAdmin(s.handleAdminDailyPool))
 	adminMux.HandleFunc("GET /api/templates", s.withAdmin(s.handleAdminTemplates))
 	adminMux.HandleFunc("POST /api/templates", s.withAdmin(s.handleAdminTemplates))
@@ -178,9 +196,6 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 	adminMux.HandleFunc("GET /api/settings", s.withAdmin(s.handleAdminSettingsGet))
 	adminMux.HandleFunc("PUT /api/settings", s.withAdmin(s.handleAdminSettingsPut))
 	adminMux.HandleFunc("GET /api/counts", s.withAdmin(s.handleAdminCounts))
-	adminMux.HandleFunc("GET /api/search", s.withAdmin(s.handleAdminSearch))
-	adminMux.HandleFunc("POST /api/import/parse-xlsx", s.withAdmin(s.handleAdminImportXlsx))
-	adminMux.HandleFunc("POST /api/import/{table}", s.withAdmin(s.handleAdminImport))
 
 	// 商家后台 P0 四件套（2026-12-02）：用户下钻 / 抽检台 / 额度看板 / 每日精选
 	adminMux.HandleFunc("GET /api/users/{id}", s.withAdmin(s.handleAdminUserByID))
@@ -426,6 +441,11 @@ func (s *Server) handleMePut(w http.ResponseWriter, r *http.Request, u *store.Us
 
 type adminLoginReq struct {
 	Password string `json:"password"`
+}
+
+// handleAdminLoginMode 返回后台登录模式（免密开关），无需 token，供登录页决定是否展示密码框。
+func (s *Server) handleAdminLoginMode(w http.ResponseWriter, r *http.Request) {
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"no_password": s.auth.NoPassword()})
 }
 
 func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {

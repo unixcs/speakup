@@ -1,4 +1,4 @@
-<view class="page page-with-cta {{module === 'scene' ? 'page-scene' : ''}} {{themeCls}}">
+<view class="page page-with-cta {{module === 'scene' ? 'page-scene' : ''}}">
   <!-- 页头：场景形态「返回题库」左侧文字链 + 「第 X / N 题」右侧，分两端不挤在一排 -->
   <view class="page-head">
     <navigator class="back-link" wx:if="{{module === 'scene'}}" open-type="navigateBack" hover-class="back-link-press">‹ 返回题库</navigator>
@@ -8,8 +8,7 @@
   </view>
 
   <!-- 复述总结已删独立准备页（龙哥需求 6：阅读页直达录音），此页只剩 topic/scene 两形态 -->
-  <!-- 龙哥 2026-12-11（阶段一）：场景形态顶部主题卡统一深绿（参照题库页深绿大卡） -->
-  <view class="hero {{module === 'scene' ? 'hero-deep' : ''}}">
+  <view class="hero">
     <view class="astro">
       <view class="ar ar1"></view><view class="ar ar2"></view><view class="ar ar3"></view><view class="ar ar4"></view>
     </view>
@@ -18,13 +17,10 @@
     <view class="hero-sub">{{hero.sub}}</view>
   </view>
 
-  <!-- 题目卡：话题形态同款；场景形态=「场景描述」白卡，默认折叠点卡片展开/收起（龙哥 2026-12-11） -->
-  <view class="card topic-card {{module === 'scene' ? 'topic-card-scene' : ''}}" wx:if="{{snapshot}}" bindtap="onSceneCardTap">
-    <view class="scene-desc-head">
-      <text class="topic-tag">{{module === 'scene' ? '场景描述' : '话题'}}</text>
-      <text class="scene-desc-toggle" wx:if="{{module === 'scene'}}">{{sceneDescOpen ? '收起 ▲' : '展开 ▼'}}</text>
-    </view>
-    <view class="topic-title {{module === 'scene' && !sceneDescOpen ? 'scene-desc-folded' : ''}}">{{snapshot.body || snapshot.title}}</view>
+  <!-- 题目卡：与录音页同款，题干不再挤在页首的小字里；场景形态用浅绿提问卡 -->
+  <view class="card topic-card {{module === 'scene' ? 'topic-card-scene' : ''}}" wx:if="{{snapshot}}">
+    <text class="topic-tag">{{module === 'scene' ? '场景' : '话题'}}</text>
+    <view class="topic-title">{{snapshot.body || snapshot.title}}</view>
   </view>
 
   <!-- 加载中 / 加载失败：放在倒计时卡的位置，别让按钮莫名其妙是灰的 -->
@@ -40,7 +36,7 @@
     <view class="count-note">倒计时结束后自动进入录音页，题目会一直显示在录音页顶部</view>
   </view>
 
-  <!-- 场景模拟（PRD 2.4 详情页）：说话人绿卡（demo speaker：面试官问/对方问/现场要求…）+ 提示要点 + 换一题 -->
+  <!-- 场景模拟（PRD 2.4 详情页）：说话人绿卡（demo speaker：面试官问/同事问/现场要求…）+ 提示要点 + 换一题 -->
   <view class="card" wx:if="{{module === 'scene' && snapshot.opener}}">
     <view class="card-title">{{sceneSpeaker}}</view>
     <view class="quote-box">{{snapshot.opener}}</view>

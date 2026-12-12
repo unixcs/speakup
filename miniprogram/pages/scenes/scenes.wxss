@@ -56,9 +56,8 @@ page {
   display: flex;
   align-items: center;
   border-radius: 999rpx;
-  background: var(--deep-bg);
-  color: var(--on-deep);
-  border: 1px solid var(--deep-border);
+  background: var(--green-deep);
+  color: #FFFFFF;
   font-size: 24rpx;
   font-weight: 700;
   white-space: nowrap;
@@ -88,9 +87,9 @@ page {
 }
 
 .filter-chip-on {
-  border-color: var(--green-text);
+  border-color: var(--green);
   background: var(--green-soft);
-  color: var(--green-text);
+  color: var(--green);
   font-weight: 700;
 }
 
@@ -207,7 +206,7 @@ page {
 
 .row-cat {
   background: var(--green-soft);
-  color: var(--green-text);
+  color: var(--green);
 }
 
 .row-done {
@@ -217,7 +216,7 @@ page {
 
 .row-chevron {
   flex: 0 0 auto;
-  color: var(--green-text);
+  color: var(--green);
   opacity: 0.45;
   font-size: 30rpx;
 }
@@ -260,7 +259,7 @@ page {
   /* 需求 7 验收：选中项柔和绿色底，不再出现蓝色（审查 S3，对齐 stories filter-chip-on） */
   border: 1rpx solid var(--green);
   background: var(--green-soft);
-  color: var(--green-text);
+  color: var(--green);
   font-weight: 700;
 }
 
@@ -272,8 +271,8 @@ page {
   margin-bottom: 24rpx;
   padding: 34rpx 38rpx;
   border-radius: var(--radius);
-  background: var(--deep-bg);
-  color: var(--on-deep);
+  background: var(--green-deep);
+  color: #fff;
 }
 
 .bank-hero-deco {
@@ -283,7 +282,7 @@ page {
   top: -30rpx;
   font-size: 150rpx;
   line-height: 1;
-  color: var(--on-deep);
+  color: #fff;
   opacity: 0.08;
 }
 
@@ -313,7 +312,7 @@ page {
 .bank-hero-stat {
   flex: 1;
   padding: 18rpx 22rpx;
-  border: 1px solid var(--on-deep-faint);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 14rpx;
 }
 

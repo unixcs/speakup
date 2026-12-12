@@ -1,4 +1,4 @@
-<view class="page page-with-cta {{themeCls}}">
+<view class="page page-with-cta">
   <!-- 自定义导航（PRD v2：未打卡报告左上返回弹「退出报告？」；系统返回手势直接退出不弹窗） -->
   <view class="nav" style="padding-top:{{statusBarH}}px">
     <view class="nav-bar">

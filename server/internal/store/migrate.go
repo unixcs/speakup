@@ -311,6 +311,51 @@ var migrations = [][]string{
 		)`,
 		`CREATE INDEX ix_module_visits_user ON module_visits(user_id)`,
 	},
+	// v13 (2026-12-11)：复述总结小类目体系——story 库初始化 5 个类目（团队协作/社区生活/信息判断/动手与学习/日常沟通）；
+	// stories.category_id 挂类目（上架必须选，未归类不能上架）；删除题目后无启用题引用的类目自动停用。
+	// 名称改名即时生效：题目按 category_id 关联，改 name 不影响题目归属。
+	{
+		`INSERT OR IGNORE INTO categories (module, name, emoji, description, sort, enabled, created_at) VALUES
+			('story','团队协作','','复述素材：团队配合、分工与协作场景',1,1,strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+			('story','社区生活','','复述素材：邻里、社区与公共生活',2,1,strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+			('story','信息判断','','复述素材：信息真伪、逻辑与判断',3,1,strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+			('story','动手与学习','','复述素材：实践、技能与学习过程',4,1,strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+			('story','日常沟通','','复述素材：日常对话与沟通场景',5,1,strftime('%Y-%m-%dT%H:%M:%SZ','now'))`,
+	},
+	// v14 (2026-12-11)：随机话题复用今日推荐页内表单——topics 增 note 列存标签颜色 JSON
+	// （与 daily_pool.note 同口径），编辑/预览时可回填彩色标签。
+	{
+		`ALTER TABLE topics ADD COLUMN note TEXT NOT NULL DEFAULT ''`,
+	},
+	// v15 (2026-12-11)：求职面试板块复刻「复述总结」页内表单，新增独立小类目库 scene_job。
+	// categories.module 原 CHECK 只允许 topic/scene/story，SQLite 不能改 CHECK，
+	// 因此重建表（保留 id / 唯一约束 / 原有数据），再插入五个默认小类目。
+	// 五个场景板块共用 scenes 表，但小类目按板块独立，改名/删除只影响本板块。
+	{
+		`CREATE TABLE categories_v15 (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			module TEXT NOT NULL CHECK(module IN ('topic','scene','story','scene_job')),
+			name TEXT NOT NULL,
+			emoji TEXT DEFAULT '',
+			description TEXT DEFAULT '',
+			sort INTEGER DEFAULT 0,
+			enabled INTEGER DEFAULT 1,
+			created_at TEXT NOT NULL,
+			parent_id INTEGER NOT NULL DEFAULT 0,
+			UNIQUE(module, name)
+		)`,
+		`INSERT INTO categories_v15 (id, module, name, emoji, description, sort, enabled, created_at, parent_id)
+			SELECT id, module, name, COALESCE(emoji,''), COALESCE(description,''), COALESCE(sort,0),
+				COALESCE(enabled,1), created_at, COALESCE(parent_id,0) FROM categories`,
+		`DROP TABLE categories`,
+		`ALTER TABLE categories_v15 RENAME TO categories`,
+		`INSERT INTO categories (module, name, emoji, description, sort, enabled, created_at) VALUES
+			('scene_job','自我介绍','','面试素材：自我介绍与个人亮点',1,1,strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+			('scene_job','经历与项目','','面试素材：过往经历与项目复盘',2,1,strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+			('scene_job','专业能力','','面试素材：专业问题与能力展示',3,1,strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+			('scene_job','职业规划','','面试素材：职业规划与求职动机',4,1,strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+			('scene_job','薪资与反问','','面试素材：薪资沟通与反问环节',5,1,strftime('%Y-%m-%dT%H:%M:%SZ','now'))`,
+	},
 }
 
 // Migrate applies pending migrations transactionally, driven by PRAGMA user_version.

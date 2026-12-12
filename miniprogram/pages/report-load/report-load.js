@@ -9,7 +9,6 @@ const api = require('../../utils/api')
 const session = require('../../utils/session')
 const copy = require('../../utils/copy')
 const nav = require('../../utils/nav')
-const theme = require('../../utils/theme')
 
 const POLL_MS = 2000
 const TIMEOUT_MS = 90000
@@ -25,7 +24,6 @@ function redoUrlOf(round) {
 
 Page({
   data: {
-    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     moduleLabel: '',
     roundNo: 1,
     steps: STEP_TITLES,
@@ -63,7 +61,6 @@ Page({
   },
 
   onShow() {
-    theme.apply(this) // 主题同步：切换主题后回页即时生效
     this._visible = true
     // 后台里点评完成时 redirectTo 可能失败：回前台后补跳
     if (this._pendingRedirect) this.go(this._pendingRedirect)

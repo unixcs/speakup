@@ -25,9 +25,6 @@ tools/qualification/
 tools/tokenhub_key.txt
 营业执照*
 
-# 跨设备交接包（含内网拓扑，只在设备本地传递，绝不入库）
-handoff/
-
 # 模拟器联调后端地址（Tailscale 内网 IP，只在本地）
 miniprogram/utils/dev-base-url.js
 
@@ -38,9 +35,3 @@ tools/tencent_cloud_email_password.txt
 __pycache__/
 .tmp-diag/
 开发工作流大白话报告.html
-
-# E2E 产物（截图等，本地看）
-tests/e2e-wxa/artifacts/
-
-# 本地三主题截图产物（不进 git）
-.shots/

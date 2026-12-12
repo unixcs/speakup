@@ -11,7 +11,6 @@ const api = require('../../utils/api')
 const session = require('../../utils/session')
 const refUtil = require('../../utils/ref')
 const nav = require('../../utils/nav')
-const theme = require('../../utils/theme')
 
 /**
  * 「已练」集合：完成打卡成功的 story id（PRD §2.4：已练 = 完成打卡，不是 reviewed）。
@@ -70,7 +69,6 @@ function buildCustomSnapshot(title, article) {
 
 Page({
   data: {
-    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     keyword: '',
@@ -96,7 +94,6 @@ Page({
 
   /** 回页刷新已练集合（打卡后返回、别页练完回来都能看到最新状态，同 scenes） */
   onShow() {
-    theme.apply(this) // 主题同步：切换主题后回页即时生效
     // load() 只写 this.data.list；实例属性 this.list 由 load 成功后赋值（审查 S1：
     // 原先零赋值恒 undefined，打卡返回永不刷新）
     if (this._shownOnce && this.list) this.refreshDone()
@@ -143,12 +140,7 @@ Page({
       .then((res) => {
         const list = (res && res[0]) || []
         const refIds = (res && res[1] && res[1].ref_ids) || []
-        // 龙哥 2026-12-11（筛选修复）：类目 id 统一字符串化——服务端返回数字 id，
-        // 而 tapCat 存的是字符串、wxml 选中态用严格相等比较，'3' === 3 恒 false，
-        // 造成「列表筛出来了但按钮不亮」，看起来就像点击无响应。
-        const cats = ((res && res[2] && res[2].categories) || []).map((c) =>
-          Object.assign({}, c, { id: String(c.id) })
-        )
+        const cats = (res && res[2] && res[2].categories) || []
         const rows = (list || []).map((s, idx) => {
           const paragraphs = refUtil.parseJsonArray(s.content)
           const plain = paragraphs.join('').replace(/<[^>]+>/g, '')
@@ -284,9 +276,6 @@ Page({
   submitImport() {
     if (this.data.importBusy) return
     const that = this
-    // 重提先清掉上一轮的报错：旧错误挂在新一次提交上会误导用户，
-    // 也让「等新报错出现」的自动化断言拿到旧消息（M30 时序修复）
-    this.setData({ importError: '' })
     const title = String(this.data.importTitle || '').trim()
     const article = String(this.data.importArticle || '').trim()
     const count = countNonSpace(article)
