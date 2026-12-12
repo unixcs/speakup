@@ -1186,6 +1186,7 @@
       '<div class="page-head"><div><h1>' + esc(cfg.name) + '管理</h1><p>' + esc(cfg.desc) + '</p></div>' +
       '<span class="spacer"></span>' +
       bulkBtn +
+      '<button class="btn" data-action="check-dups" data-key="' + esc(key) + '">🔍 一键检测重复</button>' +
       '<button class="btn" data-action="reload-view">刷新</button>' +
       '<button class="btn primary" data-action="new-item" data-key="' + esc(key) + '">＋ 新建' + esc(cfg.name) + '</button></div>';
 
@@ -1730,6 +1731,46 @@
       payload[f.name] = raw;
     });
     return payload;
+  }
+
+  // ===== 一键检测重复标题（只读，不改数据）=====
+  function showDuplicateModal(key) {
+    var items = state.lists[key] || [];
+    var norm = function (t) { return String(t || '').replace(/\u3000/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); };
+    var groups = {}, order = [], checked = 0;
+    items.forEach(function (it) {
+      if (!enabledOf(it)) return;
+      checked++;
+      var n = norm(it.title);
+      if (!n) return;
+      if (!groups[n]) { groups[n] = { title: String(it.title || '').trim(), rows: [] }; order.push(n); }
+      groups[n].rows.push(it);
+    });
+    var dups = order.map(function (n) { return groups[n]; }).filter(function (g) { return g.rows.length >= 2; });
+    var root = $('#modalRoot');
+    if (!dups.length) {
+      root.innerHTML = '<div class="overlay" data-overlay><div class="modal small" role="dialog">' +
+        '<div class="modal-head"><h3>🔍 重复标题检测</h3><span class="spacer"></span>' +
+        '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
+        '<div class="modal-body"><p>✅ 未发现重复标题<br><span class="muted" style="font-size:12px">已检测 ' + esc(checked) + ' 条（不含已下架），标题均不重复。</span></p></div>' +
+        '<div class="modal-foot"><button class="btn primary" data-action="close-modal">知道了</button></div></div></div>';
+      return;
+    }
+    var total = dups.reduce(function (a, g) { return a + g.rows.length; }, 0);
+    var rows = dups.map(function (g, i) {
+      var lines = g.rows.map(function (r) {
+        return '<tr><td class="mono">' + esc(r.id || '—') + '</td><td>' + esc(truncate(g.title, 46)) + '</td>' +
+          '<td class="nowrap"><span class="pill green">已上架</span></td>' +
+          '<td class="nowrap"><button class="btn sm danger" data-action="dup-delete" data-key="' + esc(key) + '" data-id="' + esc(r.id) + '">下架</button></td></tr>';
+      }).join('');
+      return '<div class="dup-group"><div class="dup-group-head">#' + (i + 1) + ' 「' + esc(truncate(g.title, 40)) + '」<span class="pill red">' + g.rows.length + ' 条重复</span></div>' +
+        '<table class="data dup-tbl"><thead><tr><th>ID</th><th>标题</th><th>状态</th><th>操作</th></tr></thead><tbody>' + lines + '</tbody></table></div>';
+    }).join('');
+    root.innerHTML = '<div class="overlay" data-overlay><div class="modal recog" role="dialog">' +
+      '<div class="modal-head"><h3>🔍 重复标题检测结果</h3><span class="spacer"></span>' +
+      '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<div class="modal-body"><p style="margin:0 0 10px">检测到 <b>' + dups.length + '</b> 组重复，涉及 <b>' + total + '</b> 条。忽略空格与大小写判定；已下架不计入。点「下架」后自动刷新剩余重复。</p>' + rows + '</div>' +
+      '<div class="modal-foot"><button class="btn primary" data-action="close-modal">关闭</button></div></div></div>';
   }
 
   function closeModal() {
@@ -2725,6 +2766,29 @@
       var item = findItem(key, el.getAttribute('data-id'));
       if (item) openResourceForm(key, item);
       else showToast('记录不存在，请刷新', true);
+      return;
+    }
+    if (action === 'check-dups') {
+      showDuplicateModal(el.getAttribute('data-key'));
+      return;
+    }
+    if (action === 'dup-delete') {
+      var dk = el.getAttribute('data-key'), di = el.getAttribute('data-id');
+      var cfg = resourceCfg(dk);
+      var dupItem = (state.lists[dk] || []).filter(function (x) { return String(x.id) === String(di); })[0] || {};
+      var dupLabel = dupItem.title || ('#' + di);
+      confirmDialog({
+        title: '确认下架',
+        message: '确定要下架《' + dupLabel + '》吗？下架后学员端不再展示，本弹窗将自动刷新剩余重复。',
+        confirmText: '确认下架'
+      }).then(function (ok) {
+        if (!ok) { showDuplicateModal(dk); return; }
+        api(cfg.api + '/' + encodeURIComponent(di), { method: 'DELETE' }).then(function () {
+          showToast('已下架：' + dupLabel);
+          state.lists[dk] = (state.lists[dk] || []).filter(function (x) { return String(x.id) !== String(di); });
+          showDuplicateModal(dk);
+        }).catch(function (err) { showToast(err.message || '下架失败', true); });
+      });
       return;
     }
     if (action === 'delete-item') {
