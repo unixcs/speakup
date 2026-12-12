@@ -1061,6 +1061,74 @@
     return out;
   }
 
+  // ===== 题库排序：↑↓ 上移/下移（局部 DOM 交换，不重载页面）=====
+  // 依赖 reorder 接口（见后端 PR）。只排当前视图可见的题目，下架/其他页不参与。
+  async function moveSceneItem(key, id, dir) {
+    if (moveSceneItem._busy) return;
+    var items = state.lists[key] || [];
+    var ids = items.filter(function (x) { return x.id; }).map(function (x) { return x.id; });
+    var pos = -1;
+    for (var i = 0; i < ids.length; i++) { if (String(ids[i]) === String(id)) { pos = i; break; } }
+    var target = pos + dir;
+    if (pos < 0 || target < 0 || target >= ids.length) {
+      showToast(dir < 0 ? '已经是第一条' : '已经是最后一条', true);
+      return;
+    }
+    var a = ids[pos], b = ids[target];
+    var nextIds = ids.slice();
+    var tmp = nextIds[pos]; nextIds[pos] = nextIds[target]; nextIds[target] = tmp;
+    moveSceneItem._busy = true;
+    try {
+      var body;
+      if (key === 'stories') {
+        body = { ids: nextIds };
+      } else {
+        var group = null;
+        for (var gi = 0; gi < SCENE_GROUPS.length; gi++) {
+          if (SCENE_GROUPS[gi].key === key) { group = SCENE_GROUPS[gi]; break; }
+        }
+        body = { category: group ? group.category : '', ids: nextIds };
+      }
+      await api((key === 'stories' ? '/admin/api/stories/reorder' : '/admin/api/scenes/reorder'), { method: 'POST', body: body });
+      var itemPos = -1, itemTarget = -1;
+      for (var m = 0; m < items.length; m++) {
+        if (!items[m].id) continue;
+        if (String(items[m].id) === String(a)) itemPos = m;
+        if (String(items[m].id) === String(b)) itemTarget = m;
+      }
+      var movedTitle = itemPos >= 0 ? String(items[itemPos].title || '') : '';
+      if (itemPos >= 0 && itemTarget >= 0) {
+        var swapped = items[itemPos]; items[itemPos] = items[itemTarget]; items[itemTarget] = swapped;
+      }
+      var tbody = document.getElementById('resourceBody');
+      var rowA = null, rowB = null;
+      if (tbody) {
+        var movers = tbody.querySelectorAll('[data-action="move-up"]');
+        for (var j = 0; j < movers.length; j++) {
+          var mid = String(movers[j].getAttribute('data-id'));
+          var row = movers[j].closest ? movers[j].closest('tr') : null;
+          if (mid === String(a)) rowA = row;
+          if (mid === String(b)) rowB = row;
+        }
+        if (rowA && rowB && rowA !== rowB && rowA.parentNode === rowB.parentNode) {
+          if (dir < 0) tbody.insertBefore(rowA, rowB);
+          else tbody.insertBefore(rowB, rowA);
+          [rowA, rowB].forEach(function (r) {
+            r.classList.remove('row-moved');
+            void r.offsetWidth;
+            r.classList.add('row-moved');
+            setTimeout(function () { r.classList.remove('row-moved'); }, 1300);
+          });
+        }
+      }
+      showToast((dir < 0 ? '已上移：' : '已下移：') + truncate(movedTitle, 16) + ' · 小程序约 1 分钟后生效');
+    } catch (err) {
+      showToast(err.message || '排序失败', true);
+    } finally {
+      moveSceneItem._busy = false;
+    }
+  }
+
   function sceneRowHTML(cfg, key, it) {
     var enabled = enabledOf(it);
     var cells = cfg.columns.map(function (c) {
@@ -1075,6 +1143,8 @@
       '<span class="track"></span><span class="sw-label">' + (enabled ? '启用' : '已下架') + '</span></label>' +
       (hasDraft ? '<div class="pill blue" style="margin-top:4px">有草稿</div>' : '') + '</td>' +
       '<td class="actions"><div class="cell-actions">' +
+      '<button class="btn sm" data-action="move-up" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '" title="上移">↑</button>' +
+      '<button class="btn sm" data-action="move-down" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '" title="下移">↓</button>' +
       '<button class="btn sm" data-action="edit-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">编辑</button>' +
       '<button class="btn sm" data-action="copy-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">复制</button>' +
       (hasDraft ? '<button class="btn sm primary" data-action="draft-view" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">草稿</button>' : '') +
@@ -1186,6 +1256,7 @@
       '<div class="page-head"><div><h1>' + esc(cfg.name) + '管理</h1><p>' + esc(cfg.desc) + '</p></div>' +
       '<span class="spacer"></span>' +
       bulkBtn +
+      '<button class="btn" data-action="check-dups" data-key="' + esc(key) + '">🔍 一键检测重复</button>' +
       '<button class="btn" data-action="reload-view">刷新</button>' +
       '<button class="btn primary" data-action="new-item" data-key="' + esc(key) + '">＋ 新建' + esc(cfg.name) + '</button></div>';
 
@@ -1295,6 +1366,58 @@
     scenes: { name: '场景', line: '标题 | 场景描述 | 开场白', cols: ['title', 'description', 'opener'], needCat: 'scene', catLabel: '所属板块小类目' },
     stories: { name: '复述总结', block: '每题之间空一行；第一行 = 标题，其余行 = 正文', needCat: 'story', catLabel: '小类目' }
   };
+
+  // ===== 粘贴文本严格格式校验（按板块白名单，防止跨板块字段错配）=====
+  // 从文本中提取形如「标题：」「正文：」「标签：」的字段标签并归一化；
+  // 与当前板块 BULK_RULES 允许的字段比对，出现外来字段即拒绝解析。
+  var FIELD_ALIASES = {
+    '标题': 'title', '题目标题': 'title',
+    '标签': 'tags', '标签1': 'tags',
+    '正文': 'body', '内容': 'body',
+    '方向提示': 'hint', '提示': 'hint',
+    '场景描述': 'description',
+    '开场白': 'opener', '面试官问': 'opener', '对方问': 'opener'
+  };
+  var FIELD_LABELS = {
+    title: '标题', tags: '标签', body: '正文', hint: '方向提示',
+    description: '场景描述', opener: '开场白'
+  };
+  function detectForeignFields(text, table) {
+    var rule = BULK_RULES[table];
+    if (!rule) return [];
+    var allowed = {};
+    rule.cols.forEach(function (c) { allowed[c] = true; });
+    var labels = {}, seen = {};
+    var re = /^\s*([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9 ]{0,11})\s*[:：]/;
+    String(text || '').split(/\n/).forEach(function (line) {
+      line.split(/[|｜]/).forEach(function (seg) {
+        var m = String(seg).match(re);
+        if (!m) return;
+        var raw = m[1].replace(/\s+/g, '').replace(/[1-9１-９]$/, '');
+        var field = FIELD_ALIASES[raw];
+        if (!field) return;             // 未知标签交给原解析器，不误伤
+        if (allowed[field]) return;     // 合法字段
+        if (!seen[raw]) { seen[raw] = true; labels[raw] = FIELD_LABELS[field]; }
+      });
+    });
+    return Object.keys(labels).map(function (raw) {
+      return { label: raw, standard: labels[raw] };
+    });
+  }
+  function formatErrorHTML(foreign, table) {
+    var rule = BULK_RULES[table];
+    var want = rule.cols.map(function (c) { return FIELD_LABELS[c] || c; }).join(' / ');
+    var sample = (rule.line || rule.block || ('标题 | ' + rule.cols.slice(1).join(' | ')));
+    return '<div class="format-err-box">' +
+      '<b>⚠ 格式不符，已拒绝识别</b>' +
+      '<div class="fe-line">检测到字段 <span class="bad-miss">' +
+      esc(foreign.map(function (f) { return f.label; }).join('、')) + '</span>，' +
+      '不属于当前「' + esc(rule.name) + '」，识别会造成字段错配或内容丢失。</div>' +
+      '<div class="fe-line">本板块正确格式：<b>' + esc(want) + '</b></div>' +
+      '<div class="fe-sample">正确示例：\n' + esc(sample) + '</div>' +
+      '<div class="fe-line muted">如需识别其他板块的题目，请先切换到对应板块。原文已保留在下方输入框，改好后重新点「解析预览」。</div>' +
+      '</div>';
+  }
 
   function bulkParsePaste(table, text) {
     var rows = [];
@@ -1447,8 +1570,20 @@
     }
 
     $('#bulkParseBtn').addEventListener('click', function () {
+      var text = $('#bulkPaste').value;
+      var foreign = detectForeignFields(text, table);
+      var oldErr = document.getElementById('bulkFormatErr');
+      if (oldErr) oldErr.remove();
+      if (foreign.length) {
+        var box = document.createElement('div');
+        box.id = 'bulkFormatErr';
+        box.innerHTML = formatErrorHTML(foreign, table);
+        var body = $('#bulkPasteWrap');
+        body.insertBefore(box, body.firstChild);
+        return;
+      }
       try {
-        renderPreview(bulkParsePaste(table, $('#bulkPaste').value));
+        renderPreview(bulkParsePaste(table, text));
       } catch (err) {
         fail('解析失败：' + err.message);
       }
@@ -1730,6 +1865,46 @@
       payload[f.name] = raw;
     });
     return payload;
+  }
+
+  // ===== 一键检测重复标题（只读，不改数据）=====
+  function showDuplicateModal(key) {
+    var items = state.lists[key] || [];
+    var norm = function (t) { return String(t || '').replace(/\u3000/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); };
+    var groups = {}, order = [], checked = 0;
+    items.forEach(function (it) {
+      if (!enabledOf(it)) return;
+      checked++;
+      var n = norm(it.title);
+      if (!n) return;
+      if (!groups[n]) { groups[n] = { title: String(it.title || '').trim(), rows: [] }; order.push(n); }
+      groups[n].rows.push(it);
+    });
+    var dups = order.map(function (n) { return groups[n]; }).filter(function (g) { return g.rows.length >= 2; });
+    var root = $('#modalRoot');
+    if (!dups.length) {
+      root.innerHTML = '<div class="overlay" data-overlay><div class="modal small" role="dialog">' +
+        '<div class="modal-head"><h3>🔍 重复标题检测</h3><span class="spacer"></span>' +
+        '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
+        '<div class="modal-body"><p>✅ 未发现重复标题<br><span class="muted" style="font-size:12px">已检测 ' + esc(checked) + ' 条（不含已下架），标题均不重复。</span></p></div>' +
+        '<div class="modal-foot"><button class="btn primary" data-action="close-modal">知道了</button></div></div></div>';
+      return;
+    }
+    var total = dups.reduce(function (a, g) { return a + g.rows.length; }, 0);
+    var rows = dups.map(function (g, i) {
+      var lines = g.rows.map(function (r) {
+        return '<tr><td class="mono">' + esc(r.id || '—') + '</td><td>' + esc(truncate(g.title, 46)) + '</td>' +
+          '<td class="nowrap"><span class="pill green">已上架</span></td>' +
+          '<td class="nowrap"><button class="btn sm danger" data-action="dup-delete" data-key="' + esc(key) + '" data-id="' + esc(r.id) + '">下架</button></td></tr>';
+      }).join('');
+      return '<div class="dup-group"><div class="dup-group-head">#' + (i + 1) + ' 「' + esc(truncate(g.title, 40)) + '」<span class="pill red">' + g.rows.length + ' 条重复</span></div>' +
+        '<table class="data dup-tbl"><thead><tr><th>ID</th><th>标题</th><th>状态</th><th>操作</th></tr></thead><tbody>' + lines + '</tbody></table></div>';
+    }).join('');
+    root.innerHTML = '<div class="overlay" data-overlay><div class="modal recog" role="dialog">' +
+      '<div class="modal-head"><h3>🔍 重复标题检测结果</h3><span class="spacer"></span>' +
+      '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<div class="modal-body"><p style="margin:0 0 10px">检测到 <b>' + dups.length + '</b> 组重复，涉及 <b>' + total + '</b> 条。忽略空格与大小写判定；已下架不计入。点「下架」后自动刷新剩余重复。</p>' + rows + '</div>' +
+      '<div class="modal-foot"><button class="btn primary" data-action="close-modal">关闭</button></div></div></div>';
   }
 
   function closeModal() {
@@ -2725,6 +2900,33 @@
       var item = findItem(key, el.getAttribute('data-id'));
       if (item) openResourceForm(key, item);
       else showToast('记录不存在，请刷新', true);
+      return;
+    }
+    if (action === 'check-dups') {
+      showDuplicateModal(el.getAttribute('data-key'));
+      return;
+    }
+    if (action === 'dup-delete') {
+      var dk = el.getAttribute('data-key'), di = el.getAttribute('data-id');
+      var cfg = resourceCfg(dk);
+      var dupItem = (state.lists[dk] || []).filter(function (x) { return String(x.id) === String(di); })[0] || {};
+      var dupLabel = dupItem.title || ('#' + di);
+      confirmDialog({
+        title: '确认下架',
+        message: '确定要下架《' + dupLabel + '》吗？下架后学员端不再展示，本弹窗将自动刷新剩余重复。',
+        confirmText: '确认下架'
+      }).then(function (ok) {
+        if (!ok) { showDuplicateModal(dk); return; }
+        api(cfg.api + '/' + encodeURIComponent(di), { method: 'DELETE' }).then(function () {
+          showToast('已下架：' + dupLabel);
+          state.lists[dk] = (state.lists[dk] || []).filter(function (x) { return String(x.id) !== String(di); });
+          showDuplicateModal(dk);
+        }).catch(function (err) { showToast(err.message || '下架失败', true); });
+      });
+      return;
+    }
+    if (action === 'move-up' || action === 'move-down') {
+      moveSceneItem(el.getAttribute('data-key'), el.getAttribute('data-id'), action === 'move-up' ? -1 : 1);
       return;
     }
     if (action === 'delete-item') {

@@ -791,3 +791,28 @@ tr.group-row > td .muted { font-weight: 400; margin-left: 6px; }
 .picker-item .muted { font-size: 11.5px; margin-left: auto; white-space: nowrap; }
 .picker-empty { padding: 10px; font-size: 12.5px; }
 .list-filter .select { min-width: 110px; }
+
+/* ===== 一键检测重复弹窗 ===== */
+.modal.recog { max-width: 980px; max-height: 94vh; }
+.modal.recog .modal-body { padding: 14px 16px 10px; }
+.dup-group { margin-bottom: 16px; }
+.dup-group-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+.dup-tbl { width: 100%; }
+.dup-tbl th, .dup-tbl td { padding: 6px 8px; }
+
+/* ===== 粘贴文本严格格式校验：错误提示块 ===== */
+.format-err-box { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--danger); border-left: 4px solid var(--danger); background: var(--danger-soft); border-radius: 8px; font-size: 13px; line-height: 1.7; }
+.format-err-box > b { display: block; color: var(--danger); font-size: 14px; margin-bottom: 4px; }
+.format-err-box .fe-line { color: var(--ink-2); }
+.format-err-box .fe-line.muted { color: var(--muted-fg); font-size: 12px; margin-top: 6px; }
+.format-err-box .bad-miss { color: var(--danger); font-weight: 700; }
+.format-err-box .fe-sample { white-space: pre-line; margin-top: 8px; padding: 8px 10px; background: var(--orange-soft); border-radius: 6px; }
+
+/* ===== 题库排序：上移/下移后的行高亮 ===== */
+@keyframes rowMoveFlash {
+  0%   { background: var(--green-soft); box-shadow: inset 3px 0 var(--primary); }
+  100% { background: transparent; box-shadow: inset 3px 0 transparent; }
+}
+table.data tbody tr.row-moved { animation: rowMoveFlash 1.3s ease-out; }
+table.data tbody tr.row-moved .btn.sm[data-action="move-up"],
+table.data tbody tr.row-moved .btn.sm[data-action="move-down"] { border-color: var(--primary); color: var(--primary); }
