@@ -1297,6 +1297,58 @@
     stories: { name: '复述总结', block: '每题之间空一行；第一行 = 标题，其余行 = 正文', needCat: 'story', catLabel: '小类目' }
   };
 
+  // ===== 粘贴文本严格格式校验（按板块白名单，防止跨板块字段错配）=====
+  // 从文本中提取形如「标题：」「正文：」「标签：」的字段标签并归一化；
+  // 与当前板块 BULK_RULES 允许的字段比对，出现外来字段即拒绝解析。
+  var FIELD_ALIASES = {
+    '标题': 'title', '题目标题': 'title',
+    '标签': 'tags', '标签1': 'tags',
+    '正文': 'body', '内容': 'body',
+    '方向提示': 'hint', '提示': 'hint',
+    '场景描述': 'description',
+    '开场白': 'opener', '面试官问': 'opener', '对方问': 'opener'
+  };
+  var FIELD_LABELS = {
+    title: '标题', tags: '标签', body: '正文', hint: '方向提示',
+    description: '场景描述', opener: '开场白'
+  };
+  function detectForeignFields(text, table) {
+    var rule = BULK_RULES[table];
+    if (!rule) return [];
+    var allowed = {};
+    rule.cols.forEach(function (c) { allowed[c] = true; });
+    var labels = {}, seen = {};
+    var re = /^\s*([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9 ]{0,11})\s*[:：]/;
+    String(text || '').split(/\n/).forEach(function (line) {
+      line.split(/[|｜]/).forEach(function (seg) {
+        var m = String(seg).match(re);
+        if (!m) return;
+        var raw = m[1].replace(/\s+/g, '').replace(/[1-9１-９]$/, '');
+        var field = FIELD_ALIASES[raw];
+        if (!field) return;             // 未知标签交给原解析器，不误伤
+        if (allowed[field]) return;     // 合法字段
+        if (!seen[raw]) { seen[raw] = true; labels[raw] = FIELD_LABELS[field]; }
+      });
+    });
+    return Object.keys(labels).map(function (raw) {
+      return { label: raw, standard: labels[raw] };
+    });
+  }
+  function formatErrorHTML(foreign, table) {
+    var rule = BULK_RULES[table];
+    var want = rule.cols.map(function (c) { return FIELD_LABELS[c] || c; }).join(' / ');
+    var sample = (rule.line || rule.block || ('标题 | ' + rule.cols.slice(1).join(' | ')));
+    return '<div class="format-err-box">' +
+      '<b>⚠ 格式不符，已拒绝识别</b>' +
+      '<div class="fe-line">检测到字段 <span class="bad-miss">' +
+      esc(foreign.map(function (f) { return f.label; }).join('、')) + '</span>，' +
+      '不属于当前「' + esc(rule.name) + '」，识别会造成字段错配或内容丢失。</div>' +
+      '<div class="fe-line">本板块正确格式：<b>' + esc(want) + '</b></div>' +
+      '<div class="fe-sample">正确示例：\n' + esc(sample) + '</div>' +
+      '<div class="fe-line muted">如需识别其他板块的题目，请先切换到对应板块。原文已保留在下方输入框，改好后重新点「解析预览」。</div>' +
+      '</div>';
+  }
+
   function bulkParsePaste(table, text) {
     var rows = [];
     if (table === 'stories') {
@@ -1448,8 +1500,20 @@
     }
 
     $('#bulkParseBtn').addEventListener('click', function () {
+      var text = $('#bulkPaste').value;
+      var foreign = detectForeignFields(text, table);
+      var oldErr = document.getElementById('bulkFormatErr');
+      if (oldErr) oldErr.remove();
+      if (foreign.length) {
+        var box = document.createElement('div');
+        box.id = 'bulkFormatErr';
+        box.innerHTML = formatErrorHTML(foreign, table);
+        var body = $('#bulkPasteWrap');
+        body.insertBefore(box, body.firstChild);
+        return;
+      }
       try {
-        renderPreview(bulkParsePaste(table, $('#bulkPaste').value));
+        renderPreview(bulkParsePaste(table, text));
       } catch (err) {
         fail('解析失败：' + err.message);
       }
