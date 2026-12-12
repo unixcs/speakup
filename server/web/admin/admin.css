@@ -807,3 +807,12 @@ tr.group-row > td .muted { font-weight: 400; margin-left: 6px; }
 .format-err-box .fe-line.muted { color: var(--muted-fg); font-size: 12px; margin-top: 6px; }
 .format-err-box .bad-miss { color: var(--danger); font-weight: 700; }
 .format-err-box .fe-sample { white-space: pre-line; margin-top: 8px; padding: 8px 10px; background: var(--orange-soft); border-radius: 6px; }
+
+/* ===== 题库排序：上移/下移后的行高亮 ===== */
+@keyframes rowMoveFlash {
+  0%   { background: var(--green-soft); box-shadow: inset 3px 0 var(--primary); }
+  100% { background: transparent; box-shadow: inset 3px 0 transparent; }
+}
+table.data tbody tr.row-moved { animation: rowMoveFlash 1.3s ease-out; }
+table.data tbody tr.row-moved .btn.sm[data-action="move-up"],
+table.data tbody tr.row-moved .btn.sm[data-action="move-down"] { border-color: var(--primary); color: var(--primary); }

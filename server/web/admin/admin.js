@@ -1061,6 +1061,74 @@
     return out;
   }
 
+  // ===== 题库排序：↑↓ 上移/下移（局部 DOM 交换，不重载页面）=====
+  // 依赖 reorder 接口（见后端 PR）。只排当前视图可见的题目，下架/其他页不参与。
+  async function moveSceneItem(key, id, dir) {
+    if (moveSceneItem._busy) return;
+    var items = state.lists[key] || [];
+    var ids = items.filter(function (x) { return x.id; }).map(function (x) { return x.id; });
+    var pos = -1;
+    for (var i = 0; i < ids.length; i++) { if (String(ids[i]) === String(id)) { pos = i; break; } }
+    var target = pos + dir;
+    if (pos < 0 || target < 0 || target >= ids.length) {
+      showToast(dir < 0 ? '已经是第一条' : '已经是最后一条', true);
+      return;
+    }
+    var a = ids[pos], b = ids[target];
+    var nextIds = ids.slice();
+    var tmp = nextIds[pos]; nextIds[pos] = nextIds[target]; nextIds[target] = tmp;
+    moveSceneItem._busy = true;
+    try {
+      var body;
+      if (key === 'stories') {
+        body = { ids: nextIds };
+      } else {
+        var group = null;
+        for (var gi = 0; gi < SCENE_GROUPS.length; gi++) {
+          if (SCENE_GROUPS[gi].key === key) { group = SCENE_GROUPS[gi]; break; }
+        }
+        body = { category: group ? group.category : '', ids: nextIds };
+      }
+      await api((key === 'stories' ? '/admin/api/stories/reorder' : '/admin/api/scenes/reorder'), { method: 'POST', body: body });
+      var itemPos = -1, itemTarget = -1;
+      for (var m = 0; m < items.length; m++) {
+        if (!items[m].id) continue;
+        if (String(items[m].id) === String(a)) itemPos = m;
+        if (String(items[m].id) === String(b)) itemTarget = m;
+      }
+      var movedTitle = itemPos >= 0 ? String(items[itemPos].title || '') : '';
+      if (itemPos >= 0 && itemTarget >= 0) {
+        var swapped = items[itemPos]; items[itemPos] = items[itemTarget]; items[itemTarget] = swapped;
+      }
+      var tbody = document.getElementById('resourceBody');
+      var rowA = null, rowB = null;
+      if (tbody) {
+        var movers = tbody.querySelectorAll('[data-action="move-up"]');
+        for (var j = 0; j < movers.length; j++) {
+          var mid = String(movers[j].getAttribute('data-id'));
+          var row = movers[j].closest ? movers[j].closest('tr') : null;
+          if (mid === String(a)) rowA = row;
+          if (mid === String(b)) rowB = row;
+        }
+        if (rowA && rowB && rowA !== rowB && rowA.parentNode === rowB.parentNode) {
+          if (dir < 0) tbody.insertBefore(rowA, rowB);
+          else tbody.insertBefore(rowB, rowA);
+          [rowA, rowB].forEach(function (r) {
+            r.classList.remove('row-moved');
+            void r.offsetWidth;
+            r.classList.add('row-moved');
+            setTimeout(function () { r.classList.remove('row-moved'); }, 1300);
+          });
+        }
+      }
+      showToast((dir < 0 ? '已上移：' : '已下移：') + truncate(movedTitle, 16) + ' · 小程序约 1 分钟后生效');
+    } catch (err) {
+      showToast(err.message || '排序失败', true);
+    } finally {
+      moveSceneItem._busy = false;
+    }
+  }
+
   function sceneRowHTML(cfg, key, it) {
     var enabled = enabledOf(it);
     var cells = cfg.columns.map(function (c) {
@@ -1075,6 +1143,8 @@
       '<span class="track"></span><span class="sw-label">' + (enabled ? '启用' : '已下架') + '</span></label>' +
       (hasDraft ? '<div class="pill blue" style="margin-top:4px">有草稿</div>' : '') + '</td>' +
       '<td class="actions"><div class="cell-actions">' +
+      '<button class="btn sm" data-action="move-up" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '" title="上移">↑</button>' +
+      '<button class="btn sm" data-action="move-down" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '" title="下移">↓</button>' +
       '<button class="btn sm" data-action="edit-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">编辑</button>' +
       '<button class="btn sm" data-action="copy-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">复制</button>' +
       (hasDraft ? '<button class="btn sm primary" data-action="draft-view" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">草稿</button>' : '') +
@@ -2853,6 +2923,10 @@
           showDuplicateModal(dk);
         }).catch(function (err) { showToast(err.message || '下架失败', true); });
       });
+      return;
+    }
+    if (action === 'move-up' || action === 'move-down') {
+      moveSceneItem(el.getAttribute('data-key'), el.getAttribute('data-id'), action === 'move-up' ? -1 : 1);
       return;
     }
     if (action === 'delete-item') {
