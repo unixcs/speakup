@@ -7,7 +7,8 @@ name: e2e-wxa
 on:
   push:
     branches: [master, 'feat/**']
-    paths: ['miniprogram/**', 'tests/e2e-wxa/**', '.github/workflows/e2e.yml']
+    tags: ['v*']
+  # 不设 paths：避免 tag push 被过滤挡住（upload job 静默失效的坑）；E2E 每次 push 都跑，防回归
   workflow_dispatch:
 
 jobs:
@@ -47,29 +48,27 @@ jobs:
           path: tests/e2e-wxa/artifacts/
           if-no-files-found: ignore
 
-# ---------------------------------------------------------------------
-# 方案三 upload job（占位）：主人从 MP 后台下载上传密钥 + 关 IP 白名单后启用。
-# 红线：密钥只进 GitHub Secrets（MINI_PRIVATE_KEY / MINI_APPID），日志严禁回显；
-#       miniprogram-ci 钉版本；上传 desc 带提交号便于审计。
-#
-#   upload:
-#     if: startsWith(github.ref, 'refs/tags/v')
-#     runs-on: ubuntu-latest
-#     steps:
-#       - uses: actions/checkout@v4
-#       - uses: actions/setup-node@v4
-#         with: { node-version: '22' }
-#       - name: 写入上传密钥（不回显）
-#         run: echo "${{ secrets.MINI_PRIVATE_KEY }}" > /tmp/private.key
-#       - name: 上传体验版
-#         run: |
-#           npx --yes miniprogram-ci@latest upload \
-#             --pp ./miniprogram \
-#             --pkp /tmp/private.key \
-#             --appid ${{ secrets.MINI_APPID }} \
-#             --uv "${GITHUB_REF_NAME#v}" \
-#             --ud "actions ${{ github.sha }}" \
-#             --robot 1
-#       - name: 清理密钥
-#         if: always()
-#         run: shred -u /tmp/private.key
+  # 方案三 upload job：tag → miniprogram-ci 上传体验版（先 E2E 后上传）
+  upload:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 写入上传密钥（不回显）
+        run: echo "${{ secrets.MINI_PRIVATE_KEY }}" > /tmp/private.key
+      - name: 上传体验版
+        run: |
+          npx --yes miniprogram-ci@latest upload \
+            --pp ./miniprogram \
+            --pkp /tmp/private.key \
+            --appid ${{ secrets.MINI_APPID }} \
+            --uv "${GITHUB_REF_NAME#v}" \
+            --ud "actions ${{ github.sha }}" \
+            --robot 1
+      - name: 清理密钥
+        if: always()
+        run: shred -u /tmp/private.key
