@@ -11,13 +11,13 @@
   width: 128rpx;
   height: 128rpx;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--card-glass);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 52rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .user-main { flex: 1; min-width: 0; }
@@ -28,7 +28,7 @@
   gap: 12rpx;
   font-size: 38rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .edit-ico {
@@ -39,7 +39,7 @@
 .user-sub {
   margin-top: 8rpx;
   font-size: 25rpx;
-  color: rgba(23, 46, 37, 0.66);
+  color: var(--muted);
 }
 
 /* 额度卡 */
@@ -92,7 +92,7 @@
 .metric-num {
   font-size: 58rpx;
   font-weight: 800;
-  color: var(--green);
+  color: var(--green-text);
   line-height: 1.1;
 }
 
@@ -116,7 +116,7 @@
   align-items: center;
   gap: 20rpx;
   padding: 26rpx 30rpx;
-  background: #E0EEE7;
+  background: var(--mint-2);
 }
 
 .gate-soft-main { flex: 1; min-width: 0; }
@@ -124,14 +124,14 @@
 .gate-soft-title {
   font-size: 29rpx;
   font-weight: 800;
-  color: #245848;
+  color: var(--green-deep);
 }
 
 .gate-soft-desc {
   margin-top: 8rpx;
   font-size: 24rpx;
   line-height: 1.6;
-  color: #245848;
+  color: var(--green-deep);
 }
 
 .gate-soft-btn {
@@ -141,7 +141,7 @@
 
 /* 会员徽章：用户卡里的到期时间行（quota.member_until，预留累加取最新值） */
 .member-badge {
-  color: #245848;
+  color: var(--green-deep);
   font-weight: 600;
 }
 
@@ -151,7 +151,7 @@
   gap: 12rpx;
   padding: 8rpx 0;
   font-size: 26rpx;
-  color: #3A4C43;
+  color: var(--ink);
 }
 
 .rule-dot { color: var(--orange); font-weight: 800; }
@@ -171,7 +171,7 @@
 .remind-title {
   font-size: 30rpx;
   font-weight: 700;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .remind-desc {
@@ -225,7 +225,7 @@ button.set-btn {
 .set-title {
   font-size: 30rpx;
   font-weight: 700;
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .set-desc {
@@ -236,7 +236,7 @@ button.set-btn {
 
 .set-arrow {
   font-size: 32rpx;
-  color: rgba(57, 125, 100, 0.3);
+  color: var(--green-line);
 }
 
 .foot {
@@ -246,7 +246,43 @@ button.set-btn {
   color: var(--muted);
 }
 
-.foot-sub { margin-top: 8rpx; font-size: 21rpx; color: rgba(82, 101, 91, 0.8); }
+.foot-sub { margin-top: 8rpx; font-size: 21rpx; color: var(--muted); }
+
+/* 页脚合规入口（2026-12-11 UI 美化 v4）：隐私说明 / 意见反馈 永久可达。
+   降为页脚小字，但触控区仍 ≥88rpx 高（可点区域用 padding 撑开，不靠小字本身点）。 */
+.foot-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+}
+
+.foot-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88rpx;
+  padding: 0 18rpx;
+  font-size: 24rpx;
+  color: var(--muted);
+  line-height: 1;
+}
+
+button.foot-link {
+  margin: 0;
+  background: transparent;
+  border-radius: 0;
+  font-weight: normal;
+}
+
+button.foot-link::after {
+  border: none;
+}
+
+.foot-sep {
+  font-size: 24rpx;
+  color: var(--muted);
+}
 
 /* ---------- 激活与兑换弹窗（需求 2：居中精简弹窗） ---------- */
 .redeem-mask {
@@ -302,7 +338,7 @@ button.set-btn {
   box-sizing: border-box;
   border: 3rpx solid var(--green);
   border-radius: 16rpx;
-  background: #F3FAF6;
+  background: var(--mint-2);
 }
 
 .redeem-key {
@@ -320,7 +356,7 @@ button.set-btn {
 }
 
 .redeem-ph {
-  color: #8B9791;
+  color: var(--muted);
 }
 
 .redeem-cta {
@@ -330,7 +366,7 @@ button.set-btn {
 .redeem-err {
   margin-top: 14rpx;
   font-size: 24rpx;
-  color: var(--danger, #c25b4e);
+  color: var(--danger);
   text-align: center;
 }
 
@@ -375,5 +411,65 @@ button.set-btn {
 
 /* 需求 1：票券图标红色底（沿用现有图标底样式口径） */
 .set-icon.ticket {
-  background: #fdeeee;
+  background: var(--danger-soft);
+}
+
+/* ---------- 外观：主题切换器（2026-12-11 v4 · P3） ---------- */
+.theme-picker {
+  display: flex;
+  gap: 18rpx;
+  padding: 24rpx 20rpx;
+}
+
+.theme-opt {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 20rpx 12rpx 18rpx;
+  border-radius: 20rpx;
+  background: var(--mint-2);
+  border: 2rpx solid transparent;
+  text-align: center;
+  position: relative;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.theme-opt-on {
+  border-color: var(--green-text);
+  background: var(--green-soft);
+}
+
+.theme-sw {
+  display: flex;
+  justify-content: center;
+  gap: 6rpx;
+}
+
+.theme-dot {
+  width: 26rpx;
+  height: 26rpx;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1rpx var(--line);
+}
+
+.theme-name {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.theme-desc {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: var(--muted);
+}
+
+.theme-check {
+  position: absolute;
+  top: 8rpx;
+  right: 12rpx;
+  font-size: 22rpx;
+  font-weight: 800;
+  color: var(--green-text);
 }

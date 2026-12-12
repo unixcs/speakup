@@ -30,6 +30,9 @@ type gateView struct {
 	// 任务A 审核联动：review_mode 或后台关「会员入口显示」时为 true，
 	// 小程序据此隐藏所有会员/付费相关 UI。服务端放行逻辑不变（gateLocked 不读它）。
 	MemberUIVisible bool `json:"member_ui_visible"`
+	// AuditUI（2026-12-11 UI 美化 v4）：小程序「我的」页诊断类模块显示开关。
+	// 默认 false=干净版 UI；提审前后台打开，过审后关。合规项不受影响。
+	AuditUI bool `json:"audit_ui"`
 }
 
 func isActivated(memberUntil, today string) bool {
@@ -102,6 +105,7 @@ func (s *Server) handleGate(w http.ResponseWriter, r *http.Request, u *store.Use
 		FreeTrialLeft:   clampTrialLeft(used, freeTotal),
 		MemberUntil:     u.MemberUntil,
 		MemberUIVisible: settings.MemberUIVisible(),
+		AuditUI:         settings.AuditUI(),
 	})
 }
 
@@ -113,6 +117,8 @@ type adminSettingsView struct {
 	ReviewMode      bool `json:"review_mode"`
 	FreeTrialTotal  int  `json:"free_trial_total"`
 	MemberUIVisible bool `json:"member_ui_visible"`
+	// AuditUI：「我的」页诊断类模块显示开关（2026-12-11）
+	AuditUI bool `json:"audit_ui"`
 	// 练习报告展示开关（后台「练习报告设置」面板）
 	ReportShowPraise      bool `json:"report_show_praise"`
 	ReportShowImprovement bool `json:"report_show_improvement"`
@@ -127,6 +133,7 @@ func (s *Server) handleAdminSettingsGet(w http.ResponseWriter, r *http.Request) 
 		ReviewMode:            settings.ReviewMode(),
 		FreeTrialTotal:        settings.FreeTrialTotal(),
 		MemberUIVisible:       settings.MemberUIVisible(),
+		AuditUI:               settings.AuditUI(),
 		ReportShowPraise:      settings.ReportShowPraise(),
 		ReportShowImprovement: settings.ReportShowImprovement(),
 		ReportShowQuote:       settings.ReportShowQuote(),
@@ -144,6 +151,7 @@ type adminSettingsReq struct {
 	ReviewMode            *bool `json:"review_mode"`
 	FreeTrialTotal        *int  `json:"free_trial_total"`
 	MemberUIVisible       *bool `json:"member_ui_visible"`
+	AuditUI               *bool `json:"audit_ui"`
 	ReportShowPraise      *bool `json:"report_show_praise"`
 	ReportShowImprovement *bool `json:"report_show_improvement"`
 	ReportShowQuote       *bool `json:"report_show_quote"`
@@ -186,6 +194,12 @@ func (s *Server) handleAdminSettingsPut(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	if req.AuditUI != nil {
+		if err := settings.Set(s.db, settings.KeyAuditUI, boolStr(*req.AuditUI)); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+	}
 	for _, pair := range []struct {
 		dst *bool
 		key string
@@ -208,6 +222,7 @@ func (s *Server) handleAdminSettingsPut(w http.ResponseWriter, r *http.Request) 
 		ReviewMode:            settings.ReviewMode(),
 		FreeTrialTotal:        settings.FreeTrialTotal(),
 		MemberUIVisible:       settings.MemberUIVisible(),
+		AuditUI:               settings.AuditUI(),
 		ReportShowPraise:      settings.ReportShowPraise(),
 		ReportShowImprovement: settings.ReportShowImprovement(),
 		ReportShowQuote:       settings.ReportShowQuote(),

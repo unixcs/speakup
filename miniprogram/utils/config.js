@@ -9,7 +9,7 @@ module.exports = {
 
   APP_NAME: '九言表达训练',
   // 「我的」页版本号兜底：体验版/正式版优先取 wx.getAccountInfoSync 的真实版本，取不到才用这里
-  APP_VERSION: 'v0.2.11',
+  APP_VERSION: 'v0.2.13',
   PLAN_TOTAL_DAYS: 21,
 
   // 免费用户总额度 / 会员每日额度（服务端是唯一真相，这里只用于进度条分母展示）

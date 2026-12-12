@@ -41,3 +41,6 @@ __pycache__/
 
 # E2E 产物（截图等，本地看）
 tests/e2e-wxa/artifacts/
+
+# 本地三主题截图产物（不进 git）
+.shots/

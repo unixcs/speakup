@@ -13,11 +13,13 @@ const ref = require('../../utils/ref')
 const copy = require('../../utils/copy')
 const nav = require('../../utils/nav')
 const recorder = require('../../utils/recorder')
+const theme = require('../../utils/theme')
 
 const TOPIC_COUNTDOWN = 60 // 2026-12-07 拍板：随机话题准备 60 秒
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     module: 'topic',
     moduleLabel: '随机话题',
     hero: copy.HERO_COPY.topic,
@@ -81,6 +83,7 @@ Page({
   },
 
   onShow() {
+    theme.apply(this) // 主题同步：切换主题后回页即时生效
     this._hidden = false
     if (this.data.snapshot) this.startCountdown()
   },

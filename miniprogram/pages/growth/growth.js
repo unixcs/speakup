@@ -10,6 +10,7 @@ const fmt = require('../../utils/format')
 const copy = require('../../utils/copy')
 const config = require('../../utils/config')
 const nav = require('../../utils/nav')
+const theme = require('../../utils/theme')
 
 function addDays(dateStr, n) {
   if (!dateStr || dateStr.length < 10) return ''
@@ -35,6 +36,7 @@ const HIST_CHIPS = [
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     hasData: false,
@@ -64,6 +66,7 @@ Page({
   },
 
   onShow() {
+    theme.apply(this) // 主题同步：切换主题后回页即时生效
     this.load()
   },
 

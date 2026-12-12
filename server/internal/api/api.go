@@ -66,9 +66,11 @@ func New(db *sql.DB, cfg config.Config, authMgr *auth.Manager, llm *review.Clien
 		finishLimiter: httpx.NewLimiter(12, time.Minute),
 		// 审查 A1/A2/B2：三个新接口原本只挂 withUser 无限速——visit 可刷表膨胀、
 		// materials/check 纯 CPU 可被打满、swap 全池 RANDOM 扫描独占写槽
+		// swap 2026-12-12 v5（主人拍板 D1-B）：10→30/min。原 10/min 是「换一题按钮」时代定的，
+		// 堆叠卡手势把换题做成高频自然动作后正常连滑就撞闸；swap 只推进 user_daily 游标无滥用收益
 		visitLimiter: httpx.NewLimiter(10, time.Minute),
 		checkLimiter: httpx.NewLimiter(10, time.Minute),
-		swapLimiter:  httpx.NewLimiter(10, time.Minute),
+		swapLimiter:  httpx.NewLimiter(30, time.Minute),
 		encSeen:      make(map[int64]int),
 	}
 }

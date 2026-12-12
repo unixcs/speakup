@@ -1,260 +1,456 @@
 /**
- * pages/home · 首页样式 · demo 复刻版（2026-12-07 龙哥拍板 1:1 复刻 ChatGPT demo）
- * 换算基准：390px 画板 ×1.846 → rpx（demo px 值见注释）。
- * 色板：主绿 #397D64 / 墨 #172E25 / 推荐卡底 #E0EEE7 / 次钮底 #EAF5EE / 次钮字 #245848
- *       / tag 底 #DDEFE4 / 卡片图标 stroke #286451（在 icons.js SVG 内）。
- * 铁律：八卡顺序、六场景顺序、场景两行痛点文案（在库）不可动。
+ * pages/home · 首页样式 · 2026-12-11 UI 美化 v4（重构 + 推荐卡 2.0 + 开屏）
+ *
+ * 定位：首屏只留「一题 + 三个入口」，其余下沉；层次靠卡片而不是文字标题。
+ * 作用域：本页样式全部收在 .jy-home 内（自包含 token），不碰 app.wxss ——
+ *        这样与二号服务器的三阶段改动零冲突，token 层合并后只对齐来源不迁全局。
+ * 色板（正本）：底 #E6EEE7 / 卡 #FFFFFF / 推荐卡 #E2F0E9 / 主绿 #397D64 /
+ *        主文字 #172E25 / 副文字 #52655B；辅色沿用正本 --blue-soft / --sand。
+ * 动效纪律：只用 transform/opacity（低端机不掉帧），无 blur、无大面积 backdrop-filter。
  */
 
-.page {
-  min-height: 100vh;
-  box-sizing: border-box;
-  padding: 22rpx 37rpx 59rpx; /* demo #app-shell 0 20px 32px + .speakup-practice margin-top 12px */
+.jy-home.page {
+  padding: 24rpx 32rpx 56rpx;
 }
 
-/* ---------- 顶行（demo app-greeting：baseline 三元素，streak 推右） ---------- */
-.top-row {
+/* ══════════════════ 开屏层（A） ══════════════════ */
+.jy-splash {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 90;
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8rpx 16rpx; /* demo flex-wrap 版 gap 4px 9px */
-  margin: 0 0 22rpx; /* demo margin 8px 0 12px */
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #0E1512; /* 开屏定调墨夜幕：三主题共用同一套开屏色（拍板 D7·一期墨夜开屏秀），不随主题变 */
+  overflow: hidden;
 }
 
-.greet {
-  font-size: 37rpx; /* b 20px */
-  font-weight: 700;
-  color: var(--ink);
+.jy-splash-leave {
+  animation: jySplashOff 0.42s cubic-bezier(0.5, 0, 0.75, 0) forwards;
 }
 
-.slogan {
-  font-size: 24rpx; /* small ≈12.8px */
-  color: #64766F;
+@keyframes jySplashOff {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-56rpx); }
 }
 
-.streak {
-  margin-left: auto; /* demo margin-inline-start:auto */
-  white-space: nowrap;
-  font-size: 24rpx; /* .8125rem */
-  color: #496057; /* var(--muted) */
+/* 底部暖光：一点点体积感，不用 blur */
+.jy-splash-wash {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: -34%;
+  height: 62%;
+  background: radial-gradient(ellipse at 50% 100%, rgba(232, 163, 61, 0.16) 0%, rgba(232, 163, 61, 0) 68%);
 }
 
-/* ---------- 今日推荐卡（demo sp-rec-banner） ---------- */
-.daily-card {
-  box-sizing: border-box;
-  padding: 29rpx; /* clamp(12px,4vw,18px) @390px≈15.6px */
-  border-radius: 26rpx; /* 14px */
-  background: #E0EEE7;
-}
-
-.daily-label {
-  font-size: 30rpx; /* h3 16px */
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.daily-title {
-  margin-top: 22rpx; /* h4 margin 12px 0（与 label 折叠后） */
-  font-size: 37rpx; /* h4 20px */
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.daily-tags {
+.jy-splash-brand {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: 12rpx; /* 6px */
-  margin-top: 22rpx; /* h4 margin-bottom 12px（折叠） */
+  align-items: flex-start;
+  animation: jySplashFall 0.86s cubic-bezier(0.18, 0.85, 0.3, 1) both;
 }
 
-.daily-tag {
-  padding: 4rpx 18rpx; /* 2px 10px */
+.jy-splash-name {
+  font-size: 108rpx;
+  font-weight: 800;
+  letter-spacing: 8rpx;
+  color: #F3F1E9; /* 同上：开屏固定墨夜色板 */
+  line-height: 1.1;
+}
+
+.jy-splash-dot {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  margin: 6rpx 0 0 14rpx;
+  background: #C8553D; /* 品牌砖红点：开屏固定点缀色 */
+}
+
+.jy-splash-ring {
+  position: absolute;
+  top: 46rpx;
+  left: 50%;
+  width: 120rpx;
+  height: 120rpx;
+  margin-left: -60rpx;
+  border-radius: 50%;
+  border: 2rpx solid rgba(232, 163, 61, 0.5);
+  animation: jySplashRing 1.6s linear infinite;
+}
+
+@keyframes jySplashFall {
+  0% { opacity: 0; transform: translateY(-104rpx); }
+  62% { opacity: 1; }
+  80% { transform: translateY(10rpx); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes jySplashRing {
+  0% { opacity: 0; transform: scale(0.6); }
+  12% { opacity: 0.55; }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+
+.jy-splash-slogan {
+  margin-top: 40rpx;
+  font-size: 30rpx;
+  letter-spacing: 4rpx;
+  color: rgba(243, 241, 233, 0.82);
+  animation: jySplashRise 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) 0.5s both;
+}
+
+@keyframes jySplashRise {
+  from { opacity: 0; transform: translateY(24rpx); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.jy-splash-skip {
+  position: absolute;
+  bottom: 120rpx;
+  font-size: 22rpx;
+  color: rgba(243, 241, 233, 0.42);
+  letter-spacing: 2rpx;
+  animation: jySplashRise 0.6s ease 0.9s both;
+}
+
+/* ══════════════════ 今日推荐大卡 · 堆叠式（2026-12-12 v4.1）══════════════════ */
+/* 牌堆：顶层实卡在文档流撑高度，两层幽灵卡绝对定位贴同一盒（高度自动跟实卡）。
+   拖拽/飞出/回弹的 transform 由 home.wxs 内联控制，这里只管静态层位与幽灵外观。 */
+.jy-deck {
+  position: relative;
+}
+
+.jy-deck .jy-deck-l1 {
+  position: relative;
+  z-index: 3;
+}
+
+/* 注意：幽灵卡同时带 .jy-hero 类，其 position:relative 在文件靠后处声明；
+   这里必须用 .jy-deck 前缀提高优先级，否则幽灵卡会掉回文档流纵向堆叠（真机截图实锤） */
+.jy-deck .jy-deck-l2,
+.jy-deck .jy-deck-l3 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.jy-deck .jy-deck-l2 {
+  z-index: 2;
+  transform: translateY(3px) scale(0.97);
+  opacity: 0.55;
+}
+
+.jy-deck .jy-deck-l3 {
+  z-index: 1;
+  transform: translateY(7px) scale(0.94);
+  opacity: 0.3;
+}
+
+/* 幽灵卡：与实卡同底色同圆角，内部只留骨架线条（主题色变量自动适配三主题） */
+.jy-hero-ghost {
+  pointer-events: none;
+}
+
+.jy-ghost-lines {
+  padding: 116rpx 0 0;
+}
+
+.jy-ghost-line {
+  height: 34rpx;
+  border-radius: 10rpx;
+  background: var(--line);
+  margin-top: 22rpx;
+}
+
+.jy-ghost-w1 {
+  width: 78%;
+}
+
+.jy-ghost-w2 {
+  width: 52%;
+}
+
+.jy-hero {
+  position: relative;
+  box-sizing: border-box;
+  padding: 34rpx 32rpx 28rpx;
+  border-radius: 28rpx;
+  background: linear-gradient(135deg, var(--card-2) 0%, var(--card) 66%);
+  box-shadow: 0 8rpx 28rpx var(--shadow);
+  overflow: hidden;
+  transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.3, 1), opacity 0.24s ease;
+}
+
+.jy-hero-busy {
+  opacity: 0.72;
+}
+
+/* 拖动中的过渡由 WXS 内联控制（跟手时 none，松手后按动作给 ease），不再用类切换 */
+
+/* 右上声波纹：自绘 SVG，opacity .08 不抢题干 */
+.jy-hero-wave {
+  position: absolute;
+  right: -70rpx;
+  top: -80rpx;
+  width: 300rpx;
+  height: 300rpx;
+  opacity: 0.08;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%2323604E' stroke-width='2.4'%3E%3Ccircle cx='60' cy='60' r='24'/%3E%3Ccircle cx='60' cy='60' r='42'/%3E%3Ccircle cx='60' cy='60' r='60'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  pointer-events: none;
+}
+
+/* 墨夜主题：声波纹改浅绿描边（深底上深绿纹路看不见） */
+.jy-theme-ink .jy-hero-wave {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%2386C0A6' stroke-width='2.4'%3E%3Ccircle cx='60' cy='60' r='24'/%3E%3Ccircle cx='60' cy='60' r='42'/%3E%3Ccircle cx='60' cy='60' r='60'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+.jy-hero-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.jy-hero-chip {
+  padding: 8rpx 20rpx;
   border-radius: 999rpx;
-  background: #DDEFE4;
-  font-size: 24rpx; /* 13px */
-  font-weight: 650;
-  color: #000000;
+  background: var(--green-soft);
+  color: var(--green-deep);
+  font-size: 22rpx;
+  font-weight: 700;
+  letter-spacing: 1rpx;
 }
 
-.daily-meta {
-  margin-top: 30rpx; /* p UA margin 1em（与 tags 折叠后） */
-  font-size: 30rpx; /* p 16px */
+.jy-hero-hint {
+  font-size: 22rpx;
+  color: var(--muted);
+  transition: opacity 0.2s ease;
+}
+
+.jy-hero-hint-on {
+  opacity: 1;
+  color: var(--green-deep);
+  font-weight: 600;
+}
+
+.jy-hero-title {
+  position: relative;
+  margin-top: 24rpx;
+  font-size: 40rpx;
+  font-weight: 800;
+  line-height: 1.38;
   color: var(--ink);
+  /* 默认两行，展开后放开（短屏/大字不删关键条件） */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
-/* ---------- 双按钮（demo app-daily-actions） ---------- */
-.daily-actions {
+.jy-hero-title-open {
+  display: block;
+  -webkit-line-clamp: none;
+}
+
+.jy-hero-tags {
+  position: relative;
   display: flex;
-  gap: 22rpx; /* app-actions gap 12px */
-  margin-top: 30rpx; /* p margin-bottom 1em */
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 20rpx;
 }
 
-.daily-go,
-.daily-change {
+.jy-hero-tag {
+  padding: 5rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--green-soft);
+  color: var(--green-deep);
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.jy-hero-meta {
+  position: relative;
+  margin-top: 22rpx;
+  font-size: 25rpx;
+  color: var(--muted);
+}
+
+.jy-hero-actions {
+  position: relative;
+  display: flex;
+  gap: 18rpx;
+  margin-top: 28rpx;
+}
+
+.jy-hero-go,
+.jy-hero-change {
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: center;
-  gap: 16rpx; /* button gap 8px */
-  min-height: 82rpx; /* 44px */
+  gap: 12rpx;
+  min-height: 88rpx;
   box-sizing: border-box;
-  border-radius: 16rpx; /* 9px */
+  border-radius: 20rpx;
+  font-size: 28rpx;
+  font-weight: 600;
 }
 
-.daily-go {
-  background: #397D64; /* sp-primary var(--accent) */
-  color: #FFFFFF;
+.jy-hero-go {
+  background: var(--green);
+  color: var(--on-green);
+  box-shadow: 0 12rpx 30rpx var(--green-shadow);
 }
 
-.daily-change {
-  background: #EAF5EE;
-  color: #245848;
+.jy-hero-change {
+  background: var(--card-glass);
+  border: 1rpx solid var(--line);
+  color: var(--green-deep);
 }
 
-.daily-change:active {
-  background: #E1EFE6; /* demo hover */
-}
-
-.daily-change-busy {
-  opacity: 0.6;
-}
-
-.daily-ico {
+.jy-hero-ico {
   flex: 0 0 auto;
-  width: 36rpx; /* svg 19px */
-  height: 36rpx;
+  width: 34rpx;
+  height: 34rpx;
 }
 
-/* ---------- 门禁未激活卡（批次D）与试用提示 ---------- */
-.gate-card {
-  padding: 90rpx 30rpx;
-  border-radius: 30rpx;
-  background: var(--card);
-  text-align: center;
+.jy-hero-expand {
+  position: relative;
+  margin-top: 18rpx;
+  text-align: right;
+  font-size: 22rpx;
+  color: var(--muted);
 }
 
-.gate-ico {
-  font-size: 72rpx;
-  line-height: 1;
+.jy-hero-expand-on {
+  color: var(--muted);
 }
 
-.gate-title {
-  margin-top: 26rpx;
-  font-size: 34rpx;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.gate-desc {
-  margin: 14rpx 30rpx 0;
-  font-size: 26rpx;
-  line-height: 1.6;
-  color: #65766E;
-}
-
-.gate-btn {
-  margin: 40rpx auto 0;
-  flex: 0 0 360rpx;
-  width: 360rpx;
-}
-
-.trial-tip {
-  margin-bottom: 20rpx;
-  padding: 16rpx 22rpx;
-  border-radius: 16rpx;
-  background: #E0EEE7;
-  color: #245848;
-  font-size: 24rpx;
-  line-height: 1.6;
-}
-
-.trial-link {
-  font-weight: 650;
-  text-decoration: underline;
-}
-
-/* ---------- 区块标题（demo h3） ---------- */
-.sec-title {
-  margin: 44rpx 6rpx 26rpx; /* h3 margin 24px 0 14px */
-  font-size: 34rpx; /* h3 UA 1.17em≈18.7px */
-  font-weight: 700;
-  color: var(--ink);
-}
-
-/* ---------- 卡片（demo app-tile + sp-grid 两列） ---------- */
-.mod-grid,
-.cat-grid {
+/* ══════════════════ 入口卡（C） ══════════════════ */
+.jy-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22rpx; /* sp-grid 12px */
+  gap: 20rpx;
+  margin-top: 24rpx;
 }
 
-.mod-card,
-.cat-card {
-  min-height: 184rpx; /* 100px */
+.jy-grid-cat {
+  margin-top: 16rpx;
+}
+
+.jy-tile {
   box-sizing: border-box;
-  padding: 30rpx 22rpx; /* 16px 12px */
-  border-radius: 30rpx; /* 16px */
+  min-height: 172rpx;
+  padding: 26rpx 24rpx;
+  border-radius: 24rpx;
   background: var(--card);
+  box-shadow: 0 6rpx 20rpx var(--shadow);
 }
 
-.tile-head {
+.jy-tile-head {
   display: flex;
   align-items: center;
-  gap: 18rpx; /* 10px */
+  gap: 16rpx;
 }
 
-.tile-ico {
+/* 图标：圆形/方形浅色底 = 三类练习的分组语义（替代被删掉的区块标题） */
+.jy-tile-ico {
   flex: 0 0 auto;
-  width: 38rpx; /* svg 21px */
-  height: 38rpx;
+  width: 36rpx;
+  height: 36rpx;
+  padding: 14rpx;
+  box-sizing: content-box;
+  border-radius: 18rpx;
+  background: var(--mint-2);
 }
 
-.tile-name {
-  font-size: 30rpx; /* strong 16px */
+.jy-tile-blue .jy-tile-ico {
+  background: var(--blue-soft);
+}
+
+.jy-tile-sand .jy-tile-ico {
+  background: var(--sand);
+}
+
+.jy-tile-name {
+  font-size: 30rpx;
   font-weight: 700;
   color: var(--ink);
 }
 
-/* 龙哥需求 11：模块/大类有新题时 tile-head 右侧的 New 徽标（小绿点胶囊） */
-.tile-new {
+.jy-tile-new {
   margin-left: auto;
   flex: 0 0 auto;
   padding: 3rpx 14rpx;
   border-radius: 999rpx;
-  background: rgba(57, 125, 100, 0.12);
+  background: var(--green-soft);
   color: var(--green-deep);
-  font-size: 21rpx;
+  font-size: 20rpx;
   font-weight: 700;
   line-height: 1.4;
 }
 
-.tile-desc {
-  margin: 12rpx 0 0 57rpx; /* 6px 0 0 31px（对齐标题文字起点） */
-  font-size: 22rpx; /* 12px */
+.jy-tile-desc {
+  margin-top: 14rpx;
+  padding-left: 68rpx;
+  font-size: 22rpx;
   line-height: 1.6;
-  color: #65766E;
-  white-space: pre-line; /* 两行痛点文案（含换行）要按原样断行，与 demo .cat-card p 一致 */
+  color: var(--ink);
+  white-space: pre-line;
 }
 
-/* ---------- 空态 ---------- */
-.daily-empty {
-  margin-top: 20rpx;
+/* ── v5 拍板 D3-B：页面内色阶递进（tier2/3/4 逐档加深，tier1 保持白卡）──
+ * 底色/图标底/副文字色全走主题变量（app.wxss --tile-*），三主题自动换肤；
+ * 主字统一 --ink、副字用 --tile-desc 随底加深（浅色主题）/提亮（墨夜），全部 >=4.5:1 */
+.jy-tier-2 {
+  background: var(--tile-bg2);
 }
 
-/* ---------- 骨架（仅首次加载） ---------- */
+.jy-tier-3 {
+  background: var(--tile-bg3);
+}
+
+.jy-tier-4 {
+  background: var(--tile-bg4);
+}
+
+.jy-tier-2 .jy-tile-ico,
+.jy-tier-3 .jy-tile-ico,
+.jy-tier-4 .jy-tile-ico {
+  background: var(--tile-ico);
+}
+
+.jy-tier-2 .jy-tile-desc,
+.jy-tier-3 .jy-tile-desc,
+.jy-tier-4 .jy-tile-desc {
+  color: var(--tile-desc);
+}
+
+/* ══════════════════ 骨架 / 失败 / 门禁 ══════════════════ */
 .sk {
-  border-radius: 30rpx;
-  background: #E7EFEA;
+  border-radius: 28rpx;
+  background: var(--mint-2);
   animation: sk-breath 1.2s ease-in-out infinite alternate;
 }
 
-.sk-banner {
-  height: 240rpx;
+.sk-hero {
+  height: 380rpx;
 }
 
 .sk-tile {
-  min-height: 184rpx;
+  height: 172rpx;
+  margin-top: 20rpx;
 }
 
 @keyframes sk-breath {
@@ -262,13 +458,16 @@
   to { opacity: 1; }
 }
 
-/* ---------- 失败态 ---------- */
+.daily-empty {
+  margin-top: 8rpx;
+}
+
 .notice {
   margin-bottom: 20rpx;
   padding: 16rpx 22rpx;
   border-radius: 16rpx;
-  background: #F6E9D6;
-  color: #7A5A22;
+  background: var(--tan);
+  color: var(--orange-deep);
   font-size: 24rpx;
   line-height: 1.6;
 }
@@ -295,12 +494,58 @@
 .fail-desc {
   margin-top: 12rpx;
   font-size: 26rpx;
-  color: #65766E;
+  color: var(--ink);
 }
 
 .fail-btn {
   margin: 36rpx auto 0;
-  /* style:v2 的 button 默认 width:184px 权重压过类选择器：用 flex-basis 声明意图宽度 */
   flex: 0 0 300rpx;
   width: 300rpx;
+}
+
+.gate-card {
+  padding: 90rpx 30rpx;
+  border-radius: 30rpx;
+  background: var(--card);
+  text-align: center;
+}
+
+.gate-ico {
+  font-size: 72rpx;
+  line-height: 1;
+}
+
+.gate-title {
+  margin-top: 26rpx;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.gate-desc {
+  margin: 14rpx 30rpx 0;
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.gate-btn {
+  margin: 40rpx auto 0;
+  flex: 0 0 360rpx;
+  width: 360rpx;
+}
+
+.trial-tip {
+  margin-bottom: 20rpx;
+  padding: 16rpx 22rpx;
+  border-radius: 16rpx;
+  background: var(--mint-2);
+  color: var(--green-deep);
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.trial-link {
+  font-weight: 650;
+  text-decoration: underline;
 }

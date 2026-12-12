@@ -29,6 +29,7 @@ const fmt = require('../../utils/format')
 const config = require('../../utils/config')
 const recorder = require('../../utils/recorder')
 const nav = require('../../utils/nav')
+const theme = require('../../utils/theme')
 
 const DOTS = 16
 const MAX_SEC = 180
@@ -70,6 +71,7 @@ function draftFiles() {
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     module: 'topic',
     moduleLabel: '随机话题',
     hero: copy.HERO_COPY.topic,
@@ -151,6 +153,7 @@ Page({
   },
 
   onShow() {
+    theme.apply(this) // 主题同步：切换主题后回页即时生效
     // onHide 停录后回来：解除「导航离开」标记；待提交的录音等用户点按钮。
     // 注意不在这里清 _paused：隐藏态 stop 的 onEnd 回调可能迟到，
     // 清早了会把迟到的收尾误判成正常结束而自动提交（快照消费在 handleRecordEnd）。

@@ -411,8 +411,9 @@ async function installDlProbe(mini) {
 async function installFakeRecorder(mini) {
   return mini.evaluate(() => {
     if (wx.__fakeRec) {
-      // 长驻模拟器里可能装的是旧版 fake（没有 fire.frame 等新钩子）：原地升级，不重装——
-      // 重装会换掉 fake 实例，而 recorder.js 的 bound 标记不会重新注册回调，钩子全断。
+      // 长驻模拟器里可能装的是旧版 fake（没有 fire.frame 等新钩子）：原地升级，不重装。
+      // recorder.js 的「已注册」标记已挂在录音器实例上（__suRecBound，2026-12-11），
+      // 重装新 fake 也会重新收到回调注册；但升级保实例更稳，还能保留旧钩子状态。
       const F = wx.__fakeRec
       if (!F.fire) F.fire = {}
       if (typeof F.fire.frame !== 'function') F.fire.frame = (res) => { if (F.h.frame) F.h.frame(res || {}) }
@@ -700,9 +701,9 @@ test('M10', '全站导航入口连点 ×5：栈深只 +1、无跳转失败', asy
   }
   // [说明, 准备动作, 选择器, 期望落点页, 期望栈深]
   const entries = [
-    ['首页·今日推荐「就它了」', () => root('/pages/home/home'), '.daily-go', null, 2],
-    ['首页·模块卡', () => root('/pages/home/home'), '.mod-card', null, 2],
-    ['首页·场景卡', () => root('/pages/home/home'), '.cat-card', 'pages/scenes/scenes', 2],
+    ['首页·今日推荐「就它了」', () => root('/pages/home/home'), '.jy-hero-go', null, 2],
+    ['首页·模块卡', () => root('/pages/home/home'), '.jy-grid-mod .jy-tile', null, 2],
+    ['首页·场景卡', () => root('/pages/home/home'), '.jy-grid-cat .jy-tile', 'pages/scenes/scenes', 2],
     ['随机话题·开始准备', () => root('/pages/topic-detail/topic-detail'), '.btn-start', 'pages/prep/prep', 2],
     ['场景题库·题行', () => root('/pages/scenes/scenes'), '.scene-row', 'pages/prep/prep', 2],
     ['故事列表·故事卡', () => root('/pages/stories/stories'), '.story-card', 'pages/story-detail/story-detail', 2],
@@ -789,6 +790,12 @@ test('M13', '脏入口：无 draft 进录音页 / 无 ref 进录音页 / 无 id 
   await sleep(600)
   t.ok(d.loading === false && d.failed === true, '录音页题目 404：失败态')
   t.ok((await t.stat()).toasts.length === 0, 'toast 0 次')
+  // 测试隔离：自选材料流程（stories 导入）会把 story:0 快照塞进进程内存缓存，
+  // 同一 DevTools 会话里跨用例残留 → id=0 会命中缓存快照（设计如此）而不是走 404 失败态。
+  await mini.evaluate(() => {
+    const s = require('utils/session.js')
+    s.clearCachedRef('story:0')
+  })
   d = await t.open('/pages/story-detail/story-detail?id=0')
   await sleep(400)
   t.ok(d.loading === false && d.failed === true, '故事详情 404：失败态')
@@ -799,10 +806,10 @@ test('M14', '首页「换一题」：真的会换、连点不重复、按钮会�
   const before = d0.dailyTopic && d0.dailyTopic.id
   t.ok(!!before, '首页有今日推荐（id=' + before + '）')
   await t.clearStat()
-  const r = await burst(t, '.daily-change', 5)
+  const r = await burst(t, '.jy-hero-change', 5)
   const d1 = await t.data()
   const s = await t.stat()
-  const swaps = s.log.filter((u) => u.indexOf('/v1/topics/random') >= 0).length
+  const swaps = s.log.filter((u) => u.indexOf('/v1/content/daily/swap') >= 0).length
   t.note('before=' + before + ' after=' + (d1.dailyTopic && d1.dailyTopic.id) + ' swaps=' + swaps + ' toasts=' + JSON.stringify(s.toasts))
   t.ok(d1.dailyTopic && d1.dailyTopic.id !== before, '换一题后题目变了')
   t.ok(d1.swapping === false, '换题按钮状态恢复')
@@ -889,7 +896,7 @@ test('M17', '今日推荐是场景时：「就它了」直达该场景的准备�
   await sleep(300)
   const p = await t.page()
   await t.clearStat()
-  await (await p.$('.daily-go')).tap()
+  await (await p.$('.jy-hero-go')).tap()
   await sleep(2000)
   const p2 = await mini.currentPage()
   const d2 = await p2.data()
@@ -1819,11 +1826,12 @@ test('M34', '试用态：有试用余量=内容放行+轻提示；「激活会�
   await mini.navigateBack().catch(() => {})
 })
 
-test('M35', '我的页删改（需求1 更新口径）：激活入口卡常驻额度卡位置、帮助区无重复；收藏/历史/联系/次数规则不存在；保留项齐全', async (t) => {
+test('M35', '我的页新口径（UI 美化 v4）：身份页 + 合规页脚永久可达 + 诊断区由 audit_ui 控', async (t) => {
   // 门禁开 + 试用尽：me 页只剩轻提示卡（PRD v2：无任何激活入口，额度用尽只显示剩余次数）
   await t.faults([{ match: '/v1/gate', mode: 'status', status: 200, body: GATE_LOCKED }])
   const d = await t.open('/pages/me/me')
   t.ok(d.gate && d.gate.locked === true, 'me 页门禁态下发 locked=true')
+  t.ok(d.auditUI === false, 'audit_ui 默认关：诊断区不显示')
   await t.shot('m35-me-locked')
 
   const page = await t.page()
@@ -1837,22 +1845,47 @@ test('M35', '我的页删改（需求1 更新口径）：激活入口卡常驻�
   const heroTicket = await page.$('.set-icon.ticket')
   t.ok(!!heroTicket, 'me 页有票券图标激活入口卡（原额度卡位置）')
 
-  // 保留项：设置区 .set-item 文本里应能找到意见反馈 / 关于九言 / 隐私 / 清理
+  // 合规红线（2026-12-11 v4）：隐私说明 / 意见反馈 永久可达 —— 降为页脚小字，
+  // 但不归 audit_ui 管：audit_ui 关着也必须点得到（合规项藏起来有审核风险）
+  const footLinks = await page.$$('.foot-link')
+  const footTexts = []
+  for (const el of footLinks) footTexts.push(await el.text())
+  const footJoined = footTexts.join('\n')
+  t.ok(footJoined.indexOf('意见反馈') >= 0, '页脚永久可达：意见反馈')
+  t.ok(footJoined.indexOf('隐私说明') >= 0, '页脚永久可达：隐私说明')
+
+  // 诊断项（关于九言 / 账号 ID / 清理缓存）默认隐藏 → 我的页是干净的身份页
   const items = await page.$$('.set-item')
   const texts = []
   for (const el of items) texts.push(await el.text())
   const joined = texts.join('\n')
-  // 需求 1 去重：帮助与设置区不得再出现「激活与兑换」（入口卡已上移）
-  const helpItems = texts.slice(1) // 第一项是入口卡的激活与兑换，帮助区从第二项起
-  t.ok(helpItems.every((x) => x.indexOf('激活与兑换') < 0), '帮助与设置区无重复激活入口')
-  const keep = ['意见反馈', '关于九言', '隐私', '清理']
-  for (const word of keep) {
-    t.ok(joined.indexOf(word) >= 0, 'me 页保留项仍在：' + word)
+  t.ok(texts.length === 1, '默认只有激活入口一个设置项（诊断区隐藏，实际 ' + texts.length + '）')
+  for (const word of ['关于九言', '清理']) {
+    t.ok(joined.indexOf(word) < 0, 'audit_ui 关时诊断项隐藏：' + word)
   }
+  // PRD v2 §8：已删除的入口不得复活
   const gone = ['激活会员', '我的收藏', '历史记录', '联系我们', '次数规则']
   for (const word of gone) {
     t.ok(joined.indexOf(word) < 0, 'me 页已删除「' + word + '」入口（PRD v2 §8）')
   }
+
+  // audit_ui=true：诊断区出现（提审模式，后台开关即时生效无需发版）
+  await t.faults([
+    { match: '/v1/gate', mode: 'status', status: 200, body: Object.assign({}, GATE_LOCKED, { audit_ui: true }) }
+  ])
+  await t.open('/pages/me/me')
+  await sleep(400)
+  const p2 = await t.page()
+  const d2 = await p2.data()
+  t.ok(d2.auditUI === true, 'audit_ui=true 已被我的页感知')
+  const items2 = await p2.$$('.set-item')
+  const texts2 = []
+  for (const el of items2) texts2.push(await el.text())
+  const joined2 = texts2.join('\n')
+  t.ok(joined2.indexOf('关于九言') >= 0, 'audit_ui=true 时「关于九言」出现')
+  t.ok(joined2.indexOf('清理') >= 0, 'audit_ui=true 时「清理本地缓存」出现')
+  t.ok(joined2.indexOf('账号 ID') >= 0, 'audit_ui=true 时「账号 ID」出现')
+  await t.shot('m35-me-audit-on')
   await t.faults([])
 })
 
@@ -1982,6 +2015,86 @@ test('M37', '今日推荐全链路（龙哥需求 1/3/10）：src=daily 进题�
     s.clearPractice()
   })
   await cleanupRound('topic', drec.snapshot && drec.snapshot.refId)
+})
+
+test('M38', '滑动换题（堆叠牌堆 v4.1）：手势提交路径触发服务端换题 + deckBusy 复位（旧死逻辑回归哨）', async (t) => {
+  const d = await t.open('/pages/home/home')
+  t.ok(d.dailyTopic && d.dailyTopic.id, '今日推荐已下发（id=' + ((d.dailyTopic && d.dailyTopic.id) || '无') + '）')
+  const before = d.dailyTopic && d.dailyTopic.id
+  if (!before) return
+  // automator 驱不动视图层 WXS 触摸事件（跟手/飞出真机验），直接调页面提交回调——
+  // 与 WXS onDeckCommit 同一入口。旧死逻辑：请求根本不发出（吞分支吞掉自己）。
+  await t.call('onDeckCommit', { dir: 1 })
+  let swapOk = false
+  for (let i = 0; i < 12; i++) {
+    const log = (await t.stat()).log.filter((u) => u.indexOf('POST /v1/content/daily/swap') >= 0)
+    if (log.length) {
+      swapOk = true
+      break
+    }
+    await sleep(250)
+  }
+  t.ok(swapOk, '手势提交已发出 POST /v1/content/daily/swap（旧死逻辑此请求不存在）')
+  let after = null
+  for (let i = 0; i < 20; i++) {
+    after = await t.data()
+    if (after.dailyTopic && after.dailyTopic.id !== before && !after.swapping) break
+    await sleep(250)
+  }
+  t.ok(after.dailyTopic && after.dailyTopic.id !== before, '换题生效（' + before + ' → ' + (after.dailyTopic && after.dailyTopic.id) + '）')
+  let reset = false
+  for (let i = 0; i < 10; i++) {
+    if (!(await t.data()).deckBusy) {
+      reset = true
+      break
+    }
+    await sleep(200)
+  }
+  t.ok(reset, 'deckBusy 已复位（牌堆回 idle，可连续滑）')
+})
+
+test('M39', '三 tab 页沉浸导航（v5 拍板 D2-B）：custom 导航配置 + jy-nav 渲染 + 状态栏适配', async (t) => {
+  const fs = require('fs')
+  const path = require('path')
+  // 1) 配置层：三页 json 声明 custom 导航并注册组件（沉浸的前提）
+  for (const pg of ['home', 'growth', 'me']) {
+    const jf = path.join(__dirname, '..', 'miniprogram', 'pages', pg, pg + '.json')
+    const conf = JSON.parse(fs.readFileSync(jf, 'utf8'))
+    t.ok(conf.navigationStyle === 'custom' && conf.usingComponents && conf.usingComponents['jy-nav'], pg + '.json 已声明 navigationStyle:custom 并注册 jy-nav')
+  }
+  // 2) 渲染层：三 tab 页 jy-nav 元素存在且高度 >= 状态栏+导航条（内容延伸到状态栏后面）
+  const tabs = [['/pages/home/home', '九言'], ['/pages/growth/growth', '成长'], ['/pages/me/me', '我的']]
+  for (const tab of tabs) {
+    await t.invalidate()
+    await mini.switchTab(tab[0])
+    await t.waitIdle(350, 8000)
+    await sleep(400)
+    const p = await mini.currentPage()
+    const nav = await p.$('jy-nav')
+    t.ok(nav, tab[0] + ' 渲染了 jy-nav（自定义标题「' + tab[1] + '」）')
+    if (nav) {
+      const sz = await nav.size()
+      t.ok(sz && sz.height >= 60, tab[1] + ' 导航区高度 ' + (sz ? Math.round(sz.height) : '?') + 'px ≥ 60（含状态栏+胶囊避让）')
+    }
+  }
+})
+
+test('M40', '首页 tile 色阶递进（v5 拍板 D3-B）：场景卡 tier 两卡一档序列 + 三主题档位变量齐全', async (t) => {
+  const fs = require('fs')
+  const path = require('path')
+  const d = await t.open('/pages/home/home')
+  const tiers = (d.sceneCats || []).map(function (c) { return c.tier })
+  t.ok(tiers.length >= 6, '场景卡已渲染 ' + tiers.length + ' 张')
+  if (tiers.length >= 6) {
+    const want = [2, 2, 3, 3, 4, 4].slice(0, tiers.length)
+    t.ok(JSON.stringify(tiers) === JSON.stringify(want), 'tier 两卡一档递进：' + tiers.join(','))
+  }
+  // 三主题都定义了四档底色/图标底/副文字变量（app.wxss）
+  const app = fs.readFileSync(path.join(__dirname, '..', 'miniprogram', 'app.wxss'), 'utf8')
+  for (const v of ['--tile-bg2', '--tile-bg3', '--tile-bg4', '--tile-ico', '--tile-desc']) {
+    const hits = (app.match(new RegExp(v + ':', 'g')) || []).length
+    t.ok(hits >= 3, v + ' 三主题均已定义（出现 ' + hits + ' 次）')
+  }
 })
 
 /* ---------------- 主流程 ---------------- */

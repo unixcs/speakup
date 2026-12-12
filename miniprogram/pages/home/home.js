@@ -1,16 +1,31 @@
 /**
- * pages/home · 首页 demo 复刻版（2026-12-07 需求方拍板：1:1 复刻 ChatGPT demo，替换 UIv2 正本呈现）
- * 数据来自 GET /v1/home（streak / daily_topic / modules / scenes / scene_categories）。
- * 额度信息在「我的」页（正本首页无额度位）。
- * 结构：顶行问候+打卡 → 今日推荐卡（题干+tag+双按钮 就它了/换一题）→ 选择练习 2 卡（左「复述总结」右「随机话题」）→ 场景模拟 6 卡。
- * 铁律：线性图标走 utils/icons.js（demo path 内联 SVG）；正本顺序与痛点文案不可动。
- * 正常态的呈现与 demo 一致；骨架 / 失败态只在首次加载未完成或接口失败时出现。
+ * pages/home · 首页（2026-12-11 UI 美化 v4）
+ *
+ * 结构：开屏层（每天首启 1.2s，可跳过）→ 今日推荐大卡（点卡/左右滑换题 + 预取池）
+ *      → 练习入口（复述/话题）→ 场景入口（六类）。分组靠卡内图标色相 + 间距，
+ *      不再用文字区块标题（2026-12-11 主人拍板：画圈文字全部精简）。
+ * 数据来自 GET /v1/home（daily_topic / modules / scenes / scene_categories）。
+ * 铁律：线性图标走 utils/icons.js；场景顺序与两行痛点文案（在库）不可动。
+ *
+ * 与二号服务器三阶段改动零冲突：本页只改 pages/home/*，样式自包含在 .jy-home 作用域，
+ * 不动 app.wxss、不动 utils/api.js 的接口契约（换题仍走既有 POST /v1/content/daily/swap）。
  */
 const api = require('../../utils/api')
 const copy = require('../../utils/copy')
 const icons = require('../../utils/icons')
 const nav = require('../../utils/nav')
 const refUtil = require('../../utils/ref')
+const theme = require('../../utils/theme')
+
+/** 主题化图标缓存：描边色写在 SVG 里，切主题要换一张表 */
+let _iconCache = { key: '', map: null }
+function themedIcons() {
+  const key = theme.current()
+  if (!_iconCache.map || _iconCache.key !== key) {
+    _iconCache = { key: key, map: icons.forTheme(theme.canvasColors(key)) }
+  }
+  return _iconCache.map
+}
 
 // 六大类线性图标映射（正本 8 图标逐字对应；文案以 scene_categories 库内两行无标点为准）
 const CAT_META = {
@@ -27,19 +42,16 @@ const MODULE_ORDER = ['story', 'topic', 'scene']
 // 批1 复核：1求职面试 2职场沟通 3公开表达 4日常聊天 5商务对接 6冲突处理（与本行一致，无需再改）
 const CAT_ORDER = ['求职面试', '职场沟通', '公开表达', '日常聊天', '商务对接', '冲突处理']
 const CAT_ICON_FALLBACK = ['briefcase', 'people-chat', 'mic', 'chat-double', 'handshake', 'shield']
+// 开屏标语（2026-12-11 盲评定位句）
+const SPLASH_SLOGAN = '把下一句，说清楚。'
+// 开屏时长（毫秒）——评审定档：1.2s，点任意处可跳过
+const SPLASH_MS = 1200
+
 /** 推荐卡的标签：服务端给的是数组，脏数据可能是 JSON 串或逗号串（别让 wx:for 去遍历字符串） */
 function tagsOf(daily) {
   const t = daily && daily.tags
   if (Array.isArray(t)) return t.map((x) => String(x))
   return refUtil.normalizeTags(t)
-}
-
-function greeting() {
-  // demo 口径：三段时段问候（2026-12-07 拍板 1:1）
-  const h = new Date().getHours()
-  if (h < 12) return '早上好'
-  if (h < 18) return '下午好'
-  return '晚上好'
 }
 
 // 龙哥需求 11（2026-12-10）：new_modules 键集合 → 「New」徽标判定。
@@ -53,7 +65,10 @@ function enrichModules(list, newSet) {
       title: m.title || meta.label || key,
       // demo 两行痛点文案优先（copy.js homeDesc = demo 逐字），后端单行 description 不再用
       desc: meta.homeDesc || m.desc || m.description || m.subtitle || '',
-      iconSvg: icons.ICONS[meta.icon || 'book'] || '',
+      iconKey: meta.icon || 'book',
+      iconSvg: (themedIcons()[meta.icon || 'book'] || ''),
+      // 分组语义：复述=蓝、话题=绿、其它=琥珀（替代被删掉的区块标题）
+      tone: key === 'story' ? 'blue' : key === 'topic' ? 'green' : 'sand',
       isNew: Boolean(newSet && newSet.has(key))
     }
   })
@@ -68,41 +83,110 @@ function enrichModules(list, newSet) {
     .map((x) => x.m)
 }
 
-function topicCard(t) {
-  return {
-    module: 'topic',
-    id: t.id,
-    title: t.title,
-    body: t.body,
-    hint: t.hint || ''
-  }
-}
-
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     hasData: false, // 拿到过一次数据之后，刷新失败只出顶部轻提示，不整页打回失败态
     swapping: false,
-    greeting: greeting(),
-    streak: 0,
     dailyTopic: null,
     dailyTags: [],
+    dailyExpanded: false,
     modules: [],
     sceneCats: [],
+    // 开屏层（2026-12-11）：初始就为 true —— 首帧直接是开屏，不闪一下骨架再盖上来；
+    // startSplash() 里若今天已看过会立即关掉
+    splashShow: true,
+    splashLeaving: false,
+    splashSlogan: SPLASH_SLOGAN,
+    splashSkipHint: false,
+    // 手势：WXS 视图层拖拽（home.wxs）直接改样式，JS 只接提交/取消回调；deckBusy 通知 WXS 重排期间禁触
+    deckBusy: false,
+    swiping: false,
+    swipeDir: 0,
     // 批次D：门禁态（gate_enabled 且未激活且试用用尽 → 显示未激活卡）
     gate: null,
-    icons: icons.ICONS
+    icons: icons.ICONS // 首次渲染用默认（竹青）表，onShow 里按主题重建
+  },
+
+  /** 主题变了要重建图标（描边色写在 SVG 里，CSS 管不到） */
+  refreshThemeIcons() {
+    const map = themedIcons()
+    this.setData({ icons: map })
+    // 列表里的模块/场景图标也是同一张表，一并换掉
+    const patch = {
+      modules: (this.data.modules || []).map((m) => ({
+        ...m,
+        iconSvg: map[m.iconKey || (copy.MODULE_META[m.key] || {}).icon || 'book'] || m.iconSvg
+      })),
+      sceneCats: (this.data.sceneCats || []).map((c) => ({
+        ...c,
+        iconSvg: map[c.iconKey || (CAT_META[c.name] || {}).icon || 'book'] || c.iconSvg
+      }))
+    }
+    this.setData(patch)
+  },
+
+  onLoad() {
+    this.startSplash()
   },
 
   onShow() {
+    theme.apply(this) // 主题同步：切换主题后回页即时生效
+    this.refreshThemeIcons() // 图标描边色在 SVG 里，跟着主题换
     this.load()
+  },
+
+  onHide() {
+    this.clearSplashTimers()
+  },
+
+  onUnload() {
+    this.clearSplashTimers()
   },
 
   onPullDownRefresh() {
     this.load(true)
   },
 
+  /* ══════════ 开屏层（A）══════════ */
+  // 每次冷启动都播（2026-12-11 主人反馈：每天一次会让开屏几乎永远看不见——小程序热启动
+  // 不走 onLoad，只有杀进程/杀微信重开才到这里，同一次冷启动内 onShow 不重播）。
+  // 不调 hideTabBar（原生导航与胶囊不受影响），不阻塞数据加载。
+  startSplash() {
+    this.setData({ splashShow: true, splashLeaving: false, splashSkipHint: false })
+    this._splashT1 = setTimeout(() => {
+      this.setData({ splashSkipHint: true })
+    }, 700)
+    this._splashT2 = setTimeout(() => {
+      this.leaveSplash()
+    }, SPLASH_MS)
+  },
+
+  // 点任意处跳过
+  skipSplash() {
+    if (!this.data.splashShow || this.data.splashLeaving) return
+    this.leaveSplash()
+  },
+
+  // 谢幕：先播上掀动画，结束后移除节点
+  leaveSplash() {
+    if (!this.data.splashShow) return
+    this.setData({ splashLeaving: true })
+    this._splashT3 = setTimeout(() => {
+      this.setData({ splashShow: false, splashLeaving: false })
+    }, 420)
+  },
+
+  clearSplashTimers() {
+    ;[this._splashT1, this._splashT2, this._splashT3].forEach((t) => {
+      if (t) clearTimeout(t)
+    })
+    this._splashT1 = this._splashT2 = this._splashT3 = null
+  },
+
+  /* ══════════ 加载 ══════════ */
   load(fromPull, fresh) {
     const that = this
     const seq = (this._seq = (this._seq || 0) + 1)
@@ -153,13 +237,45 @@ Page({
     this.load(false, true)
   },
 
-  // 换一题（PRD v2 §2）：服务端从今日推荐专属题池换，排除当前题不紧邻重复；
-  // 结果保持到再次换题或次日（重进首页不会变回原题）。
+  /* ══════════ 换题（B）══════════ */
+  // 点卡 / 点按钮 / 左右滑都走这里。
+  // 去重两条：_swallowTap（滑完吞掉 click）、_swapBusy（连点只出一题）。
+  //
+  // 【2026-12-11 修正·去预取】原先进页先悄悄调一次 /v1/content/daily/swap 预取进池，
+  // 但该接口是「写」接口：预取会提前把服务端 user_daily 指到下一题，于是
+  //   ①首页卡面（GET /v1/home 的旧题）与服务端当前题不一致；
+  //   ②从卡面进详情页再点「换一题」，服务端可能又换回用户眼前这道题（墨菲 M37 实测 5→5，
+  //     「换了等于没换」）；
+  //   ③每次进首页都烧一次换题额度（服务端限流 10 次/分钟）。
+  // 候选接口另审另批之前，客户端不做预取：一次点击一次服务端换题，卡面给乐观反馈。
   swapDaily() {
+    // 吞掉滑动换题后系统仍可能派发的 click（防把「换题」误成「就它了」）。
+    // 【2026-12-11 真机实锤】旧实现 touchend 里先设 _swallowTap=true 再调 swapDaily，
+    // 结果手势自己发起的调用被这个分支吞掉 return —— 滑动永远不触发换题（按钮路径
+    // 不受影响，墨菲 36/36 照样绿，因为没人测过滑动手势）。现在手势路径改走
+    // WXS onDeckCommit → doSwap（绕过吞分支），本分支只吞后续 click。
+    if (this._swallowTap) {
+      this._swallowTap = false
+      return
+    }
+    this.doSwap()
+  },
+
+  // 真正的换题动作（点卡/点按钮/滑动手势三路共用；连点只出一题）
+  doSwap() {
     const that = this
-    if (this.data.swapping) return
+    if (this._swapBusy) return
+    this._swapBusy = true
+    this.requestSwap().then(() => {
+      that._swapBusy = false
+    })
+  },
+
+  // 真去服务端换一题（池空且没有在途补池时走这里）
+  requestSwap() {
+    const that = this
     this.setData({ swapping: true })
-    api
+    return api
       .swapDaily()
       .then((daily) => {
         // 服务端 user_daily 已改：作废 /v1/home 短缓存，回页/刷新不再命中旧题
@@ -169,27 +285,80 @@ Page({
           wx.showToast({ title: '没有更多题目了', icon: 'none' })
           return
         }
-        // 保留服务端 daily.module：专属池可能换出 scene/story，goDaily 据此分流落对页
-        // （审查修正 8：原强转 topicCard 会让换出的场景点「就它了」落 404 失败页）
-        that.setData({
-          dailyTopic: {
-            module: daily.module || 'topic',
-            id: daily.id,
-            title: daily.title,
-            body: daily.body || daily.desc || '',
-            hint: daily.hint || ''
-          },
-          dailyTags: tagsOf(daily) // 与首载同口径：脏数据（JSON 串/逗号串）不让 wx:for 逐字符渲染
-        })
+        that.setDaily(daily)
       })
-      .catch(() => {
-        wx.showToast({ title: '换一题失败，稍后再试', icon: 'none' })
+      .catch((err) => {
+        const msg = (err && (err.message || (err.data && err.data.message))) || ''
+        wx.showToast({
+          // v5 拍板 D1-B：429 话术改软引导（限流已放宽到 30 次/分，能弹到这里只剩极限连滑）
+          title: msg.indexOf('频繁') >= 0 ? '滑太快啦，先把这道练了～' : '换一题失败，稍后再试',
+          icon: 'none'
+        })
       })
       .then(() => {
         that.setData({ swapping: false })
       })
   },
 
+  // 统一落题：保留服务端 daily.module（专属池可能换出 scene/story，goDaily 据此分流落对页）
+  setDaily(daily) {
+    this.setData({
+      dailyTopic: {
+        module: daily.module || 'topic',
+        id: daily.id,
+        title: daily.title,
+        body: daily.body || daily.desc || '',
+        hint: daily.hint || ''
+      },
+      dailyTags: tagsOf(daily), // 与首载同口径：脏数据（JSON 串/逗号串）不让 wx:for 逐字符渲染
+      dailyExpanded: false
+    })
+  },
+
+  // 题干展开/收起：默认两行，短屏大字下点开看全文
+  toggleDailyExpand() {
+    this.setData({ dailyExpanded: !this.data.dailyExpanded })
+  },
+
+  /* ══════════ 左右滑手势（B · 2026-12-12 堆叠重做）══════════
+   * 拖拽跟手/飞出/回弹全部在 WXS 视图层完成（home.wxs，不经过 setData，60fps 丝滑）。
+   * JS 只接三个回调：拖动方向提示、松手达标提交、未达标回弹。
+   * 提交路径绕过 swapDaily 的吞点击分支（旧实现吞分支误伤手势调用，滑动永远不触发换题）。
+   */
+  onDeckDrag(e) {
+    const dir = (e && e.dir) || 1
+    if (!this.data.swiping) {
+      this.setData({ swiping: true, swipeDir: dir })
+    } else if (dir !== this.data.swipeDir) {
+      this.setData({ swipeDir: dir })
+    }
+  },
+
+  // WXS 手势开始回调：清吞点击标记（见 home.wxs start）
+  onDeckTouch() {
+    this._swallowTap = false
+  },
+
+  onDeckCommit() {
+    // 手势达标：吞掉后续可能的 click（防误触就它了）+ 立即换题（一次手势一次服务端换题，契约不变）
+    this._swallowTap = true
+    this.setData({ swiping: false })
+    this.doSwap()
+    clearTimeout(this._deckResetT)
+    this._deckResetT = setTimeout(() => {
+      // 飞出动画结束后通知 WXS 瞬时重排：L1 归位（旧内容，swap 成功后 setDaily 更新），幽灵卡回层位
+      // v5 拍板 D1-B：冷却 380→900ms（手势冷却期，防连滑撞限流；也符合「换完稍等半拍」的节奏）
+      this.setData({ deckBusy: false })
+    }, 900)
+  },
+
+  onDeckCancel() {
+    this.setData({ swiping: false, swipeDir: 0 })
+  },
+
+  noop() {},
+
+  /* ══════════ 门禁 / 数据 ══════════ */
   // 门禁态派生字段：wxml 只看 locked/showTrial/memberUiHidden，不直接比数字
   // locked = 门禁开 && 未激活 && 试用用尽（此时内容接口 403，页面只剩未激活卡）
   // showTrial = 门禁开 && 未激活 && 还有试用余量（内容照常放行，只挂轻提示）
@@ -232,7 +401,6 @@ Page({
 
   apply(home, gate) {
     const gv = this.gateView(gate)
-    const streak = Number(home.streak || 0)
 
     // 场景宫格：大类（两行无标点文案在库）+ 线性图标
     // 性能（第 5 轮 S1）：服务端不再全量下发场景，只回每类计数 scene_counts
@@ -261,7 +429,11 @@ Page({
       sceneCats.push({
         name: name,
         description: hook,
-        iconSvg: icons.ICONS[iconKey || meta.icon] || icons.ICONS[CAT_ICON_FALLBACK[0]] || '',
+        iconKey: iconKey || meta.icon,
+        iconSvg: (themedIcons()[iconKey || meta.icon] || themedIcons()[CAT_ICON_FALLBACK[0]] || ''),
+        // v5 拍板 D3-B：页面内色阶递进——首页 8 卡共四行，modules 占行1（tier1），
+        // 场景卡按行分 tier2/3/4（两卡一档），底色从浅到深像语落五练法卡墙一样有旋律
+        tier: sceneCats.length < 2 ? 2 : sceneCats.length < 4 ? 3 : 4,
         isNew: newSet.has('scene:' + name)
       })
     }
@@ -287,8 +459,6 @@ Page({
       loading: false,
       failed: false,
       hasData: true,
-      greeting: greeting(),
-      streak: streak,
       gate: gv,
       dailyTopic: home.daily_topic || null,
       dailyTags: tagsOf(home.daily_topic),
@@ -297,7 +467,7 @@ Page({
     })
   },
 
-  /* ---------- 交互 ---------- */
+  /* ══════════ 交互 ══════════ */
 
   goActivate() {
     // me 是 tab 页：switchTab + 全局标记触发自动弹窗（需求 2）

@@ -36,7 +36,6 @@ let handlers = { onUpdate: null, onError: null, onEnd: null, onFrame: null }
 let st = freshState()
 let lastResult = null
 let pendingResolve = null
-let bound = false // 回调是否已注册到录音器（每个模块实例只注册一次）
 let cancelWaiters = []
 // 没等到原生回调就超时放行的那一次 stop：在 orphanUntil 之前到的 onStop 都先当成它的迟到回调
 // （否则会被算成新录音第一段的停止）。给个保质期，原生真不回调时别一直误伤后面的录音。
@@ -82,9 +81,12 @@ function bindHandler(m, name, fn) {
 
 function getManager() {
   // 每次都取：wx.getRecorderManager() 返回的是全局单例，不缓存——自动化测试才能在中途换成假的录音器
+  // 「已注册」标记挂实例不挂模块：真机单例恒定 → 仍只注册一次（不会重复挂回调）；
+  // 测试中途换成假录音器 → 新实例没有标记 → 自动把回调注册到新实例上（模块级 bound 的旧写法
+  // 会让装晚了的 fake 永远收不到 onStop/onFrame，录音链路测试全断，2026-12-11 墨菲 M20-M32 实证）
   const m = wx.getRecorderManager()
-  if (bound) return m
-  bound = true
+  if (m.__suRecBound) return m
+  m.__suRecBound = true
   bindHandler(m, 'onStop', onStop)
   bindHandler(m, 'onError', onError)
   bindHandler(m, 'onFrameRecorded', onFrame)

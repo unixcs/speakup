@@ -12,6 +12,7 @@ const session = require('../../utils/session')
 const refUtil = require('../../utils/ref')
 const nav = require('../../utils/nav')
 const recorder = require('../../utils/recorder')
+const theme = require('../../utils/theme')
 
 const READ_COUNTDOWN = 60 // 拍板：阅读倒计时 60 秒，归零自动进录音页
 
@@ -42,6 +43,7 @@ function pickEmoji(title) {
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     id: 0,
@@ -66,6 +68,7 @@ Page({
   },
 
   onShow() {
+    theme.apply(this) // 主题同步：切换主题后回页即时生效
     this._hidden = false
     // 从报告页返回（leaving 残留 true）：复位回可练状态，主按钮/倒计时恢复（审查 A5）
     if (this.data.leaving) {

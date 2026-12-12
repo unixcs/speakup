@@ -8,6 +8,7 @@ const api = require('../../utils/api')
 const copy = require('../../utils/copy')
 const fmt = require('../../utils/format')
 const config = require('../../utils/config')
+const theme = require('../../utils/theme')
 
 const REMIND_KEY = 'su_remind_on'
 
@@ -31,7 +32,9 @@ function gateView(gate) {
     locked: enabled && !activated && left <= 0,
     showTrial: enabled && !activated && left > 0,
     memberUiHidden: !!g.review_mode || g.member_ui_visible === false,
-    trialLeft: left // 审查 S2：门禁卡「剩余 N 次」与额度卡同源，不再写死 0
+    trialLeft: left, // 审查 S2：门禁卡「剩余 N 次」与额度卡同源，不再写死 0
+    // audit_ui（2026-12-11 UI 美化 v4）：我的页诊断区开关。老后端无该字段 → false（干净版）
+    auditUI: !!g.audit_ui
   }
 }
 
@@ -41,10 +44,12 @@ function patchGate(patch, gate) {
   const view = gateView(gate)
   patch.gate = view
   patch.gateTrialLeft = view.trialLeft
+  patch.auditUI = view.auditUI
 }
 
 Page({
   data: {
+    themeCls: '', // 主题类（竹青/墨夜/日光白）· 首帧快照，避免闪白闪黑
     loading: true,
     failed: false,
     user: null,
@@ -74,10 +79,16 @@ Page({
     version: realVersion(),
     appName: config.APP_NAME,
     // 批次E：门禁态（locked 时给激活引导轻卡；me 页接口无 403 风险，仅提示用）
-    gate: null
+    gate: null,
+    // audit_ui（2026-12-11）：我的页诊断区（账号 ID / 关于 / 清理缓存）显示开关
+    auditUI: false,
+    // 外观（2026-12-11 v4 · P3）：三主题切换器
+    themes: theme.THEMES,
+    themeKey: theme.current()
   },
 
   onShow() {
+    theme.apply(this) // 主题同步：切换主题后回页即时生效
     this.setData({ remindOn: !!wx.getStorageSync(REMIND_KEY) })
     this.load()
     // 需求 2：record 升级引导 / growth / home 会员卡跳过来时自动弹出激活窗
@@ -213,6 +224,18 @@ Page({
           .catch(() => {})
       }
     })
+  },
+
+  /* ---------- 外观（主题切换，2026-12-11 v4 · P3） ---------- */
+
+  // 切主题：落 storage + 立刻刷当前页与原生部件（导航栏/tabBar/图标）
+  pickTheme(e) {
+    const key = (e.currentTarget && e.currentTarget.dataset.key) || ''
+    if (!key || key === this.data.themeKey) return
+    theme.set(key)
+    this.setData({ themeKey: key })
+    theme.apply(this)
+    wx.showToast({ title: '已切换到「' + theme.currentTheme().name + '」', icon: 'none' })
   },
 
   /* ---------- 帮助与设置 ---------- */
