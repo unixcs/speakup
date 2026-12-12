@@ -1905,3 +1905,166 @@ func (s *Server) resolveCategoryText(table, text string) int {
 	}
 	return id
 }
+
+// 与小程序 /v1/scenes 的 ORDER BY sort,id 对齐。ids 必须全部属于同一 category，防止跨板块串数据。
+func (s *Server) handleSceneReorder(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+		return
+	}
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	category, _ := mapString(m, "category")
+	if category == "" {
+		category, _ = mapString(m, "board")
+	}
+	category = strings.TrimSpace(category)
+	if category == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_category", "缺少板块 category")
+		return
+	}
+	raw, exists := m["ids"]
+	if !exists {
+		httpx.Error(w, http.StatusBadRequest, "bad_ids", "缺少 ids")
+		return
+	}
+	arr, ok := raw.([]any)
+	if !ok || len(arr) == 0 {
+		httpx.Error(w, http.StatusBadRequest, "bad_ids", "ids 必须是非空数组")
+		return
+	}
+	if len(arr) > 500 {
+		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 500 条")
+		return
+	}
+	ids := make([]int64, 0, len(arr))
+	seen := map[int64]bool{}
+	for _, v := range arr {
+		var id int64
+		switch n := v.(type) {
+		case float64:
+			id = int64(n)
+		case string:
+			i, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64)
+			if err != nil {
+				httpx.Error(w, http.StatusBadRequest, "bad_ids", "ids 含无效值")
+				return
+			}
+			id = i
+		default:
+			httpx.Error(w, http.StatusBadRequest, "bad_ids", "ids 含无效值")
+			return
+		}
+		if id <= 0 || seen[id] {
+			httpx.Error(w, http.StatusBadRequest, "bad_ids", "ids 含重复或无效 id")
+			return
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	// 归属校验：所有 id 必须都在该板块下，避免一个板块的排序误改另一板块
+	for _, id := range ids {
+		var cat string
+		if err := tx.QueryRow(`SELECT COALESCE(category,'') FROM scenes WHERE id=?`, id).Scan(&cat); err != nil || cat != category {
+			tx.Rollback()
+			httpx.Error(w, http.StatusBadRequest, "bad_scope", "题目 id 与板块不匹配")
+			return
+		}
+	}
+	for i, id := range ids {
+		if _, err := tx.Exec(`UPDATE scenes SET sort=? WHERE id=?`, i, id); err != nil {
+			tx.Rollback()
+			s.writeErr(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "updated": len(ids), "category": category})
+}
+
+// 与小程序 /v1/stories 的 ORDER BY sort,id 对齐。stories 为独立表，与场景六板块互不影响。
+func (s *Server) handleStoryReorder(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+		return
+	}
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	raw, exists := m["ids"]
+	if !exists {
+		httpx.Error(w, http.StatusBadRequest, "bad_ids", "缺少 ids")
+		return
+	}
+	arr, ok := raw.([]any)
+	if !ok || len(arr) == 0 {
+		httpx.Error(w, http.StatusBadRequest, "bad_ids", "ids 必须是非空数组")
+		return
+	}
+	if len(arr) > 500 {
+		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 500 条")
+		return
+	}
+	ids := make([]int64, 0, len(arr))
+	seen := map[int64]bool{}
+	for _, v := range arr {
+		var id int64
+		switch n := v.(type) {
+		case float64:
+			id = int64(n)
+		case string:
+			i, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64)
+			if err != nil {
+				httpx.Error(w, http.StatusBadRequest, "bad_ids", "ids 含无效值")
+				return
+			}
+			id = i
+		default:
+			httpx.Error(w, http.StatusBadRequest, "bad_ids", "ids 含无效值")
+			return
+		}
+		if id <= 0 || seen[id] {
+			httpx.Error(w, http.StatusBadRequest, "bad_ids", "ids 含重复或无效 id")
+			return
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	// 归属校验：所有 id 必须真实存在于 stories 表，避免误改其他表数据
+	for _, id := range ids {
+		var n int
+		if err := tx.QueryRow(`SELECT COUNT(1) FROM stories WHERE id=?`, id).Scan(&n); err != nil || n == 0 {
+			tx.Rollback()
+			httpx.Error(w, http.StatusBadRequest, "bad_scope", "故事 id 不存在")
+			return
+		}
+	}
+	for i, id := range ids {
+		if _, err := tx.Exec(`UPDATE stories SET sort=? WHERE id=?`, i, id); err != nil {
+			tx.Rollback()
+			s.writeErr(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "updated": len(ids)})
+}
