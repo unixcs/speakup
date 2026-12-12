@@ -26,7 +26,7 @@
 | v0.2.14 | 2026-12-12 | `5b40731` | 245.9KB | v5 三体验修复（限流30/分+冷却900ms+软话术 / navText bug修+三tab页沉浸 / 三主题底色拉开+tile四档色阶）随 feat 合并进 master；**方案三 Actions 首传成功**（robot-1，run 48955331459 全绿） | Actions smoke ✅；瑕疵：包内版本串未 bump（仍显 v0.2.13） |
 | v0.2.15 | 2026-12-12 | `14d7ac1` | 245.9KB | 版本字符串对齐重传（config.js bump，代码与 v0.2.14 相同仅版本号）；三主题 11 页截图已入库 docs/ui-shots/2026-12-12/ | Actions smoke+upload 双绿（run 48972021434）；**已设为体验版（robot 1 接班链激活）** |
 | v0.2.16 | 2026-12-12 | `c40caf3` | 245.9KB | 龙哥 PR 合批：#1 题库缓存10min→1min + #3–#6 链（后台查重/跨板块严格校验/reorder接口/↑↓排序按钮）+ #2 后台题库管理整体改造（九板块统一管理/拖拽排序/Excel批量上传+预览上架/严格格式识别/查重带编辑删除/batch-publish等新接口）；前端：新版今日推荐卡（准备30秒meta+双按钮）等45文件迭代；e2e 断言对齐新首页 | tx: go test 全绿 + dev_smoke 131/131 + 本地 smoke PASS；Actions: run 48983388841 smoke+upload 双绿；后端已同步部署 yun 20261212a |
-| v0.2.17 | 2026-12-12 | （tag 后回填） | — | 止损回滚：miniprogram 整体回到 v0.2.15 精修 UI（PR#2 视觉层覆盖事故）；server/后台保持 #2 新版 | 本地 smoke PASS（牌堆断言对齐回滚后 UI）；Actions run（tag 后回填）|
+| v0.2.17 | 2026-12-12 | `584a04b` | — | 止损回滚：miniprogram 整体回到 v0.2.15 精修 UI（PR#2 视觉层覆盖事故）；server/后台保持 #2 新版 | 本地 smoke PASS（牌堆断言对齐回滚后 UI）；Actions run 48986854609 smoke+upload 双绿 |
 
 ## 待办口径
 
