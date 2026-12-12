@@ -48,10 +48,9 @@ const HOME_TITLE = '如果可以回到十年前，你会对当时的自己说什
     textLen: text.length,
     hasTitle: text.includes('九言'),
     hasTabbar: /首页|成长|我的/.test(text),
-    // 首页正常态专项（夹具数据驱动）
-    hasGreeting: /早上好|下午好|晚上好/.test(text),
-    hasStreak: text.includes('连续打卡 3 天'),
+    // 首页正常态专项（夹具数据驱动；v5 UI 已移除问候条，不再断言，避免时区相关 flaky）
     hasDailyTopic: text.includes(HOME_TITLE),
+    hasDeckHint: text.includes('今日推荐') && text.includes('左右滑动换题'),
     hasModules: text.includes('复述总结') && text.includes('随机话题'),
     hasScenes: text.includes('求职面试') && text.includes('冲突处理'),
     hasActions: text.includes('就它了') && text.includes('换一道题'),
@@ -62,8 +61,8 @@ const HOME_TITLE = '如果可以回到十年前，你会对当时的自己说什
   console.log(JSON.stringify(checks, null, 2));
   await browser.close();
 
-  const homeOk = checks.hasTitle && checks.hasTabbar && checks.hasGreeting &&
-    checks.hasDailyTopic && checks.hasModules && checks.hasScenes && checks.hasActions &&
+  const homeOk = checks.hasTitle && checks.hasTabbar && checks.hasDailyTopic &&
+    checks.hasDeckHint && checks.hasModules && checks.hasScenes && checks.hasActions &&
     checks.consoleErrors === 0;
   console.log(homeOk ? 'SMOKE PASS ✅（首页正常态：夹具数据全渲染、console 零报错）' : 'SMOKE FAIL ❌');
   process.exit(homeOk ? 0 : 1);
