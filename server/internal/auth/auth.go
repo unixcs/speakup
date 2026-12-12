@@ -62,7 +62,14 @@ type Manager struct {
 	adminLimiter *httpx.Limiter
 	adminMu      sync.Mutex
 	adminTokens  map[string]time.Time
+	noPassword   bool // 免密登录开关：开启后 AdminLogin 不校验密码直接发 token
 }
+
+// SetNoPassword 设置免密登录开关（本地/演示环境用）。
+func (m *Manager) SetNoPassword(v bool) { m.noPassword = v }
+
+// NoPassword 报告是否开启免密登录，供前端渲染登录页用。
+func (m *Manager) NoPassword() bool { return m.noPassword }
 
 // New builds an auth manager. adminPassword may be empty (admin login disabled).
 func New(db *sql.DB, wxAppID, wxSecret string, allowDevLogin bool, adminPassword string) (*Manager, error) {
@@ -301,6 +308,18 @@ func (m *Manager) SetAdminDBHash(hash []byte) {
 // AdminLogin verifies the admin password and returns a bearer token. Failed
 // attempts are rate limited per client IP (brute-force protection).
 func (m *Manager) AdminLogin(password, ip string) (string, error) {
+	// 免密模式：本地/演示环境点击即登录，不校验密码、不消耗限流额度。
+	if m.noPassword {
+		token, err := randomToken()
+		if err != nil {
+			return "", err
+		}
+		now := time.Now()
+		m.adminMu.Lock()
+		m.adminTokens[token] = now.Add(adminTTL)
+		m.adminMu.Unlock()
+		return token, nil
+	}
 	if !m.AdminEnabled() {
 		return "", newError(http.StatusServiceUnavailable, "admin_disabled", "后台未配置管理员密码")
 	}

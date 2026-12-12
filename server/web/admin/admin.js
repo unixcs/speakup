@@ -32,9 +32,6 @@
     lists: {},
     codes: [],
     generated: null,
-    categories: [], // 2026-12-10 后台大改：登录后预取，弹窗下拉（小类目）数据源
-    listPage: {},   // 2026-12-10 后台大改：每表服务端分页/筛选状态 {page,pageSize,enabled,q}
-    bulkRows: null, // 批量上传预览行
     users: { limit: 50, offset: 0, q: '' },
       audit: { flag: 'none' },
     rounds: { limit: 50, userId: '' }
@@ -202,27 +199,32 @@
       desc: '每日推荐按日期从启用的话题里轮换，随机话题从启用题库中抽取。',
       columns: [
         {
-          label: '标题 / 正文',
+          label: '标题',
           render: function (it) {
-            return '<b>' + esc(it.title) + '</b><div class="cell-sub">' + esc(truncate(it.body, 72)) + '</div>';
+            return '<b>' + esc(it.title) + '</b>';
           }
         },
-        { label: '标签', render: function (it) { return tagsHTML(it.tags); } },
+        // 随机话题：标签带颜色（note 存 [{color}]），与今日推荐同一套徽章样式
+        { label: '标签', render: function (it) { return poolBadgesHTML(it.tags, it.note) || '<span class="muted">—</span>'; } },
         {
           label: '方向提示',
-          render: function (it) { return '<span class="muted">' + esc(truncate(it.hint, 36) || '—') + '</span>'; }
+          cls: 'nowrap',
+          render: function (it) {
+            var ls = String(it.hint || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+            if (!ls.length) return '<span class="muted">—</span>';
+            return '<span class="muted">' + esc(truncate(ls[0], 26)) + '</span>' +
+              (ls.length > 1 ? ' <em class="qt-hint">共 ' + ls.length + ' 条</em>' : '');
+          }
         },
         { label: '排序', cls: 'nowrap', render: function (it) { return esc(it.sort || 0); } },
         { label: '创建时间', cls: 'nowrap muted', render: function (it) { return esc(fmtTime(it.created_at)); } }
       ],
       fields: [
         { name: 'title', label: '标题', type: 'text', required: true, full: true, placeholder: '例如：最近一次让你改变想法的对话' },
-        { name: 'body', label: '正文', type: 'textarea', rows: 4, required: true, full: true, placeholder: '给学员看的题目描述' },
-        { name: 'category_id', label: '小类目', type: 'select-id', module: 'topic', default: 0, hint: '未归类不能上架；下拉直接选名称，不用再查 ID' },
         { name: 'tags', label: '标签', type: 'text', full: true, placeholder: '逗号分隔，例如：自我认知, 叙事', hint: '最多 5 个（PRD §9）：逗号分隔，超过会被拒绝' },
         { name: 'hint', label: '方向提示', type: 'textarea', rows: 3, full: true, placeholder: '准备页可展开的提示' },
         { name: 'ref_answer', label: '参考答案', type: 'textarea', rows: 5, full: true, placeholder: '示范稿，报告页「参考答案」展示' },
-        { name: 'sort', label: '排序', type: 'number', default: 0, hint: '留空或 0 = 自动排到最后' },
+        { name: 'sort', label: '排序', type: 'number', default: 0, hint: '数字小的排前面' },
         { name: 'enabled', label: '启用', type: 'checkbox', default: 1 }
       ]
     },
@@ -230,18 +232,19 @@
       name: '复述总结',
       api: '/admin/api/stories',
       listKey: 'stories',
-      desc: '复述总结素材：正文为段落 JSON 数组，引导问题与参考答案供准备页与报告页使用。',
+      desc: '复述总结素材：正文为段落 JSON 数组，引导讲述关键点与参考答案供准备页与报告页使用。',
       columns: [
         {
           label: '标题',
-          render: function (it) {
-            return '<b>' + esc(it.title) + '</b><div class="cell-sub">' + esc(truncate(asArray(it.content).join(' '), 64)) + '</div>';
-          }
+          render: function (it) { return '<b>' + esc(it.title) + '</b>'; }
         },
-        { label: '分级', cls: 'nowrap', render: function (it) { return '<span class="pill blue">' + esc(it.level || '入门') + '</span>'; } },
-        { label: '阅读秒数', cls: 'nowrap', render: function (it) { return esc(it.read_seconds || 120); } },
+        { label: '小类目', cls: 'nowrap', render: function (it) {
+          return it.category
+            ? '<span class="tag-badge" style="background:#C3DCF2">' + esc(it.category) + '</span>'
+            : '<span class="muted">未归类</span>';
+        } },
         {
-          label: '问题数',
+          label: '引导讲述关键点数量',
           cls: 'nowrap',
           render: function (it) { return esc(asArray(it.questions).length); }
         },
@@ -249,13 +252,13 @@
       ],
       fields: [
         { name: 'title', label: '标题', type: 'text', required: true, placeholder: '例如：最后一班公交车' },
-        { name: 'category_id', label: '小类目', type: 'select-id', module: 'story', default: 0, hint: '未归类不能上架；下拉直接选名称，不用再查 ID' },
+        { name: 'category_id', label: '小类目 ID', type: 'number', default: 0, hint: '未归类不能上架：填「小类目」页里的故事库类目 ID，ID 为 0 时无法启用' },
         { name: 'level', label: '分级', type: 'select', options: ['入门', '进阶', '高级'], default: '入门' },
         { name: 'read_seconds', label: '阅读秒数', type: 'number', default: 120 },
         { name: 'content', label: '正文（JSON 字符串数组）', type: 'json', rows: 8, required: true, full: true, placeholder: '["第一段", "第二段"]' },
-        { name: 'questions', label: '引导问题（JSON 字符串数组）', type: 'json', rows: 4, full: true, placeholder: '["问题一", "问题二"]' },
+        { name: 'questions', label: '引导讲述关键点（JSON 字符串数组）', type: 'json', rows: 4, full: true, placeholder: '["关键点一", "关键点二"]' },
         { name: 'ref_answer', label: '参考答案', type: 'textarea', rows: 4, full: true },
-        { name: 'sort', label: '排序', type: 'number', default: 0, hint: '留空或 0 = 自动排到最后' },
+        { name: 'sort', label: '排序', type: 'number', default: 0 },
         { name: 'enabled', label: '启用', type: 'checkbox', default: 1 }
       ]
     },
@@ -281,11 +284,11 @@
       fields: [
         { name: 'title', label: '标题', type: 'text', required: true, full: true, placeholder: '例如：向上汇报进展' },
         { name: 'category', label: '所属大类（需与「场景大类」名称一致）', type: 'text', full: true, placeholder: '例如：职场沟通' },
-        { name: 'sub_category_id', label: '所属小类目', type: 'select-id', module: 'scene', default: 0, allowEmpty: true, hint: '选填；大类下已划分小类目时必选（下拉只列二级小类目）。保存后所属大类自动按小类目归属，不会串板块' },
+        { name: 'sub_category_id', label: '所属小类目 ID（0=不挂）', type: 'number', default: 0, hint: '选填；大类下已划分小类目时必填，且必须是该大类下的二级小类目 ID（ID 见「小类目」页层级列）' },
         { name: 'description', label: '场景描述', type: 'textarea', rows: 3, required: true, full: true },
         { name: 'opener', label: '开场白', type: 'textarea', rows: 2, full: true, placeholder: '对方说的第一句话' },
-        { name: 'tips', label: '提示要点（每行一条）', type: 'lines', rows: 4, full: true, placeholder: '先回应对方\n给具体数字' },
-        { name: 'sort', label: '排序', type: 'number', default: 0, hint: '留空或 0 = 自动排到最后' },
+        { name: 'tips', label: '提示要点（JSON 字符串数组）', type: 'json', rows: 4, full: true, placeholder: '["先回应对方", "给具体数字"]' },
+        { name: 'sort', label: '排序', type: 'number', default: 0 },
         { name: 'enabled', label: '启用', type: 'checkbox', default: 1 }
       ]
     },
@@ -298,12 +301,12 @@
         {
           label: '题目',
           render: function (it) {
-            var names = { topic: '话题', story: '故事', scene: '场景' };
-            return '<b>' + esc(truncate(it.title, 40) || '已失效 #' + it.ref_id) + '</b><div class="cell-sub">' + esc(names[it.module] || it.module) + ' · ref ' + esc(it.ref_id) + (it.note ? ' · ' + esc(it.note) : '') + '</div>';
+            var badges = poolBadgesHTML(it.tags, it.note);
+            return '<b>' + esc(truncate(it.title, 40) || '已失效 #' + it.ref_id) + '</b>' + badges;
           }
         },
         {
-          label: '启用',
+          label: '状态',
           cls: 'nowrap',
           render: function (it) {
             return it.enabled === 0 || it.enabled === '0'
@@ -315,7 +318,7 @@
       ],
       fields: [
         { name: 'module', label: '内容库', type: 'select', options: ['topic', 'story', 'scene'], default: 'topic', hint: '题目所在库' },
-        { name: 'ref_id', label: '选择题目', type: 'picker', required: true, hint: '按标题搜索并点选，不再手填 ID；必须是已上架题目，重复入池会被拒绝' }
+        { name: 'ref_id', label: '题目 ID', type: 'number', required: true, hint: '内容页列表里的 ID；必须是已上架题目，重复入池会被拒绝' }
       ]
     },
     scene_categories: {
@@ -346,7 +349,7 @@
       name: '小类目',
       api: '/admin/api/categories',
       listKey: 'categories',
-      desc: '三库（话题/故事/场景）小类目统一管理：每库最多 10 个；空类目只在后台可见；删除含题类目需先迁移题目。',
+      desc: '各库小类目统一管理（话题 / 故事 / 场景 / 六个场景板块共用）：每库最多 10 个；空类目只在后台可见；删除含题类目需先迁移题目。',
       columns: [
         {
           label: '小类目',
@@ -358,7 +361,7 @@
           label: '所属库',
           cls: 'nowrap',
           render: function (it) {
-            var names = { topic: '话题', story: '故事', scene: '场景' };
+            var names = { topic: '话题', story: '故事', scene: '场景', scene_job: '场景板块共用' };
             return '<span class="muted">' + esc(names[it.module] || it.module || '—') + '</span>';
           }
         },
@@ -377,7 +380,7 @@
         { label: '创建时间', cls: 'nowrap muted', render: function (it) { return esc(fmtTime(it.created_at)); } }
       ],
       fields: [
-        { name: 'module', label: '所属库', type: 'select', options: ['topic', 'story', 'scene'], default: 'topic', hint: 'topic=话题库，story=故事库，scene=场景库；创建后不可变更' },
+        { name: 'module', label: '所属库', type: 'select', options: ['topic', 'story', 'scene', 'scene_job'], default: 'topic', hint: 'topic=话题库，story=故事库，scene=场景库，scene_job=六个场景板块共用小类目；创建后不可变更' },
         { name: 'name', label: '类目名称', type: 'text', required: true, placeholder: '例如：职场沟通' },
         { name: 'parent_id', label: '父级类目 ID（0=库级）', type: 'number', default: 0, hint: '两级封顶：填某库级类目 ID 则为二级小类目（场景库六大类内的小类目用这个）；填 0 则是库级类目' },
         { name: 'emoji', label: 'emoji 图标', type: 'text', placeholder: '例如：🏢' },
@@ -430,12 +433,8 @@
     { key: 'scene_biz', label: '商务对接', ico: '商', title: '商务对接场景', crumb: '九大板块 / 商务对接', count: 'scene_biz', group: 'scene' },
     { key: 'scene_conflict', label: '冲突处理', ico: '冲', title: '冲突处理场景', crumb: '九大板块 / 冲突处理', count: 'scene_conflict', group: 'scene' },
     { key: 'report_settings', label: '练习报告设置', ico: '报', title: '练习报告设置', crumb: '九大板块 / 练习报告设置' },
-    { key: 'scene_categories', label: '场景大类', ico: '类', title: '场景大类管理', crumb: '内容 / 场景宫格大类' },
-    { key: 'categories', label: '小类目', ico: '目', title: '小类目管理', crumb: '内容 / 三库小类目' },
-    { key: 'templates', label: '模板', ico: '模', title: '模板管理', crumb: '内容 / 结构表达模板' },
     { key: 'audit', label: '抽检台', ico: '检', title: 'AI 点评抽检台', crumb: '质量 / AI 点评巡检' },
     { key: 'codes', label: '兑换码', ico: '码', title: '兑换码', crumb: '运营 / 会员兑换码' },
-    { key: 'daily_picks', label: '每日精选', ico: '选', title: '每日精选排期', crumb: '运营 / 今日推荐排期' },
     { key: 'users', label: '用户', ico: '用', title: '用户', crumb: '数据 / 用户列表' },
     { key: 'rounds', label: '练习记录', ico: '记', title: '练习记录', crumb: '数据 / 轮次与转写' }
   ];
@@ -450,18 +449,73 @@
     { key: 'scene_conflict', category: '冲突处理' }
   ];
 
+  // 六个场景板块「面试官问」字段按板块改名（2026-12-12）；求职面试保留原名
+  var OPENER_LABELS = {
+    scene_job: '面试官问',
+    scene_work: '对方问',
+    scene_daily: '对方问',
+    scene_public: '现场要求',
+    scene_biz: '合作方问',
+    scene_conflict: '对方说'
+  };
+  function openerLabel() { return OPENER_LABELS[state.view] || '面试官问'; }
+  var OPENER_HINTS = {
+    scene_job: '对话中会怎么问', scene_work: '对方会怎么问', scene_daily: '对方会怎么问',
+    scene_public: '现场给出的任务或要求', scene_biz: '合作方提出的问题', scene_conflict: '对方说了什么'
+  };
+  function openerHint() { return OPENER_HINTS[state.view] || '对话中会怎么问'; }
+  var OPENER_PLACEHOLDERS = {
+    scene_job: '例如：对方会怎样提出这个问题？', scene_work: '例如：对方会怎样提出这个问题？',
+    scene_daily: '例如：对方会怎样提出这个问题？', scene_public: '例如：请现场说明你的方案思路。',
+    scene_biz: '例如：合作方会提出什么问题？', scene_conflict: '例如：对方当时说了什么？'
+  };
+  function openerPlaceholder() { return OPENER_PLACEHOLDERS[state.view] || '例如：对方会怎样提出这个问题？'; }
+  // 识别时新旧名称都认，历史粘贴文本不会失效
+  var OPENER_NAMES = '面试官问|面试官提问|对方问|现场要求|合作方问|对方说|提问';
+
+  // 左侧导航排序（2026-12-12）：管理员可直接拖动菜单调整顺序，结果保存在本机浏览器
+  var NAV_ORDER_KEY = 'speakup_nav_order_v1';
+  var NAV_DEFAULT_ORDER = NAV.map(function (n) { return n.key; });
+  function saveNavOrder() {
+    try {
+      localStorage.setItem(NAV_ORDER_KEY, JSON.stringify(NAV.map(function (n) { return n.key; })));
+    } catch (err) { /* 隐私模式下 localStorage 不可用时忽略 */ }
+  }
+  function applyNavOrder() {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(NAV_ORDER_KEY) || 'null'); } catch (err) { saved = null; }
+    if (!saved || !saved.length) return;
+    var map = {};
+    NAV.forEach(function (n) { map[n.key] = n; });
+    var ordered = [];
+    saved.forEach(function (k) { if (map[k] && ordered.indexOf(map[k]) < 0) ordered.push(map[k]); });
+    NAV.forEach(function (n) { if (ordered.indexOf(n) < 0) ordered.push(n); });
+    NAV = ordered;
+  }
+  // 只重排侧栏 DOM，不重建内容区（避免丢失当前页面状态与题数角标）
+  function reorderNavDOM(order) {
+    var side = document.getElementById('sideNav');
+    if (!side) return;
+    var foot = side.querySelector('.sidebar-foot');
+    var map = {};
+    Array.prototype.forEach.call(side.querySelectorAll('.nav-item[data-nav]'), function (el) {
+      map[el.getAttribute('data-nav')] = el;
+    });
+    order.forEach(function (k) { if (map[k]) side.insertBefore(map[k], foot); });
+  }
+  function resetNavOrder() {
+    var map = {};
+    NAV.forEach(function (n) { map[n.key] = n; });
+    NAV = NAV_DEFAULT_ORDER.map(function (k) { return map[k]; });
+    saveNavOrder();
+    reorderNavDOM(NAV_DEFAULT_ORDER);
+    showToast('菜单顺序已恢复默认');
+  }
+  applyNavOrder();
+
   function navByKey(key) {
     return NAV.filter(function (n) { return n.key === key; })[0] || NAV[0];
   }
-
-  // 2026-12-10 D2：侧栏菜单按职能分组（九大板块独立题库置顶在内容运营组）
-  var NAV_GROUPS = [
-    { label: '总览', keys: ['dashboard'] },
-    { label: '内容运营 · 九大板块', keys: ['daily_pool', 'stories', 'topics', 'scene_job', 'scene_work', 'scene_public', 'scene_daily', 'scene_biz', 'scene_conflict'] },
-    { label: '运营工具', keys: ['report_settings', 'gate', 'codes', 'daily_picks'] },
-    { label: '分类管理', keys: ['scene_categories', 'categories', 'templates'] },
-    { label: '数据与质量', keys: ['users', 'rounds', 'audit'] }
-  ];
 
   /* ============================================================
    * 3. 登录
@@ -503,6 +557,24 @@
       '</main>' +
       '</div>';
 
+    // 免密模式探测：后端开启 ADMIN_NO_PASSWORD 时隐藏密码框，点击即登录
+    (async function detectLoginMode() {
+      try {
+        var res = await fetch(ADMIN_BASE + '/api/login-mode', { headers: { 'Accept': 'application/json' } });
+        var mode = res.ok ? await res.json() : null;
+        if (mode && mode.no_password) {
+          var pwdField = $('#loginPassword');
+          var pwdLabel = pwdField ? pwdField.closest('.field') : null;
+          if (pwdLabel) pwdLabel.style.display = 'none';
+          if (pwdField) { pwdField.required = false; pwdField.value = 'no-password-mode'; }
+          var sub = $('.login-card .sub');
+          if (sub) sub.textContent = '演示环境已开启免密登录，点击下方按钮即可进入后台。';
+          var btn0 = $('#loginBtn');
+          if (btn0) btn0.textContent = '点击进入后台';
+        }
+      } catch (e) { /* 探测失败则维持密码登录，不影响正常流程 */ }
+    })();
+
     var form = $('#loginForm');
     form.addEventListener('submit', async function (ev) {
       ev.preventDefault();
@@ -529,10 +601,6 @@
         showToast('登录成功');
         if (location.hash.indexOf('#/') !== 0) location.hash = '#/dashboard';
         else route();
-        // 2026-12-10 C1：登录后预取三库小类目（弹窗下拉数据源）
-        api('/admin/api/categories').then(function (d) {
-          state.categories = (d && (d.categories || d.items)) || [];
-        }).catch(function () { /* 静默，弹窗下拉为空时仍有数字输入兜底 */ });
       } catch (err) {
         showToast(err.message || '登录失败', true);
         var box = $('.login-card .error-box');
@@ -558,17 +626,11 @@
   function renderShell(viewKey) {
     var nav = navByKey(viewKey);
     // 需求 1：每个板块显示对应题目数量（counts 接口异步取，先渲染后补）
-    // 2026-12-10 D2：按 NAV_GROUPS 分组渲染
-    var byKey = {};
-    NAV.forEach(function (n) { byKey[n.key] = n; });
-    var items = NAV_GROUPS.map(function (g) {
-      return '<div class="nav-label">' + esc(g.label) + '</div>' + g.keys.map(function (k) {
-        var n = byKey[k];
-        if (!n) return '';
-        var badge = n.count ? '<span class="nav-count" data-count="' + esc(n.count) + '"></span>' : '';
-        return '<button type="button" class="nav-item' + (n.key === viewKey ? ' active' : '') + '" data-nav="' + esc(n.key) + '">' +
-          '<span class="nav-ico">' + esc(n.ico) + '</span><span>' + esc(n.label) + '</span>' + badge + '</button>';
-      }).join('');
+    var items = NAV.map(function (n) {
+      var badge = n.count ? '<span class="nav-count" data-count="' + esc(n.count) + '"></span>' : '';
+      return '<button type="button" class="nav-item' + (n.key === viewKey ? ' active' : '') + '" data-nav="' + esc(n.key) + '" draggable="true" title="按住拖动可调整菜单顺序">' +
+        '<span class="nav-ico">' + esc(n.ico) + '</span><span>' + esc(n.label) + '</span>' +
+        '<span class="nav-grip" aria-hidden="true">⠿</span>' + badge + '</button>';
     }).join('');
 
     $('#app').innerHTML =
@@ -576,7 +638,8 @@
       '<button type="button" class="nav-toggle" data-action="toggle-nav" aria-label="展开菜单">☰ 菜单</button>' +
       '<aside class="sidebar" id="sideNav">' +
       '<div class="brand"><span class="brand-logo">九</span><div><b>九言表达训练</b><small>SPEAKUP ADMIN</small></div></div>' +
-      '<div class="nav-label">内容与运营</div>' +
+      '<div class="nav-label">内容与运营 <span class="nav-drag-tip">拖动菜单可排序</span></div>' +
+      '<div class="nav-tools"><button type="button" class="nav-reset" data-action="nav-reset">↺ 恢复默认顺序</button></div>' +
       items +
       '<div class="sidebar-foot">' +
       '<a href="/" target="_blank" rel="noopener">↗ 打开 H5 演示站</a>' +
@@ -627,6 +690,8 @@
       return;
     }
     state.view = key;
+    // 换栏目（或新开页面）后筛选按钮回到「全部题目」
+    state.listFilter = { status: 'all', cat: '' };
     renderShell(key);
     loadView(key);
     // 需求 1：菜单题数角标（renderShell 重建 DOM 后补数字）
@@ -654,10 +719,10 @@
   }
 
   function reloadView() {
-    if (!state.view) return;
+    if (!state.view) return Promise.resolve();
     var content = $('#content');
     if (content) content.innerHTML = loadingHTML('刷新中…');
-    loadView(state.view);
+    return loadView(state.view); // 2026-12-12u：返回 promise，便于删题后精确等待列表刷新
   }
 
   /* ============================================================
@@ -851,7 +916,6 @@
 
     html += '<div class="card"><div class="card-head"><h3>运营快捷入口</h3></div><div class="card-body">' +
       '<div class="toolbar">' +
-      '<a class="btn" href="#/daily_picks">每日精选排期</a>' +
       '<a class="btn" href="#/audit">AI 点评抽检台</a>' +
       '<a class="btn" href="#/topics">管理话题题库</a>' +
       '<a class="btn" href="#/stories">管理故事素材</a>' +
@@ -913,10 +977,6 @@
       '<p class="muted">任务A 审核联动：关闭后，小程序首页/成长/我的页的会员徽章、激活会员按钮、免费试用提示等付费相关 UI 自动隐藏（服务端放行逻辑不变）；开启后恢复显示。快速过审开启时也会自动隐藏。</p></div>' +
       '<label class="switch"><input type="checkbox" id="memberUiSw"' + (data.member_ui_visible !== false ? ' checked' : '') + '><span class="track"></span></label></div>' +
 
-      '<div class="gate-row"><div><b>我的页诊断模块（audit_ui）</b>' +
-      '<p class="muted">默认关闭：小程序「我的」页隐藏「关于九言 / 账号 ID / 清理缓存」等诊断模块，只留用户身份卡与练习数据。提审前打开让审核员看到完整功能，过审后关掉。<b>隐私说明与意见反馈不受此开关影响，永远可见（合规项藏起来有审核风险）。</b></p></div>' +
-      '<label class="switch"><input type="checkbox" id="auditUiSw"' + (data.audit_ui ? ' checked' : '') + '><span class="track"></span></label></div>' +
-
       '<div class="gate-row"><div><b>免费试用次数</b>' +
       '<p class="muted">每位用户一次性赠送的 AI 点评次数（0 = 不赠送，上限 99）。修改只影响之后注册的用户；已消耗记录以 quota_ledger 为准。</p></div>' +
       '<div class="gate-trial"><input type="number" id="freeTrialTotal" class="input" min="0" max="99" step="1" value="' + esc(trial) + '">' +
@@ -954,8 +1014,6 @@
         if (reviewSw) reviewSw.addEventListener('change', onReviewSwitch);
         var memberUiSw = $('#memberUiSw');
         if (memberUiSw) memberUiSw.addEventListener('change', onMemberUiSwitch);
-        var auditUiSw = $('#auditUiSw');
-        if (auditUiSw) auditUiSw.addEventListener('change', onAuditUiSwitch);
 
         var pwForm = $('#pwForm');
         if (pwForm) pwForm.addEventListener('submit', onChangePassword);
@@ -1023,13 +1081,6 @@
       ev.target.checked ? '会员入口已恢复显示' : '会员入口已隐藏（小程序付费相关 UI 不再露出）');
   }
 
-  function onAuditUiSwitch(ev) {
-    patchSettings({ audit_ui: ev.target.checked },
-      ev.target.checked
-        ? '我的页诊断模块已显示（提审用）——过审后请记得关掉'
-        : '我的页诊断模块已隐藏（干净版 UI）');
-  }
-
   async function saveTrialTotal() {
     var input = $('#freeTrialTotal');
     if (!input) return;
@@ -1061,12 +1112,1698 @@
     return out;
   }
 
-  // ===== 题库排序：↑↓ 上移/下移（局部 DOM 交换，不重载页面）=====
-  // 依赖 reorder 接口（见后端 PR）。只排当前视图可见的题目，下架/其他页不参与。
+  // ============ 今日推荐 · 批量上传 Excel ============
+  var BATCH_COLORS = ['#BFE3D0', '#C3DCF2', '#F5E3A9', '#F4CCC2', '#D9CDEC', '#F4CBA4'];
+  var batchRows = []; // 当前解析出的待上架行
+  var lastAutotagText = ''; // 自动识别：保存用户粘贴的原文，供「返回修改」回填
+  var recognizeMode = false; // 当前预览是否来自「自动识别」（区别于 Excel 批量上传）
+
+  // 2026-12-12s：识别结果「要素完整性」检查。以各板块识别预览表格展示的列为准：
+  // 求职面试/六场景 = 标题/场景描述/开场白/提示要点/参考回应/小类目；
+  // 复述总结 = 标题/正文/引导关键点/小类目；随机话题/今日推荐 = 标题/标签。
+  // 返回缺失要素名称数组，空数组表示该行要素齐全、可上架。
+  function missingFieldsOf(row) {
+    row = row || {};
+    var miss = [];
+    if (!String(row.title || '').trim()) miss.push('标题');
+    if (isStoryView()) {
+      var isJob = isSceneJobView();
+      if (!String(row.body || row.content || '').trim()) miss.push(isJob ? '场景描述' : '正文');
+      if (isJob && !String(row.opener || '').trim()) miss.push(openerLabel());
+      if (!(row.questions || []).some(function (q) { return String(q || '').trim(); })) {
+        miss.push(isJob ? '提示要点' : '引导讲述关键点');
+      }
+      if (isJob && !String(row.ref_answer || '').trim()) miss.push('参考回应');
+      if (!String(row.category || '').trim()) miss.push('小类目');
+    } else {
+      // 随机话题 / 今日推荐：标题 + 标签
+      var tags = row.tags;
+      var hasTag = Array.isArray(tags)
+        ? tags.some(function (t) { return String(t || '').trim(); })
+        : String(tags || '').split(/[,，、\/;；\s]+/).some(function (t) { return String(t || '').trim(); });
+      if (!hasTag) miss.push('标签');
+    }
+    return miss;
+  }
+
+  // 生成并下载 Excel 模板（含表头 + 2 行示例 + 填写说明 sheet）
+  function downloadBatchTemplate() {
+    if (typeof XLSX === 'undefined') { showToast('Excel 组件未加载，请刷新页面重试', true); return; }
+    var wb = XLSX.utils.book_new();
+    var head = ['题目标题', '标签1', '标签2', '标签3'];
+    var demo1 = ['压力最大的时候，你会怎么给自己减压？', '情绪', '观点', ''];
+    var demo2 = ['说说一部你看了不止一遍的电影', '兴趣', '故事', ''];
+    var wsData = XLSX.utils.aoa_to_sheet([head, demo1, demo2]);
+    wsData['!cols'] = [{ wch: 48 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, wsData, '题目');
+    var guide = [
+      ['今日推荐 · 批量上传填写说明'],
+      [''],
+      ['1. 在「题目」工作表逐行填写，一行 = 一道题；第 1 行是表头，不要删除或修改。'],
+      ['2. 「题目标题」必填；标签至少填 1 个、最多 3 个（对应 标签1/2/3）。'],
+      ['3. 标签颜色由管理员在上传后的预览里自行选择，Excel 里不需要填颜色。'],
+      ['4. 单次最多 500 行；标题为空的行会自动跳过。'],
+      ['5. 填好后保存为 .xlsx / .xls / .csv 均可，回到页面点「选择文件」→「解析预览」→「确认批量上架」。'],
+      [''],
+      ['示例：'],
+      ['题目标题', '标签1', '标签2', '标签3'],
+      ['压力最大的时候，你会怎么给自己减压？', '情绪', '观点', '']
+    ];
+    var wsGuide = XLSX.utils.aoa_to_sheet(guide);
+    wsGuide['!cols'] = [{ wch: 90 }];
+    XLSX.utils.book_append_sheet(wb, wsGuide, '填写说明');
+    XLSX.writeFile(wb, '今日推荐批量上传模板.xlsx');
+    showToast('模板已下载');
+  }
+
+  function openBatchUploadModal() {
+    if (typeof XLSX === 'undefined') { showToast('Excel 组件未加载，请刷新页面重试', true); return; }
+    batchRows = [];
+    var root = $('#modalRoot');
+    root.innerHTML = '<div class="overlay" data-overlay><div class="modal recog-input" role="dialog">' +
+      '<div class="modal-head"><h3>📥 批量上传 · 今日推荐题目</h3><span class="spacer"></span>' +
+      '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<div class="modal-body">' +
+      '<div class="batch-guide">' +
+      '<b>填写步骤</b>' +
+      '<ol>' +
+      '<li>点「下载 Excel 模板」，按模板格式填写（一行一道题）。</li>' +
+      '<li>题目标题必填，标签至少 1 个、最多 3 个，颜色上传后再选。</li>' +
+      '<li>保存后点下方「选择文件」载入，核对预览，再「确认批量上架」。</li>' +
+      '</ol>' +
+      '<button class="btn sm" data-action="batch-template">⬇ 下载 Excel 模板</button>' +
+      '</div>' +
+      '<div class="batch-file-row">' +
+      '<input type="file" id="batchFile" accept=".xlsx,.xls,.csv">' +
+      '<button class="btn sm primary" data-action="batch-parse">解析预览</button>' +
+      '</div>' +
+      '<div id="batchPreview" class="batch-preview"><span class="muted">尚未载入文件</span></div>' +
+      '</div>' +
+      '<div class="modal-foot"><button class="btn" data-action="close-modal">取消</button>' +
+      '<button class="btn primary" data-action="batch-confirm" disabled id="batchConfirmBtn">确认批量上架</button></div>' +
+      '</div></div>';
+    var f = $('#batchFile');
+    if (f) f.addEventListener('change', function () {
+      var btn = $('#batchConfirmBtn'); if (btn) btn.disabled = true;
+      var pv = $('#batchPreview'); if (pv) pv.innerHTML = '<span class="muted">文件已选择，点「解析预览」继续</span>';
+    });
+  }
+
+  // 解析 Excel/CSV → 预览
+  function parseBatchFile() {
+    var f = $('#batchFile');
+    if (!f || !f.files || !f.files[0]) { showToast('请先选择文件', true); return; }
+    var file = f.files[0];
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      try {
+        var data = new Uint8Array(e.target.result);
+        var wb = XLSX.read(data, { type: 'array' });
+        var sheet = wb.Sheets[wb.SheetNames[0]];
+        var aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        batchRows = [];
+        for (var i = 1; i < aoa.length; i++) {
+          var row = aoa[i];
+          var title = String(row[0] || '').trim();
+          if (!title) continue; // 跳过空标题行（含表头重复、示例说明行）
+          var tagNames = [row[1], row[2], row[3]].map(function (x) { return String(x || '').trim(); }).filter(Boolean).slice(0, 3);
+          var colors = tagNames.map(function (_, ci) { return BATCH_COLORS[ci % BATCH_COLORS.length]; });
+          batchRows.push({
+            title: title,
+            tags: tagNames.join(','),
+            tag_colors: JSON.stringify(colors.map(function (c) { return { color: c }; }))
+          });
+        }
+        renderBatchPreview();
+        var btn = $('#batchConfirmBtn'); if (btn) btn.disabled = batchRows.length === 0;
+        if (!batchRows.length) showToast('没读到有效数据行，请检查表格格式', true);
+      } catch (err) {
+        showToast('解析失败：' + (err.message || '文件格式错误'), true);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function renderBatchPreview() {
+    var pv = $('#batchPreview');
+    if (!pv) return;
+    if (!batchRows.length) { pv.innerHTML = '<span class="muted">没有可上架的数据</span>'; return; }
+    var show = batchRows.slice(0, 20);
+    var h = '<div class="batch-count">共解析 <b>' + batchRows.length + '</b> 条有效题目' +
+      (batchRows.length > 20 ? '（下面只预览前 20 条）' : '') + '</div>' +
+      '<table class="batch-tbl"><thead><tr><th style="width:44px">#</th><th>题目标题</th><th>标签</th></tr></thead><tbody>';
+    show.forEach(function (r, i) {
+      var badges = String(r.tags || '').split(',').filter(Boolean).map(function (n, ci) {
+        return '<span class="tag-badge" style="background:' + BATCH_COLORS[ci % BATCH_COLORS.length] + '">' + esc(n) + '</span>';
+      }).join('');
+      h += '<tr><td class="muted">' + (i + 1) + '</td><td>' + esc(r.title) + '</td><td><div class="qt-pv-tags">' + badges + '</div></td></tr>';
+    });
+    h += '</tbody></table>';
+    pv.innerHTML = h;
+  }
+
+  // 2026-12-12s：识别预览的「缺要素拦截」。仅自动识别路径生效，Excel 批量上传不受影响。
+  // 只要有任一题缺要素，就拒绝整批上架，提示用「返回修改」补齐或「移除」删除。
+  function blockIncompleteRows() {
+    if (!recognizeMode) return false;
+    var bad = [];
+    batchRows.forEach(function (r, i) {
+      var miss = missingFieldsOf(r);
+      if (miss.length) bad.push('第 ' + (i + 1) + ' 道（缺' + miss.join('、') + '）');
+    });
+    if (bad.length) {
+      showToast('有 ' + bad.length + ' 道题缺少要素，不能上架：' + bad.slice(0, 3).join('；') +
+        (bad.length > 3 ? ' 等' : '') + '。请点「返回修改」补齐，或点「移除」删除后再上架', true);
+      return true;
+    }
+    return false;
+  }
+
+  // 确认批量上架
+  async function confirmBatchPublish() {
+    if (!batchRows.length) { showToast('没有可上架的数据', true); return; }
+    if (blockIncompleteRows()) return;
+    var btn = $('#batchConfirmBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '上架中…'; }
+    try {
+      var res = await api('/admin/api/daily-pool/batch-publish', {
+        method: 'POST', body: { items: batchRows }
+      });
+      var msg = '批量上架完成：成功 ' + (res.created || 0) + ' / ' + (res.total || batchRows.length) + ' 条';
+      if (res.failed && res.failed.length) msg += '，失败 ' + res.failed.length + ' 条';
+      showToast(msg);
+      closeModal();
+      batchRows = [];
+      reloadView();
+    } catch (err) {
+      showToast('批量上架失败：' + (err.message || '未知错误'), true);
+      if (btn) { btn.disabled = false; btn.textContent = '确认批量上架'; }
+    }
+  }
+
+  // ============ 随机话题 · 批量上传 Excel（标题｜标签1-3，无正文/小类目） ============
+  function downloadTopicTemplate() {
+    if (typeof XLSX === 'undefined') { showToast('Excel 组件未加载，请刷新页面重试', true); return; }
+    var wb = XLSX.utils.book_new();
+    var head = ['题目标题', '标签1', '标签2', '标签3'];
+    var demo1 = ['压力最大的时候，你会怎么给自己减压？', '情绪', '观点', ''];
+    var demo2 = ['如果可以掌握一项新技能，你最想学什么？', '成长', '', ''];
+    var ws = XLSX.utils.aoa_to_sheet([head, demo1, demo2]);
+    ws['!cols'] = [{ wch: 44 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, ws, '题目');
+    var guide = [
+      ['随机话题 · 批量上传填写说明'],
+      [''],
+      ['1. 在「题目」工作表逐行填写，一行 = 一道题；第 1 行是表头，不要删除或修改。'],
+      ['2. 「题目标题」必填；标签最多 3 个（标签1/2/3），可留空。'],
+      ['3. 随机话题不设正文、不设小类目，无需填写这两项。'],
+      ['4. 标题为空的行会自动跳过；单次最多 500 行。'],
+      ['5. 填好后保存为 .xlsx / .xls / .csv 均可，回到页面点「选择文件」→「解析预览」→「确认批量上架」。']
+    ];
+    var wsGuide = XLSX.utils.aoa_to_sheet(guide);
+    wsGuide['!cols'] = [{ wch: 96 }];
+    XLSX.utils.book_append_sheet(wb, wsGuide, '填写说明');
+    XLSX.writeFile(wb, '随机话题批量上传模板.xlsx');
+    showToast('模板已下载');
+  }
+
+  function openTopicBatchModal() {
+    if (typeof XLSX === 'undefined') { showToast('Excel 组件未加载，请刷新页面重试', true); return; }
+    batchRows = [];
+    var root = $('#modalRoot');
+    root.innerHTML = '<div class="overlay" data-overlay><div class="modal recog-input" role="dialog">' +
+      '<div class="modal-head"><h3>📥 批量上传 · 随机话题</h3><span class="spacer"></span>' +
+      '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<div class="modal-body">' +
+      '<div class="batch-guide">' +
+      '<b>填写步骤</b>' +
+      '<ol>' +
+      '<li>点「下载 Excel 模板」，按模板格式填写（一行一道题）。</li>' +
+      '<li>题目标题必填，标签最多 3 个；随机话题不需要正文和小类目。</li>' +
+      '<li>保存后点下方「选择文件」载入，核对预览，再「确认批量上架」。</li>' +
+      '</ol>' +
+      '<button class="btn sm" data-action="batch-template">⬇ 下载 Excel 模板</button>' +
+      '</div>' +
+      '<div class="batch-file-row">' +
+      '<input type="file" id="batchFile" accept=".xlsx,.xls,.csv">' +
+      '<button class="btn sm primary" data-action="batch-parse">解析预览</button>' +
+      '</div>' +
+      '<div id="batchPreview" class="batch-preview"><span class="muted">尚未载入文件</span></div>' +
+      '</div>' +
+      '<div class="modal-foot"><button class="btn" data-action="close-modal">取消</button>' +
+      '<button class="btn primary" data-action="batch-confirm" disabled id="batchConfirmBtn">确认批量上架</button></div>' +
+      '</div></div>';
+    var f = $('#batchFile');
+    if (f) f.addEventListener('change', function () {
+      var btn = $('#batchConfirmBtn'); if (btn) btn.disabled = true;
+      var pv = $('#batchPreview'); if (pv) pv.innerHTML = '<span class="muted">文件已选择，点「解析预览」继续</span>';
+    });
+  }
+
+  function parseTopicBatchFile() {
+    var f = $('#batchFile');
+    if (!f || !f.files || !f.files[0]) { showToast('请先选择文件', true); return; }
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      try {
+        var wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        var sheet = wb.Sheets[wb.SheetNames[0]];
+        var aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        // 表头兼容：老模板是「题目标题｜正文｜小类目｜标签1-3」，新模板是「题目标题｜标签1-3」。
+        // 随机话题已不设正文与小类目，老模板只取标题和标签列。
+        var head = (aoa[0] || []).map(function (x) { return String(x || '').trim(); });
+        var bodyCol = head.indexOf('正文');
+        var catCol = head.indexOf('小类目');
+        var tagCols = [];
+        head.forEach(function (h, hi) {
+          if (/^标签\s*[1-3]?$/.test(h)) tagCols.push(hi);
+        });
+        if (!tagCols.length) tagCols = bodyCol >= 0 ? [bodyCol + 2, bodyCol + 3, bodyCol + 4] : [1, 2, 3];
+        batchRows = [];
+        for (var i = 1; i < aoa.length; i++) {
+          var row = aoa[i];
+          var title = String(row[0] || '').trim();
+          if (!title) continue;
+          var names = tagCols.map(function (ci) { return String(row[ci] || '').trim(); })
+            .filter(Boolean).slice(0, 3);
+          batchRows.push({
+            title: title,
+            tags: names.join(','),
+            tag_colors: JSON.stringify(names.map(function (_, ci) { return { color: BATCH_COLORS[ci % BATCH_COLORS.length] }; }))
+          });
+        }
+        renderTopicBatchPreview();
+        var btn = $('#batchConfirmBtn'); if (btn) btn.disabled = batchRows.length === 0;
+        if (!batchRows.length) showToast('没读到有效数据行，请检查表格格式', true);
+      } catch (err) {
+        showToast('解析失败：' + (err.message || '文件格式错误'), true);
+      }
+    };
+    reader.readAsArrayBuffer(f.files[0]);
+  }
+
+  function renderTopicBatchPreview() {
+    var pv = $('#batchPreview');
+    if (!pv) return;
+    if (!batchRows.length) { pv.innerHTML = '<span class="muted">没有可上架的数据</span>'; return; }
+    var show = batchRows.slice(0, 20);
+    var h = '<div class="batch-count">共解析 <b>' + batchRows.length + '</b> 条有效题目' +
+      (batchRows.length > 20 ? '（下面只预览前 20 条）' : '') + '</div>' +
+      '<table class="batch-tbl"><thead><tr><th style="width:40px">#</th><th>题目标题</th><th style="width:240px">标签</th></tr></thead><tbody>';
+    show.forEach(function (r, i) {
+      var badges = String(r.tags || '').split(',').filter(Boolean).map(function (n, ci) {
+        return '<span class="tag-badge" style="background:' + BATCH_COLORS[ci % BATCH_COLORS.length] + '">' + esc(n) + '</span>';
+      }).join('') || '<span class="muted">—</span>';
+      h += '<tr><td class="muted">' + (i + 1) + '</td><td>' + esc(r.title) + '</td>' +
+        '<td><div class="qt-pv-tags">' + badges + '</div></td></tr>';
+    });
+    pv.innerHTML = h + '</tbody></table>';
+  }
+
+  async function confirmTopicBatchPublish() {
+    if (!batchRows.length) { showToast('没有可上架的数据', true); return; }
+    if (blockIncompleteRows()) return;
+    var rows = batchRows.map(function (r) {
+      return {
+        title: r.title || '',
+        tags: r.tags || '', tag_colors: r.tag_colors || ''
+      };
+    });
+    var btn = $('#batchConfirmBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '上架中…'; }
+    try {
+      var res = await api('/admin/api/topics/batch-publish', { method: 'POST', body: { items: rows } });
+      var msg = '批量上架完成：成功 ' + (res.created || 0) + ' / ' + (res.total || rows.length) + ' 条';
+      if (res.failed && res.failed.length) msg += '，失败 ' + res.failed.length + ' 条';
+      showToast(msg);
+      closeModal();
+      batchRows = [];
+      reloadView();
+    } catch (err) {
+      showToast('批量上架失败：' + (err.message || '未知错误'), true);
+      if (btn) { btn.disabled = false; btn.textContent = '确认批量上架'; }
+    }
+  }
+
+  async function confirmStoryBatchPublish() {
+    if (!batchRows.length) { showToast('没有可上架的数据', true); return; }
+    if (blockIncompleteRows()) return;
+    var isJob = isSceneJobView();
+    var missing = [];
+    var rows = batchRows.map(function (r, i) {
+      if (!String(r.category || '').trim()) missing.push(i + 1);
+      var text = r.body || r.content || '';
+      if (isJob) {
+        return {
+          title: r.title || '', description: String(text || ''),
+          questions: (r.questions || []).slice(0, 3),
+          opener: r.opener || '', ref_answer: r.ref_answer || '',
+          category: String(r.category || '').trim()
+        };
+      }
+      return {
+        title: r.title || '',
+        content: storyTextToArray(text),
+        questions: (r.questions || []).slice(0, 3),
+        category: String(r.category || '').trim()
+      };
+    });
+    if (missing.length) {
+      showToast('第 ' + missing.slice(0, 5).join(' / ') + ' 行缺少小类目，请补齐后再上架', true);
+      return;
+    }
+    var btn = $('#batchConfirmBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '上架中…'; }
+    try {
+      var batchBody = { items: rows };
+      if (isJob) batchBody.board = storyBoardName();
+      var res = await api(storyBatchApi(), { method: 'POST', body: batchBody });
+      var msg = '批量上架完成：成功 ' + (res.created || 0) + ' / ' + (res.total || rows.length) + ' 条';
+      if (res.failed && res.failed.length) msg += '，失败 ' + res.failed.length + ' 条';
+      showToast(msg);
+      closeModal();
+      batchRows = [];
+      reloadView();
+    } catch (err) {
+      showToast('批量上架失败：' + (err.message || '未知错误'), true);
+      if (btn) { btn.disabled = false; btn.textContent = '确认上架'; }
+    }
+  }
+
+  // ============ 今日推荐 · 自动识别题目（粘贴文本 → 最多10道） ============
+  // 解析每行「题目 + 标签」：支持多种分隔，容错优先。
+  function parseRecognizedTopics(text) {
+    var lines = String(text || '').split(/[\r\n]+/);
+    var out = [];
+    lines.forEach(function (line) {
+      if (out.length >= 10) return;
+      var s = line.trim();
+      if (!s) return;
+      // 去行首序号：1. / 1、/ (1) / ① / - 等
+      s = s.replace(/^\s*(?:\(?\d+\)?[\.、\)]|[①②③④⑤⑥⑦⑧⑨⑩]|[-—·•])\s*/, '').trim();
+      if (!s) return;
+      var title = s, tagStr = '';
+      // 优先「标签：...」显式标记
+      var mTag = s.match(/^(.*?)[\s,，]*标签\s*[:：]\s*(.+)$/);
+      if (mTag) {
+        title = mTag[1].trim(); tagStr = mTag[2].trim();
+      } else {
+        // 其次竖线分隔（左边题目，右边标签）
+        var pipe = s.split(/\s*[|｜]\s*/);
+        if (pipe.length >= 2) {
+          title = pipe[0].trim(); tagStr = pipe.slice(1).join(' ').trim();
+        } else {
+          // 再次括号包裹的标签：题目（标签1、标签2）
+          var mBr = s.match(/^(.*?)[（(]([^）)]*)[）)]\s*$/);
+          if (mBr && mBr[2].trim()) {
+            title = mBr[1].trim(); tagStr = mBr[2].trim();
+          } else {
+            // 最后：按逗号/顿号切开，从尾部往前取「短片段」作标签（题目标题本身常含逗号）
+            var segs = s.split(/[,，、;；]/).map(function (x) { return x.trim(); }).filter(Boolean);
+            if (segs.length >= 2) {
+              var tagIdx = segs.length;
+              while (tagIdx > 0 && (segs.length - tagIdx) < 3) {
+                var cand = segs[tagIdx - 1];
+                // 标签特征：短、无句末标点；否则视为题目的一部分，停止
+                if (cand.length <= 10 && !/[？?！!。；;]$/.test(cand)) tagIdx--;
+                else break;
+              }
+              if (tagIdx < segs.length) {
+                title = segs.slice(0, tagIdx).join('，');
+                tagStr = segs.slice(tagIdx).join(',');
+              } else {
+                title = s;
+              }
+            }
+          }
+        }
+      }
+      title = String(title || '').trim().replace(/^题目标题\s*[:：]\s*/, '').trim();
+      if (!title) return;
+      var names = String(tagStr || '').split(/[,，、\/;；\s]+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 3);
+      var colors = names.map(function (_, ci) { return BATCH_COLORS[ci % BATCH_COLORS.length]; });
+      out.push({
+        title: title, tags: names.join(','),
+        tag_colors: JSON.stringify(colors.map(function (c) { return { color: c }; }))
+      });
+    });
+    return out;
+  }
+
+  // 渲染「自动识别」预览：点标签换色、移除题目、确认上架
+  function renderRecognizePreview() {
+    var pv = $('#recognizePreview');
+    if (!pv) return;
+    if (!batchRows.length) { pv.innerHTML = '<span class="muted">没有可上架的题目</span>'; return; }
+    var show = batchRows.slice(0, 10);
+    var completeCnt = 0;
+    batchRows.forEach(function (r) { if (!missingFieldsOf(r).length) completeCnt++; });
+    var incompleteCnt = batchRows.length - completeCnt;
+    var h = '<div class="batch-count">已识别 <b>' + show.length + '</b> 道题（最多 10 道），点彩色标签可换颜色' +
+      (recognizeMode && incompleteCnt
+        ? '；其中 <b class="bad-miss">' + incompleteCnt + '</b> 道缺少要素、不可上架（标红，请返回修改补齐或移除）'
+        : '') + '：</div>' +
+      '<table class="batch-tbl"><thead><tr><th style="width:44px">#</th><th>题目标题</th><th style="width:260px">标签（点击换色）</th><th style="width:60px">操作</th></tr></thead><tbody>';
+    show.forEach(function (r, i) {
+      var miss = recognizeMode ? missingFieldsOf(r) : [];
+      var cols = [];
+      try { cols = JSON.parse(r.tag_colors || '[]'); } catch (e) {}
+      var names = String(r.tags || '').split(',').filter(Boolean);
+      var badges = names.map(function (n, ci) {
+        var c = (cols[ci] && cols[ci].color) || BATCH_COLORS[ci % BATCH_COLORS.length];
+        return '<span class="tag-badge auto-badge" data-action="auto-badge-color" data-row="' + i + '" data-ci="' + ci +
+          '" title="点击换色" style="background:' + esc(c) + '">' + esc(n) + '</span>';
+      }).join('') || '<span class="muted">（无标签）</span>';
+      var missTag = miss.length ? '<div class="row-miss">缺：' + esc(miss.join('、')) + '</div>' : '';
+      h += '<tr' + (miss.length ? ' class="row-incomplete"' : '') + '><td class="muted">' + (i + 1) + '</td>' +
+        '<td>' + esc(r.title) + missTag + '</td>' +
+        '<td><div class="qt-pv-tags">' + badges + '</div></td>' +
+        '<td><button class="btn sm danger" data-action="auto-row-del" data-row="' + i + '">移除</button></td></tr>';
+    });
+    h += '</tbody></table>';
+    pv.innerHTML = h;
+    var btn = $('#batchConfirmBtn');
+    if (btn) { btn.disabled = false; btn.textContent = '确认上架 ' + (recognizeMode ? completeCnt : show.length) + ' 道'; }
+  }
+
+  // 识别预览渲染分流：复述总结用故事表格，随机话题与今日推荐同为「标题 + 标签」
+  function renderNowPreview() {
+    if (isStoryView()) renderStoryRecognizePreview();
+    else renderRecognizePreview();
+  }
+
+  // 2026-12-12v：自动识别「格式严谨化」。
+  // 旧逻辑用大一统正则把「正文|场景描述」「引导讲述关键点|提示要点|参考回应」混收，
+  // 导致在复述总结板块粘贴求职面试格式时字段错配、面试官问/参考回应被丢弃。
+  // 现在按当前板块严格校验字段标签：出现其他板块专属字段即判定格式不符、拒绝识别。
+  function normalizeFieldLabel(s) {
+    return String(s || '').replace(/\s+/g, '').replace(/[1-9１-９]$/, '');
+  }
+
+  // 返回文本中「不属于当前板块」的字段标签数组；空数组表示格式匹配。
+  function foreignFieldsOfText(txt) {
+    var labels = {};
+    var lineRe = /^\s*([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9 ]{0,11})\s*[:：]/;
+    String(txt || '').split(/\n/).forEach(function (line) {
+      // 同时检查普通行与竖线分隔段（标题：A｜正文：B｜…）
+      line.split(/[|｜]/).forEach(function (seg) {
+        var m = String(seg).match(lineRe);
+        if (m) labels[normalizeFieldLabel(m[1])] = true;
+      });
+    });
+    var jobOnly = ['场景描述', '提示要点', '参考回应'].concat(OPENER_NAMES.split('|'));
+    var storyOnly = ['正文', '引导讲述关键点', '引导问题', '问题'];
+    var tagOnly = ['标签'];
+    var storyShared = ['小类目'];
+    var foreign = [];
+    var isJob = isSceneJobView();
+    var isStory = isStoryView();
+    Object.keys(labels).forEach(function (lab) {
+      if (isJob) {
+        // 求职面试/六场景：禁 正文/引导讲述关键点/标签
+        if (storyOnly.indexOf(lab) >= 0 || tagOnly.indexOf(lab) >= 0) foreign.push(lab);
+      } else if (isStory) {
+        // 复述总结：禁 场景描述/面试官问/提示要点/参考回应/标签
+        if (jobOnly.indexOf(lab) >= 0 || tagOnly.indexOf(lab) >= 0) foreign.push(lab);
+      } else {
+        // 随机话题/今日推荐：禁所有 story 字段（含小类目）
+        if (jobOnly.indexOf(lab) >= 0 || storyOnly.indexOf(lab) >= 0 || storyShared.indexOf(lab) >= 0) foreign.push(lab);
+      }
+    });
+    return foreign;
+  }
+
+  // 生成「格式不符」错误块 HTML，插入输入弹窗顶部；原文保留在 textarea，用户可原地修改。
+  function autotagFormatErrorHTML(foreign) {
+    var want, sample;
+    if (isSceneJobView()) {
+      want = '标题 / 场景描述 / ' + openerLabel() + ' / 小类目 / 提示要点 / 参考回应';
+      sample = '标题：为什么选择我们公司\n场景描述：交流进行到中段，聊到求职动机。\n' + openerLabel() + '：为什么选择我们公司？\n小类目：职业规划\n提示要点1：岗位匹配度\n参考回应：我从三个方面考虑……';
+    } else if (isStoryView()) {
+      want = '标题 / 正文 / 小类目 / 引导讲述关键点';
+      sample = '标题：最后一班公交车\n正文：深夜末班车，司机等一位迟到乘客…\n小类目：日常沟通\n引导讲述关键点1：这段文字讲了什么？';
+    } else {
+      want = '题目标题 / 标签';
+      sample = '压力最大的时候怎么减压？，情绪、观点\n说说一部看了不止一遍的电影，兴趣、故事';
+    }
+    var board = isStoryView() ? storyLibName() : (isTopicView() ? '随机话题库' : '今日推荐池');
+    return '<div class="format-err-box">' +
+      '<b>⚠ 格式不符，已拒绝识别</b>' +
+      '<div class="fe-line">检测到字段 <span class="bad-miss">' + esc(foreign.join('、')) + '</span>，' +
+      '这些不属于当前「' + esc(board) + '」，识别会造成字段错配或内容丢失。</div>' +
+      '<div class="fe-line">本板块正确格式：<b>' + esc(want) + '</b></div>' +
+      '<div class="fe-sample">正确示例：\n' + esc(sample) + '</div>' +
+      '<div class="fe-line muted">如需识别其他板块的题目，请先切换到对应板块。原文已保留在下方输入框，改好后重新点「识别并预览」。</div>' +
+      '</div>';
+  }
+
+  // 2026-12-12s：打开「自动识别题目」输入弹窗。prefill 用于「返回修改」回填用户上次粘贴的原文。
+  // errHTML：格式不符时插入顶部的错误提示块。
+  function openAutotagInput(prefill, errHTML) {
+    var root = $('#modalRoot');
+    if (!root) return;
+    var hint = isStoryView()
+      ? '<p class="qt-tip" style="margin:0 0 10px">' + (isSceneJobView() ? '每道题之间空一行' : '每道故事之间空一行') + '；支持「' +
+        (isSceneJobView()
+          ? '标题：/场景描述：/' + openerLabel() + '：/小类目：/提示要点1：/参考回应：'
+          : '标题：/正文：/小类目：/引导讲述关键点1：') +
+        '」标签，也支持一行竖线分隔：标题｜' + (isSceneJobView() ? '场景描述' : '正文') +
+        '｜小类目｜' + (isSceneJobView() ? '提示要点1｜提示要点2｜提示要点3' : '引导讲述关键点1｜引导讲述关键点2｜引导讲述关键点3') +
+        '。<b>一次最多 10 道。</b></p>' +
+        (isSceneJobView()
+          ? '<p class="qt-foot" style="margin:0 0 10px;line-height:1.8">示例：<br>标题：为什么选择我们公司<br>场景描述：交流进行到中段，聊到求职动机。<br>' + openerLabel() + '：为什么选择我们公司？<br>小类目：职业规划<br>提示要点1：岗位匹配度<br>提示要点2：团队与产品方向<br>参考回应：我从三个方面考虑……<br><br>标题：说说你最大的缺点｜场景描述：…｜小类目：自我介绍｜提示要点1：…｜提示要点2：…</p>'
+          : '<p class="qt-foot" style="margin:0 0 10px;line-height:1.8">示例：<br>标题：最后一班公交车<br>正文：深夜末班车，司机等一位迟到乘客…<br>小类目：日常沟通<br>引导讲述关键点1：这段文字讲了什么？<br>引导讲述关键点2：你最想复述哪一处？<br><br>标题：雨夜的门｜正文：…｜小类目：日常沟通｜引导讲述关键点1：…｜引导讲述关键点2：…</p>') +
+        '<textarea class="input" id="autotagText" rows="9" placeholder="' + (isSceneJobView()
+          ? '标题：为什么选择我们公司&#10;场景描述：交流进行到中段，聊到求职动机。&#10;' + openerLabel() + '：为什么选择我们公司？&#10;小类目：职业规划&#10;提示要点1：岗位匹配度&#10;参考回应：我从三个方面考虑……'
+          : '标题：最后一班公交车&#10;正文：深夜末班车，司机等一位迟到乘客…&#10;小类目：日常沟通&#10;引导讲述关键点1：这段文字讲了什么？&#10;引导讲述关键点2：你最想复述哪一处？') + '"></textarea>'
+      : '<p class="qt-tip" style="margin:0 0 10px">把复制好的「题目 + 标签」文本粘贴到下方，每行一道题。点「识别」后自动拆成题目和标签，核对无误再确认上架。<b>一次最多识别 10 道。</b></p>' +
+        '<p class="qt-foot" style="margin:0 0 10px;line-height:1.8">推荐格式（每行一道）：<br>· 题目标题，标签1、标签2<br>· 题目标题 | 标签1,标签2<br>· 1. 题目标题（标签1/标签2）<br>· 题目标题 标签：标签1 标签2</p>' +
+        '<textarea class="input" id="autotagText" rows="8" placeholder="压力最大的时候，你会怎么给自己减压？，情绪、观点&#10;说说一部你看了不止一遍的电影，兴趣、故事"></textarea>' +
+        '<p class="qt-foot" style="margin-top:8px">标签间距用逗号/顿号/斜杠/空格均可；每题最多取 3 个标签，颜色在预览里点一下即可更换。</p>';
+    root.innerHTML = '<div class="overlay" data-overlay><div class="modal recog-input" role="dialog">' +
+      '<div class="modal-head"><h3>⚡ 自动识别题目</h3><span class="spacer"></span>' +
+      '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<div class="modal-body">' + (errHTML || '') + hint + '</div>' +
+      '<div class="modal-foot"><button class="btn" data-action="close-modal">取消</button>' +
+      '<button class="btn primary" data-action="autotag-run">识别并预览</button></div>' +
+      '</div></div>';
+    var ta = $('#autotagText');
+    if (ta) { if (prefill) ta.value = prefill; ta.focus(); }
+  }
+
+  // ============ 随机话题 · 自动识别（标题 + 标签，最多10道） ============
+  // 每道题一个段落（空行分隔），支持「标题：/标签：」标签，
+  // 也支持一行竖线：标题｜标签1、标签2。随机话题不设正文与小类目。
+  function parseRecognizedTopicsFull(text) {
+    var raw = String(text || '').replace(/\r\n/g, '\n').trim();
+    if (!raw) return [];
+    var blocks = raw.split(/\n\s*\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var titleHits = (raw.match(/^\s*(?:标题|题目)\s*[:：]/gm) || []).length;
+    if (blocks.length === 1 && titleHits > 1) {
+      blocks = [];
+      var cur = [];
+      raw.split('\n').forEach(function (line) {
+        if (/^\s*(?:标题|题目)\s*[:：]/.test(line) && cur.length) {
+          blocks.push(cur.join('\n').trim());
+          cur = [];
+        }
+        cur.push(line);
+      });
+      if (cur.length) blocks.push(cur.join('\n').trim());
+    }
+    var out = [];
+    blocks.forEach(function (block) {
+      if (out.length >= 10) return;
+      var title = '', tagStr = '';
+      block.split('\n').forEach(function (rawLine) {
+        var line = rawLine.trim();
+        if (!line) return;
+        var mTitle = line.match(/^(?:标题|题目)\s*[:：]\s*(.*)$/);
+        var mTag = line.match(/^标签\s*[:：]\s*(.*)$/);
+        if (mTitle) {
+          var tv = mTitle[1].trim();
+          // 「标题：A｜标签：B」单行竖线写法：标题后面还带标签段
+          if (/[|｜]/.test(tv)) {
+            var ps = tv.split(/\s*[|｜]\s*/).map(function (x) {
+              return x.replace(/^标签\s*[:：]\s*/, '').trim();
+            }).filter(Boolean);
+            title = ps[0] || '';
+            if (ps[1]) tagStr = ps.slice(1).join(',');
+            return;
+          }
+          title = tv; return;
+        }
+        if (mTag) { tagStr = mTag[1].trim(); return; }
+        if (!title && line.indexOf('|') >= 0) {
+          var parts = line.split(/\s*[|｜]\s*/).map(function (x) { return x.trim(); }).filter(Boolean);
+          title = parts[0] || '';
+          tagStr = parts.slice(1).join(',');
+          return;
+        }
+        if (!title) { title = line; return; }
+        if (!tagStr) { tagStr = line; return; }
+      });
+      title = title.replace(/^\s*\d+[\.、\)]\s*/, '').trim();
+      if (!title) return;
+      var names = String(tagStr || '').split(/[,，、\/;；\s]+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 3);
+      out.push({
+        title: title,
+        tags: names.join(','),
+        tag_colors: JSON.stringify(names.map(function (_, ci) { return { color: BATCH_COLORS[ci % BATCH_COLORS.length] }; }))
+      });
+    });
+    return out;
+  }
+
+  // ============ 复述总结 / 六个场景板块 · 页内表单（无标签，正文 + 3个引导讲述关键点） ============
+  // 求职面试板块完整复用复述总结：同一套表单、草稿、筛选、预览、批量与识别。
+  // 2026-12-12：这套管理功能扩展到全部六个场景板块（求职面试/职场沟通/公开表达/
+  // 日常聊天/商务对接/冲突处理）。六板块共用 scenes 表按 category 过滤，
+  // category=板块名，小类目共用独立库 module='scene_job'。
+  function isSceneBoardKey(k) {
+    for (var i = 0; i < SCENE_GROUPS.length; i++) if (SCENE_GROUPS[i].key === k) return true;
+    return false;
+  }
+  // 支持题库上下排序的板块：六个场景板块 + 复述总结（各自独立表/接口）
+  function canReorder(k) { return k === 'stories' || isSceneBoardKey(k); }
+  function sceneBoardOfView(k) {
+    for (var i = 0; i < SCENE_GROUPS.length; i++) if (SCENE_GROUPS[i].key === k) return SCENE_GROUPS[i];
+    return null;
+  }
+  function isSceneJobView() { return isSceneBoardKey(state.view); }
+  function isStoryView() { return state.view === 'stories' || isSceneJobView(); }
+  function storyCatModule() { return isSceneJobView() ? 'scene_job' : 'story'; }
+  function storyPublishApi() { return isSceneJobView() ? '/admin/api/scenes/publish' : '/admin/api/stories/publish'; }
+  function storyBatchApi() { return isSceneJobView() ? '/admin/api/scenes/batch-publish' : '/admin/api/stories/batch-publish'; }
+  function storyLibName() {
+    var g = sceneBoardOfView(state.view);
+    return g ? g.category + '库' : '复述总结库';
+  }
+  function storyBoardName() {
+    var g = sceneBoardOfView(state.view);
+    return g ? g.category : '求职面试';
+  }
+  // 页内表单/草稿按 view 分库，互不干扰
+  function isStoryLikeKey(k) { return k === 'stories' || isSceneBoardKey(k); }
+
+  // 小类目：按当前板块的库缓存已启用类目，供表单下拉、编辑弹窗与管理弹窗共用
+  var storyCategories = null;
+  var _storyCatModule = '';
+  async function ensureStoryCategories(force) {
+    var mod = storyCatModule();
+    if (storyCategories && !force && _storyCatModule === mod) return storyCategories;
+    try {
+      var res = await api('/admin/api/categories?module=' + mod);
+      var arr = (res && (res.items || res.categories)) || [];
+      storyCategories = arr.filter(function (c) { return Number(c.enabled) !== 0; })
+        .sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0) || Number(a.id) - Number(b.id); });
+    } catch (e) {
+      storyCategories = [];
+    }
+    _storyCatModule = mod;
+    return storyCategories;
+  }
+  function storyCategoryOptions(selectedId) {
+    var list = storyCategories || [];
+    var sel = Number(selectedId) || 0;
+    var html = '<option value="0">请选择小类目</option>';
+    html += list.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' + (Number(c.id) === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+    }).join('');
+    return html;
+  }
+  function storyCategoryName(id) {
+    var n = Number(id) || 0;
+    if (!n) return '';
+    var hit = (storyCategories || []).filter(function (c) { return Number(c.id) === n; })[0];
+    return hit ? hit.name : '';
+  }
+  // 列表行的小类目名（草稿取 draft_data，上架取 category / category_id）
+  function storyCatLabelOf(it) {
+    if (!it) return '';
+    if (it._isDraft) {
+      var d = it.draft_data || {};
+      return d.category || storyCategoryName(d.category_id) || '';
+    }
+    // 求职面试：scenes.category 存的是板块名「求职面试」，不是小类目，小类目只能看 category_id
+    if (isSceneJobView()) return storyCategoryName(it.category_id) || '';
+    return it.category || storyCategoryName(it.category_id) || '';
+  }
+
+  function isTopicView() { return state.view === 'topics'; }
+
+  // 彩色标签色板（今日推荐 / 随机话题共用）
+  var TAG_COLOR_PALETTE = [
+    { name: '薄荷绿', value: '#BFE3D0' }, { name: '天空蓝', value: '#C3DCF2' },
+    { name: '奶油黄', value: '#F5E3A9' }, { name: '蜜桃粉', value: '#F4CCC2' },
+    { name: '薰衣草紫', value: '#D9CDEC' }, { name: '珊瑚橙', value: '#F4CBA4' }
+  ];
+  // 3 行「标签名 + 颜色下拉 + 圆点」，今日推荐与随机话题表单共用
+  function tagRowsHTML(savedTags) {
+    var html = '';
+    for (var ti = 1; ti <= 3; ti++) {
+      var dv = savedTags && savedTags[ti - 1] ? savedTags[ti - 1] : null;
+      var opts = TAG_COLOR_PALETTE.map(function (c) {
+        var sel = dv && dv.color === c.value ? ' selected' : '';
+        return '<option value="' + c.value + '"' + sel + '>' + c.name + '</option>';
+      }).join('');
+      html += '<div class="qt-tag-row">' +
+        '<input class="input qt-tag-name" placeholder="标签 ' + ti + '" value="' + esc(dv ? dv.name : '') + '">' +
+        '<select class="select qt-tag-color">' + opts + '</select>' +
+        '<span class="qt-tag-dot" style="background:' + esc(dv ? dv.color : TAG_COLOR_PALETTE[0].value) + '"></span>' +
+        '</div>';
+    }
+    return html;
+  }
+  function tagColorJSON(tags) {
+    return JSON.stringify((tags || []).map(function (t) { return { color: t.color }; }));
+  }
+
+  function draftKeysFor(key) {
+    if (key === 'stories') return { list: 'sk_story_drafts', single: 'sk_story_draft' };
+    if (key === 'scene_job') return { list: 'sk_scenejob_drafts', single: 'sk_scenejob_draft' };
+    if (isSceneBoardKey(key)) return { list: 'sk_scene_' + key + '_drafts', single: 'sk_scene_' + key + '_draft' };
+    if (key === 'topics') return { list: 'sk_topic_drafts', single: 'sk_topic_draft' };
+    return { list: 'sk_pool_drafts', single: 'sk_pool_draft' };
+  }
+  function loadQuickDrafts(key) {
+    var k = draftKeysFor(key).list;
+    try {
+      var v = JSON.parse(localStorage.getItem(k) || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch (e) { return []; }
+  }
+  function saveQuickDrafts(key, list) {
+    try { localStorage.setItem(draftKeysFor(key).list, JSON.stringify(list)); } catch (e) {}
+  }
+  function loadSingleQuickDraft(key) {
+    try { return JSON.parse(localStorage.getItem(draftKeysFor(key).single) || 'null'); }
+    catch (e) { return null; }
+  }
+  function saveSingleQuickDraft(key, draft) {
+    try { localStorage.setItem(draftKeysFor(key).single, JSON.stringify(draft)); } catch (e) {}
+  }
+  function clearSingleQuickDraft(key) {
+    try { localStorage.removeItem(draftKeysFor(key).single); } catch (e) {}
+  }
+  function quickDraftId(prefix) {
+    return (prefix || 'draft') + '_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+  }
+
+  function storyTextToArray(text) {
+    return String(text || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  // ===== 必填字段统一校验（2026-12-12o）：所有题库板块通用 =====
+  // 规则：管理员新增/编辑题目时，表单内每个字段都必须填写，缺一不可保存/上架。
+  // 多行字段（提示要点/方向提示/标签/引导讲述关键点）至少填 1 条即可。
+  // 返回第一条错误文案；返回 '' 表示全部通过。
+  function validateQuickForm(viewKey, d) {
+    d = d || {};
+    if (!(String(d.title || '').trim())) return '请填写题目标题';
+    if (viewKey === 'topics') {
+      // 随机话题：标题 + 方向提示（至少 1 行）+ 标签（至少 1 个）
+      var hint = d.hint || '';
+      var hintHas = Array.isArray(hint) ? hint.some(function (x) { return String(x || '').trim(); }) : String(hint).trim();
+      if (!hintHas) return '请至少填写 1 行方向提示';
+      if (!(d.tags || []).length) return '请至少填写 1 个标签';
+      return '';
+    }
+    if (viewKey === 'daily_pool') {
+      // 今日推荐：标题 + 标签（至少 1 个）
+      if (!(d.tags || []).length) return '请至少填写 1 个标签';
+      return '';
+    }
+    // 复述总结 + 六场景（求职面试等）：标题 + 正文 + 关键点（至少 1 条）+ 小类目
+    if (!String(d.body || '').trim()) {
+      return isSceneBoardKey(viewKey) ? '请填写场景描述' : '请填写正文';
+    }
+    if (!(d.questions || []).some(function (x) { return String(x || '').trim(); })) {
+      return isSceneBoardKey(viewKey) ? '请至少填写 1 条提示要点' : '请至少填写 1 条引导讲述关键点';
+    }
+    if (!Number(d.category_id)) return '请选择小类目';
+    // 六场景额外要求：开场白（对方问）+ 参考回应
+    if (isSceneBoardKey(viewKey)) {
+      if (!String(d.opener || '').trim()) return '请填写' + openerLabel();
+      if (!String(d.ref_answer || '').trim()) return '请填写参考回应';
+    }
+    return '';
+  }
+
+  function collectQuickForm() {
+    var key = state.view;
+    var title = (($('#qtTitle') || {}).value || '').trim();
+    if (isStoryLikeKey(key)) {
+      var body = ($('#qtBody') || {}).value || '';
+      var questions = [];
+      document.querySelectorAll('.st-question').forEach(function (inp) {
+        var v = (inp.value || '').trim();
+        if (v) questions.push(v);
+      });
+      var catSel = $('#qtCategory');
+      var catId = catSel ? (Number(catSel.value) || 0) : 0;
+      var catName = '';
+      if (catSel && catSel.selectedIndex >= 0 && catSel.options[catSel.selectedIndex]) {
+        catName = catSel.options[catSel.selectedIndex].text || '';
+      }
+      // 求职面试：正文=场景描述，另加「面试官问」与「参考回应」两块
+      var isJobForm = isSceneJobView();
+      return {
+        title: title, body: body.trim(), questions: questions.slice(0, 3),
+        opener: isJobForm ? (($('#qtOpener') || {}).value || '').trim() : '',
+        ref_answer: isJobForm ? (($('#qtRef') || {}).value || '').trim() : '',
+        category_id: catId, category: catId > 0 ? catName : ''
+      };
+    }
+    var names = document.querySelectorAll('.qt-tag-name');
+    var colors = document.querySelectorAll('.qt-tag-color');
+    var tags = [];
+    for (var qi = 0; qi < names.length; qi++) {
+      var nm = (names[qi].value || '').trim();
+      if (nm) tags.push({ name: nm, color: colors[qi].value });
+    }
+    if (key === 'topics') {
+      // 随机话题：标题 + 方向提示（3 行）+ 彩标签（已去掉正文与小类目）
+      var hintLines = [];
+      document.querySelectorAll('.qt-hint-line').forEach(function (inp) {
+        var v = (inp.value || '').trim();
+        if (v) hintLines.push(v);
+      });
+      return { title: title, tags: tags, hint: hintLines.slice(0, 3).join('\n') };
+    }
+    return { title: title, tags: tags };
+  }
+
+  function quickFormCardHTML(key) {
+    var saved = loadSingleQuickDraft(key);
+    var actions =
+      '<button class="btn primary" data-action="qt-save">保存草稿</button>' +
+      '<button class="btn" data-action="qt-preview">预览已保存版本</button>' +
+      '<button class="btn" data-action="qt-publish">上架到网站</button>' +
+      '<span class="qt-sep"></span>' +
+      '<button class="btn" data-action="qt-autotag">⚡ 自动识别题目</button>' +
+      '<button class="btn" data-action="qt-batch">📥 批量上传 Excel</button>';
+    var body = '';
+    if (isStoryLikeKey(key)) {
+      var isJob = isSceneBoardKey(key);
+      var qs = saved && Array.isArray(saved.questions) ? saved.questions : [];
+      var qLabel = isJob ? '提示要点 ' : '引导讲述关键点 ';
+      var qRows = '';
+      for (var qi = 0; qi < 3; qi++) {
+        qRows += '<div class="st-q-row"><input class="input st-question" placeholder="' + qLabel + (qi + 1) + '" value="' + esc(qs[qi] || '') + '"></div>';
+      }
+      var titleField =
+        '<label class="field"><span>题目标题<i class="req-star">*</i></span>' +
+        '<input class="input" id="qtTitle" placeholder="请输入题目标题" value="' + esc(saved ? saved.title : '') + '"></label>';
+      var catField =
+        '<label class="field"><span>小类目<i class="req-star">*</i></span>' +
+        '<span class="qt-cat-row"><select class="select" id="qtCategory">' + storyCategoryOptions(saved ? saved.category_id : 0) + '</select>' +
+        '<button class="btn sm" type="button" data-action="story-cat-quick-add" title="新增一个小类目">＋ 新增</button>' +
+        '<button class="btn sm" type="button" data-action="story-cat-manage">管理小类目</button></span>' +
+        '<div class="hint">删除某道题后，若它的小类目已没有其他题目使用，该小类目会一并停用。</div></label>';
+      if (isJob) {
+        // 求职面试：场景描述 / 面试官问 一行，提示要点 / 参考回应 一行
+        body = titleField +
+          '<div class="qt-dual story-dual">' +
+          '<div class="qt-dual-col"><div class="field"><span>场景描述<i class="req-star">*</i> <em class="qt-hint">(练习场景与背景)</em></span>' +
+          '<textarea class="textarea" id="qtBody" rows="4" placeholder="描述这道题的练习场景，可分段换行">' + esc(saved ? saved.body : '') + '</textarea></div></div>' +
+          '<div class="qt-dual-col"><div class="field"><span>' + esc(openerLabel()) + '<i class="req-star">*</i> <em class="qt-hint">(' + esc(openerHint()) + ')</em></span>' +
+          '<textarea class="textarea" id="qtOpener" rows="4" placeholder="' + esc(openerPlaceholder()) + '">' + esc(saved ? (saved.opener || '') : '') + '</textarea></div></div>' +
+          '</div>' +
+          '<div class="qt-dual story-dual">' +
+          '<div class="qt-dual-col"><div class="field"><span>提示要点<i class="req-star">*</i> <em class="qt-hint">(最多 3 条，至少填 1 条)</em></span>' + qRows + '</div></div>' +
+          '<div class="qt-dual-col"><div class="field"><span>参考回应<i class="req-star">*</i> <em class="qt-hint">(示范回答)</em></span>' +
+          '<textarea class="textarea" id="qtRef" rows="5" placeholder="给学员的示范回答，可分段换行">' + esc(saved ? (saved.ref_answer || '') : '') + '</textarea></div></div>' +
+          '</div>' + catField +
+          '<div class="qt-actions">' + actions + '</div>' +
+          '<p class="qt-foot">' + esc(storyBoardName()) + '不设题目标签。带 <i class="req-star">*</i> 的字段全部必填：题目标题、场景描述、' + esc(openerLabel()) + '、提示要点（至少 1 条）、参考回应、小类目，缺一项都无法保存或上架。</p>';
+      } else {
+        body = titleField +
+          '<label class="field"><span>正文<i class="req-star">*</i></span>' +
+          '<textarea class="textarea" id="qtBody" rows="4" placeholder="请输入复述素材正文，可分段换行">' + esc(saved ? saved.body : '') + '</textarea></label>' +
+          catField +
+          '<div class="field"><span>引导讲述关键点<i class="req-star">*</i> <em class="qt-hint">(最多 3 个，至少填 1 个)</em></span>' + qRows + '</div>' +
+          '<div class="qt-actions">' + actions + '</div>' +
+          '<p class="qt-foot">复述总结不设题目标签。带 <i class="req-star">*</i> 的字段全部必填：题目标题、正文、小类目、引导讲述关键点（至少 1 个），缺一项都无法保存或上架。</p>';
+      }
+    } else if (key === 'topics') {
+      // 随机话题：标题 +「方向提示（左，3 行自定义）+ 彩色标签（右，收窄）」
+      var savedHints = [];
+      if (saved && saved.hint) savedHints = String(saved.hint).split(/\r?\n/).map(function (x) { return x.trim(); });
+      var hintRows = '';
+      for (var hi = 0; hi < 3; hi++) {
+        hintRows += '<input class="input qt-hint-line" placeholder="方向提示 ' + (hi + 1) + '（至少填 1 行）" value="' + esc(savedHints[hi] || '') + '">';
+      }
+      body =
+        '<label class="field"><span>题目标题<i class="req-star">*</i></span>' +
+        '<input class="input" id="qtTitle" placeholder="请输入题目标题" value="' + esc(saved ? saved.title : '') + '"></label>' +
+        '<div class="qt-dual">' +
+        '<div class="qt-dual-col qt-dual-hint"><div class="field"><span>方向提示<i class="req-star">*</i> <em class="qt-hint">(最多 3 行，至少填 1 行，管理员自定义)</em></span>' +
+        '<div class="qt-hint-rows">' + hintRows + '</div></div></div>' +
+        '<div class="qt-dual-col qt-dual-tags"><div class="field"><span>题目标签<i class="req-star">*</i> <em class="qt-hint">(最多 3 个，至少填 1 个)</em></span>' +
+        tagRowsHTML(saved && saved.tags) + '</div></div>' +
+        '</div>' +
+        '<div class="qt-actions">' + actions + '</div>' +
+        '<p class="qt-foot">随机话题会进入抽题库。带 <i class="req-star">*</i> 的字段全部必填：题目标题、方向提示（至少 1 行）、题目标签（至少 1 个），缺一项都无法保存或上架；不设正文与小类目。</p>';
+    } else {
+      body =
+        '<label class="field"><span>题目标题<i class="req-star">*</i></span>' +
+        '<input class="input" id="qtTitle" placeholder="请输入题目标题" value="' + esc(saved ? saved.title : '') + '"></label>' +
+        '<div class="field"><span>题目标签<i class="req-star">*</i> <em class="qt-hint">(最多 3 个，至少填 1 个)</em></span>' + tagRowsHTML(saved && saved.tags) + '</div>' +
+        '<div class="qt-actions">' + actions + '</div>' +
+        '<p class="qt-foot">今日推荐进入专属题池。带 <i class="req-star">*</i> 的字段全部必填：题目标题、题目标签（至少 1 个），缺一项都无法保存或上架。修改已上架题目时，先保存为待更新草稿，预览确认后再发布新版。</p>';
+    }
+    // 2026-12-12q：仅复述总结 + 六场景（story-like）的「新增题目」卡片压缩 25% 高度，
+    // 宽度保持 100%。今日推荐 / 随机话题不受影响。用独立 class 控制。
+    var compactCls = isStoryLikeKey(key) ? ' qt-compact' : '';
+    return '<div class="card quick-topic-card' + compactCls + '">' +
+      '<div class="quick-topic-head"><h3>新增题目</h3></div>' +
+      '<div class="quick-topic-body">' + body + '</div></div>';
+  }
+
+  function renderQuickPreview(draft) {
+    var root = $('#modalRoot');
+    var detail = '';
+    if (isStoryView()) {
+      var isJobPv = isSceneJobView();
+      var bodyHTML = storyTextToArray(draft.body).map(function (p) {
+        return '<p style="margin:0 0 8px;line-height:1.8">' + esc(p) + '</p>';
+      }).join('');
+      var qHTML = (draft.questions || []).map(function (q, i) {
+        return '<div style="margin-top:6px">' + (i + 1) + '. ' + esc(q) + '</div>';
+      }).join('');
+      // 预览分区：求职面试四块（场景描述 / 面试官问 / 提示要点 / 参考回应），复述总结两块
+      var pvBlock = function (label, html, empty, first) {
+        return '<div style="margin-top:' + (first ? '10px' : '14px') + ';' +
+          (first ? '' : 'padding-top:12px;border-top:1px solid var(--line-soft)') + '"><b>' + label + '</b>' +
+          (html || '<div class="muted">（' + empty + '）</div>') + '</div>';
+      };
+      detail = '<div class="qt-pv-title">' + esc(draft.title) + '</div>' +
+        '<div class="qt-pv-tags">' + (draft.category
+          ? '<span class="tag-badge" style="background:#C3DCF2">' + esc(draft.category) + '</span>'
+          : '<span class="muted">（未选择小类目）</span>') + '</div>';
+      if (isJobPv) {
+        detail += pvBlock('场景描述', '<div style="margin-top:6px;font-size:13px;line-height:1.8">' + bodyHTML + '</div>', '无场景描述', true) +
+          pvBlock(esc(openerLabel()), draft.opener ? '<div style="margin-top:6px;font-size:13px;line-height:1.8">' + esc(draft.opener) + '</div>' : '', '无' + esc(openerLabel())) +
+          pvBlock('提示要点', qHTML, '无提示要点') +
+          pvBlock('参考回应', draft.ref_answer ? '<div style="margin-top:6px;font-size:13px;line-height:1.8">' + esc(draft.ref_answer) + '</div>' : '', '无参考回应');
+      } else {
+        detail += '<div style="margin-top:10px;font-size:13px;line-height:1.8">' + (bodyHTML || '<span class="muted">（无正文）</span>') + '</div>' +
+          pvBlock('引导讲述关键点', qHTML, '无引导讲述关键点');
+      }
+    } else if (isTopicView()) {
+      var tPvTags = (draft.tags || []).map(function (t) {
+        return '<span class="tag-badge" style="background:' + esc(t.color) + '">' + esc(t.name) + '</span>';
+      }).join('');
+      var tHints = String(draft.hint || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+      detail = '<div class="qt-pv-title">' + esc(draft.title) + '</div>' +
+        '<div class="qt-pv-tags">' + (tPvTags || '<span class="muted">（无标签）</span>') + '</div>' +
+        '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)"><b>方向提示</b>' +
+        (tHints.length
+          ? tHints.map(function (h) { return '<div style="margin-top:6px;line-height:1.7">· ' + esc(h) + '</div>'; }).join('')
+          : '<div class="muted">（无方向提示）</div>') + '</div>';
+    } else {
+      var pvTags = (draft.tags || []).map(function (t) {
+        return '<span class="tag-badge" style="background:' + esc(t.color) + '">' + esc(t.name) + '</span>';
+      }).join('');
+      detail = '<div class="qt-pv-title">' + esc(draft.title) + '</div>' +
+        '<div class="qt-pv-tags">' + (pvTags || '<span class="muted">（无标签）</span>') + '</div>';
+    }
+    root.innerHTML = '<div class="overlay" data-overlay><div class="modal small" role="dialog">' +
+      '<div class="modal-head"><h3>预览 · 学员端效果</h3><span class="spacer"></span>' +
+      '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<div class="modal-body">' + detail + '</div>' +
+      '<div class="modal-foot"><button class="btn primary" data-action="close-modal">关闭预览</button></div>' +
+      '</div></div>';
+  }
+
+  // 复述总结 · 自动识别：每道题一个段落（空行分隔），支持「标题/正文/引导讲述关键点1-3」标签或竖线单行。
+  function parseRecognizedStories(text) {
+    var raw = String(text || '').replace(/\r\n/g, '\n').trim();
+    if (!raw) return [];
+    var blocks = raw.split(/\n\s*\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var titleHits = (raw.match(/^\s*(?:标题|题目)\s*[:：]/gm) || []).length;
+    if (blocks.length === 1 && titleHits > 1) {
+      blocks = [];
+      var cur = [];
+      raw.split('\n').forEach(function (line) {
+        if (/^\s*(?:标题|题目)\s*[:：]/.test(line) && cur.length) {
+          blocks.push(cur.join('\n').trim());
+          cur = [];
+        }
+        cur.push(line);
+      });
+      if (cur.length) blocks.push(cur.join('\n').trim());
+    }
+    var out = [];
+    blocks.forEach(function (block) {
+      if (out.length >= 10) return;
+      var title = '', bodyLines = [], questions = [], mode = '', category = '';
+      var opener = '', refLines = [];
+      block.split('\n').forEach(function (rawLine) {
+        var line = rawLine.trim();
+        if (!line) return;
+        var mTitle = line.match(/^(?:标题|题目)\s*[:：]\s*(.*)$/);
+        var mBody = line.match(/^(?:正文|场景描述)\s*[:：]\s*(.*)$/);
+        var mCat = line.match(/^小类目\s*[:：]\s*(.*)$/);
+        var mQ = line.match(/^(?:引导讲述关键点|提示要点|引导问题|问题)\s*([1-3])?\s*[:：]\s*(.*)$/);
+        var mOpener = line.match(new RegExp('^(?:' + OPENER_NAMES + ')\\s*[:：]\\s*(.*)$'));
+        var mRef = line.match(/^(?:参考回应|参考回答|参考答案)\s*[:：]\s*(.*)$/);
+        if (mTitle) {
+          var tv = mTitle[1].trim();
+          // 「标题：A｜正文：B｜小类目：C｜引导讲述关键点1：D」单行竖线写法
+          if (/[|｜]/.test(tv)) {
+            var ps = tv.split(/\s*[|｜]\s*/).map(function (x) {
+              return x.replace(new RegExp('^(?:正文|场景描述|小类目|引导讲述关键点[1-3]?|提示要点[1-3]?|引导问题|问题|' + OPENER_NAMES + '|参考回应|参考回答)\\s*[:：]\\s*'), '').trim();
+            }).filter(Boolean);
+            title = ps[0] || '';
+            if (ps[1]) bodyLines = [ps[1]];
+            if (ps[2]) category = ps[2];
+            questions = ps.slice(3, 6);
+            mode = 'q';
+            return;
+          }
+          title = tv; mode = ''; return;
+        }
+        if (mBody) { mode = 'body'; if (mBody[1].trim()) bodyLines.push(mBody[1].trim()); return; }
+        if (mCat) { category = mCat[1].trim(); return; }
+        if (mQ) { questions.push(mQ[2].trim()); mode = 'q'; return; }
+        if (mOpener) { opener = mOpener[1].trim(); mode = 'opener'; return; }
+        if (mRef) { mode = 'ref'; if (mRef[1].trim()) refLines.push(mRef[1].trim()); return; }
+        if (!title && line.indexOf('|') >= 0) {
+          var parts = line.split(/\s*[|｜]\s*/).map(function (s) { return s.trim(); }).filter(Boolean);
+          title = parts[0] || '';
+          bodyLines = parts[1] ? [parts[1]] : [];
+          if (parts.length >= 5) { category = parts[2] || ''; questions = parts.slice(3, 6); }
+          else { questions = parts.slice(2, 5); }
+          mode = 'q';
+          return;
+        }
+        if (!title) { title = line; return; }
+        if (!bodyLines.length && !questions.length) { bodyLines.push(line); mode = 'body'; return; }
+        if (mode === 'body' && !questions.length) { bodyLines.push(line); return; }
+        if (mode === 'ref') { refLines.push(line); return; }
+        if (mode === 'opener') { opener = (opener ? opener + ' ' : '') + line; return; }
+        if (questions.length < 3) questions.push(line);
+      });
+      title = title.replace(/^\s*\d+[\.、\)]\s*/, '').trim();
+      if (!title) return;
+      out.push({
+        title: title,
+        body: bodyLines.join('\n').trim(),
+        category: category,
+        questions: questions.filter(Boolean).slice(0, 3),
+        opener: opener,
+        ref_answer: refLines.join('\n').trim()
+      });
+    });
+    return out;
+  }
+
+  function storyCategoryOptionsByName(name) {
+    var list = storyCategories || [];
+    var nm = String(name || '').trim();
+    var known = list.filter(function (c) { return String(c.name) === nm; }).length > 0;
+    var html = '<option value="0"' + (!nm ? ' selected' : '') + '>未选择</option>';
+    if (nm && !known) {
+      html += '<option value="__new:' + esc(nm) + '" selected>' + esc(nm) + '（自动新建）</option>';
+    }
+    html += list.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' + (String(c.name) === nm ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+    }).join('');
+    return html;
+  }
+
+  function renderStoryRecognizePreview() {
+    var pv = $('#recognizePreview');
+    if (!pv) return;
+    if (!batchRows.length) { pv.innerHTML = '<span class="muted">没有可上架的题目</span>'; return; }
+    var isJob = isSceneJobView();
+    var qCol = isJob ? '提示要点' : '引导讲述关键点';
+    var bodyCol = isJob ? '场景描述' : '正文';
+    var completeCnt = 0;
+    batchRows.forEach(function (r) { if (!missingFieldsOf(r).length) completeCnt++; });
+    var incompleteCnt = batchRows.length - completeCnt;
+    // 求职面试四块内容各自一列（问 / 提示要点 / 参考回应），不再挤在标题下面
+    var h = '<div class="batch-count">已识别 <b>' + batchRows.length + '</b> 道题（最多 10 道）' +
+      (recognizeMode && incompleteCnt
+        ? '；其中 <b class="bad-miss">' + incompleteCnt + '</b> 道缺少要素、不可上架（标红，请返回修改补齐或移除）'
+        : '') + '：</div>' +
+      '<table class="batch-tbl' + (isJob ? ' batch-job' : '') + '"><thead><tr><th class="col-idx">#</th>' +
+      '<th class="col-title">标题</th><th class="col-body">' + bodyCol + '</th>' +
+      (isJob ? '<th class="col-ask">' + esc(openerLabel()) + '</th>' : '') +
+      '<th class="col-tips">' + qCol + '</th>' +
+      (isJob ? '<th class="col-ref">参考回应</th>' : '') +
+      '<th class="col-cat">小类目</th><th class="col-act">操作</th></tr></thead><tbody>';
+    batchRows.forEach(function (r, i) {
+      var miss = recognizeMode ? missingFieldsOf(r) : [];
+      var qs = (r.questions || []).map(function (q, qi) { return '<div>' + (qi + 1) + '. ' + esc(q) + '</div>'; }).join('');
+      var ref = String(r.ref_answer || '').trim();
+      var refCell = ref
+        ? '<div class="ref-text">' + esc(truncate(ref, 90)) + '</div>' +
+          (ref.length > 90 ? '<div class="cell-sub">共 ' + ref.length + ' 字，上架后完整保存</div>' : '')
+        : '<span class="muted">—</span>';
+      var missTag = miss.length
+        ? '<div class="row-miss">缺：' + esc(miss.join('、')) + '</div>'
+        : '';
+      h += '<tr' + (miss.length ? ' class="row-incomplete"' : '') + '><td class="muted">' + (i + 1) + '</td>' +
+        '<td>' + esc(r.title) + missTag + '</td>' +
+        '<td>' + esc(truncate(r.body || '', 80)) + '</td>' +
+        (isJob ? '<td>' + (r.opener ? esc(truncate(r.opener, 48)) : '<span class="muted">—</span>') + '</td>' : '') +
+        '<td>' + (qs || '<span class="muted">—</span>') + '</td>' +
+        (isJob ? '<td>' + refCell + '</td>' : '') +
+        '<td><select class="select auto-cat" data-row="' + i + '">' + storyCategoryOptionsByName(r.category) + '</select></td>' +
+        '<td><button class="btn sm danger" data-action="auto-row-del" data-row="' + i + '">移除</button></td></tr>';
+    });
+    h += '</tbody></table>';
+    pv.innerHTML = h;
+    // 预览里的小类目下拉：改动即写回 batchRows，确认上架时按名称提交（未收录的名称后端自动创建）
+    Array.prototype.forEach.call(pv.querySelectorAll('.auto-cat'), function (sel) {
+      sel.addEventListener('change', function () {
+        var ri = Number(sel.getAttribute('data-row'));
+        if (!batchRows[ri]) return;
+        var v = sel.value;
+        if (v.indexOf('__new:') === 0) batchRows[ri].category = v.slice(6);
+        else if (v === '0') batchRows[ri].category = '';
+        else batchRows[ri].category = (sel.options[sel.selectedIndex] || {}).text || '';
+        renderStoryRecognizePreview(); // 重算缺要素标注：选好小类目后该题即视为完整
+      });
+    });
+    var btn = $('#batchConfirmBtn');
+    if (btn) { btn.disabled = false; btn.textContent = '确认上架 ' + (recognizeMode ? completeCnt : batchRows.length) + ' 道'; }
+  }
+
+  // 复述总结 / 求职面试 · Excel 模板/解析/预览/上架（同一套列，连线各板块的库与接口）
+  function downloadStoryTemplate() {
+    if (typeof XLSX === 'undefined') { showToast('Excel 组件未加载，请刷新页面重试', true); return; }
+    var isJob = isSceneJobView();
+    var wb = XLSX.utils.book_new();
+    var head = isJob
+      ? ['题目标题', '场景描述', '小类目', '提示要点1', '提示要点2', '提示要点3', openerLabel(), '参考回应']
+      : ['题目标题', '正文', '小类目', '引导讲述关键点1', '引导讲述关键点2', '引导讲述关键点3'];
+    var demo = isJob
+      ? ['为什么选择我们公司', '交流进行到中段，聊到求职动机，前面已聊过你的项目经历。', '职业规划',
+        '先讲岗位匹配度', '再讲团队与产品方向', '最后给一个具体例子', '为什么选择我们公司？', '']
+      : ['最后一班公交车', '深夜末班车，司机等一位迟到乘客…', '日常沟通', '这段文字讲了什么？', '你最想复述哪一处？', ''];
+    var ws = XLSX.utils.aoa_to_sheet([head, demo]);
+    ws['!cols'] = isJob
+      ? [{ wch: 36 }, { wch: 80 }, { wch: 14 }, { wch: 22 }, { wch: 22 }, { wch: 22 }, { wch: 40 }, { wch: 60 }]
+      : [{ wch: 36 }, { wch: 70 }, { wch: 14 }, { wch: 26 }, { wch: 26 }, { wch: 26 }];
+    XLSX.utils.book_append_sheet(wb, ws, '题目');
+    var catHint = isJob
+      ? '自我介绍 / 经历与项目 / 专业能力 / 职业规划 / 薪资与反问'
+      : '团队协作 / 社区生活 / 信息判断 / 动手与学习 / 日常沟通';
+    var boardName = isJob ? storyBoardName() : '复述总结';
+    var guide = [
+      [boardName + ' · 批量上传填写说明'],
+      [''],
+      ['1. 在「题目」工作表逐行填写，一行 = 一道题；第 1 行是表头，不要删除或修改。'],
+      isJob
+        ? ['2. 「题目标题」「场景描述」「小类目」必填；小类目可填：' + catHint + '，填了系统里没有的名称会自动创建。']
+        : ['2. 「题目标题」「正文」「小类目」必填；小类目可填：' + catHint + '，填了系统里没有的名称会自动创建。'],
+      isJob
+        ? ['3. 「提示要点1/2/3」最多填 3 条，可留空；「' + openerLabel() + '」「参考回应」可留空，建议填写。']
+        : ['3. 引导讲述关键点最多填 3 个，对应 引导讲述关键点1/2/3。'],
+      ['4. ' + boardName + '板块没有题目标签，不需要填写标签。'],
+      isJob
+        ? ['5. 单次最多 500 行；标题、场景描述或小类目为空的行会自动跳过。']
+        : ['5. 单次最多 500 行；标题、正文或小类目为空的行会自动跳过。'],
+      ['6. 保存为 .xlsx / .xls / .csv 均可，回到页面点「选择文件」→「解析预览」→「确认批量上架」。']
+    ];
+    var wsGuide = XLSX.utils.aoa_to_sheet(guide);
+    wsGuide['!cols'] = [{ wch: 96 }];
+    XLSX.utils.book_append_sheet(wb, wsGuide, '填写说明');
+    XLSX.writeFile(wb, (isJob ? storyBoardName() : '复述总结') + '批量上传模板.xlsx');
+    showToast('模板已下载');
+  }
+
+  function openStoryBatchModal() {
+    if (typeof XLSX === 'undefined') { showToast('Excel 组件未加载，请刷新页面重试', true); return; }
+    batchRows = [];
+    var root = $('#modalRoot');
+    root.innerHTML = '<div class="overlay" data-overlay><div class="modal recog-input" role="dialog">' +
+      '<div class="modal-head"><h3>📥 批量上传 · ' + (isSceneJobView() ? storyBoardName() : '复述总结') + '</h3><span class="spacer"></span>' +
+      '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<div class="modal-body">' +
+      '<div class="batch-guide"><b>填写步骤</b><ol>' +
+      '<li>下载模板，按「' + (isSceneJobView()
+        ? '题目标题 / 场景描述 / ' + openerLabel() + ' / 小类目 / 提示要点1-3 / 参考回应'
+        : '题目标题 / 正文 / 小类目 / 引导讲述关键点1-3') + '」填写，一行一道题。</li>' +
+      '<li>' + (isSceneJobView() ? '题目标题、场景描述、小类目' : '题目标题、正文、小类目') + '都必填；小类目可填：' + (isSceneJobView()
+        ? '自我介绍 / 经历与项目 / 专业能力 / 职业规划 / 薪资与反问'
+        : '团队协作 / 社区生活 / 信息判断 / 动手与学习 / 日常沟通') + '，系统里没有的名称会自动创建。</li>' +
+      '<li>载入文件后核对预览，再点「确认批量上架」。</li>' +
+      '</ol><button class="btn sm" data-action="batch-template">⬇ 下载 Excel 模板</button></div>' +
+      '<div class="batch-file-row"><input type="file" id="batchFile" accept=".xlsx,.xls,.csv">' +
+      '<button class="btn sm primary" data-action="batch-parse">解析预览</button></div>' +
+      '<div id="batchPreview" class="batch-preview"><span class="muted">尚未载入文件</span></div>' +
+      '</div><div class="modal-foot"><button class="btn" data-action="close-modal">取消</button>' +
+      '<button class="btn primary" data-action="batch-confirm" disabled id="batchConfirmBtn">确认批量上架</button></div>' +
+      '</div></div>';
+  }
+
+  function parseStoryBatchFile() {
+    var f = $('#batchFile');
+    if (!f || !f.files || !f.files[0]) { showToast('请先选择文件', true); return; }
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      try {
+        var wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        var aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+        batchRows = [];
+        for (var i = 1; i < aoa.length; i++) {
+          var row = aoa[i];
+          var title = String(row[0] || '').trim();
+          var body = String(row[1] || '').trim();
+          if (!title || !body) continue;
+          batchRows.push({
+            title: title, body: body,
+            category: String(row[2] || '').trim(),
+            questions: [row[3], row[4], row[5]].map(function (x) { return String(x || '').trim(); }).filter(Boolean).slice(0, 3),
+            opener: String(row[6] || '').trim(),
+            ref_answer: String(row[7] || '').trim()
+          });
+        }
+        renderStoryBatchPreview();
+        var btn = $('#batchConfirmBtn'); if (btn) btn.disabled = batchRows.length === 0;
+        if (!batchRows.length) showToast('没读到有效数据行，请检查表格格式', true);
+      } catch (err) {
+        showToast('解析失败：' + (err.message || '文件格式错误'), true);
+      }
+    };
+    reader.readAsArrayBuffer(f.files[0]);
+  }
+
+  function renderStoryBatchPreview() {
+    var pv = $('#batchPreview');
+    if (!pv) return;
+    if (!batchRows.length) { pv.innerHTML = '<span class="muted">没有可上架的数据</span>'; return; }
+    var show = batchRows.slice(0, 20);
+    var h = '<div class="batch-count">共解析 <b>' + batchRows.length + '</b> 条' +
+      (batchRows.length > 20 ? '（下面只预览前 20 条）' : '') + '</div>' +
+      '<table class="batch-tbl"><thead><tr><th style="width:44px">#</th><th>题目标题</th><th>' +
+      (isSceneJobView() ? '场景描述' : '正文') + '</th><th style="width:110px">小类目</th><th style="width:220px">' +
+      (isSceneJobView() ? '提示要点' : '引导讲述关键点') + '</th></tr></thead><tbody>';
+    show.forEach(function (r, i) {
+      var qs = (r.questions || []).map(function (q, qi) { return '<div>' + (qi + 1) + '. ' + esc(q) + '</div>'; }).join('');
+      h += '<tr><td class="muted">' + (i + 1) + '</td><td>' + esc(r.title) +
+        (isSceneJobView() && r.opener ? '<div class="cell-sub">问：' + esc(truncate(r.opener, 40)) + '</div>' : '') + '</td>' +
+        '<td>' + esc(truncate(r.body || '', 80)) + '</td>' +
+        '<td>' + (r.category
+          ? '<span class="tag-badge" style="background:#C3DCF2">' + esc(r.category) + '</span>'
+          : '<span style="color:var(--danger)">未填小类目</span>') + '</td>' +
+        '<td>' + (qs || '<span class="muted">—</span>') + '</td></tr>';
+    });
+    h += '</tbody></table>';
+    pv.innerHTML = h;
+  }
+
+  // 小类目管理弹窗用独立层，避免从「编辑弹窗」点进来时把已填的正文/关键点冲掉
+  function catModalRoot() {
+    var node = document.getElementById('catModalRoot');
+    if (!node) {
+      node = document.createElement('div');
+      node.id = 'catModalRoot';
+      document.body.appendChild(node);
+    }
+    return node;
+  }
+  function closeCatModal() {
+    var node = document.getElementById('catModalRoot');
+    if (node) node.innerHTML = '';
+  }
+
+  // 复述总结 · 小类目管理弹窗：新增（置顶醒目）+ 改名（所有题目自动跟随）+ 删除（有题时拒绝）
+  function openStoryCategoryModal(focusAdd) {
+    var root = catModalRoot();
+    root.innerHTML = '<div class="overlay" data-overlay><div class="modal" role="dialog" style="max-width:660px">' +
+      '<div class="modal-head"><h3>管理小类目</h3><span class="spacer"></span>' +
+      '<button class="close" data-action="close-cat-modal" aria-label="关闭">×</button></div>' +
+      '<div class="modal-body">' +
+      '<div class="cat-add-box">' +
+      '<div class="cat-add-label">新增小类目</div>' +
+      '<div class="cat-add-row"><input class="input" id="catNewName" placeholder="输入名称后点「添加」，例如：时间管理">' +
+      '<button class="btn primary" data-action="story-cat-add">添加</button></div>' +
+      '<p class="qt-foot" style="margin:6px 0 0">回车即可添加；同名已存在时会直接启用并选中。</p>' +
+      '</div>' +
+      '<div class="cat-list-head">现有小类目 <em class="qt-hint">可改名或删除</em></div>' +
+      '<div id="catManageList" class="cat-list"><span class="muted">加载中…</span></div>' +
+      '</div><div class="modal-foot"><button class="btn primary" data-action="close-cat-modal">完成</button></div>' +
+      '</div></div>';
+    refreshStoryCategoryModal();
+    var inp = $('#catNewName');
+    if (inp) {
+      if (focusAdd) inp.focus();
+      inp.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); addStoryCategory(); }
+      });
+    }
+  }
+
+  async function refreshStoryCategoryModal() {
+    var box = $('#catManageList');
+    if (!box) return;
+    try {
+      var res = await api('/admin/api/categories?module=' + storyCatModule());
+      var list = (res && (res.items || res.categories)) || [];
+      list.sort(function (a, b) {
+        return (Number(a.sort) || 0) - (Number(b.sort) || 0) || Number(a.id) - Number(b.id);
+      });
+      if (!list.length) {
+        box.innerHTML = '<div class="muted" style="padding:8px 0">还没有小类目，先添加一个。</div>';
+        return;
+      }
+      box.innerHTML = list.map(function (c) {
+        var off = Number(c.enabled) === 0;
+        return '<div class="cat-row' + (off ? ' is-off' : '') + '">' +
+          '<input class="input cat-name" value="' + esc(c.name) + '" data-id="' + esc(c.id) + '">' +
+          '<span class="cat-id muted">#' + esc(c.id) + (off ? ' · 已停用' : '') + '</span>' +
+          '<button class="btn sm" data-action="story-cat-rename" data-id="' + esc(c.id) + '">保存名称</button>' +
+          '<button class="btn sm danger" data-action="story-cat-del" data-id="' + esc(c.id) + '">删除</button>' +
+          '</div>';
+      }).join('');
+    } catch (e) {
+      box.innerHTML = '<div class="muted">加载失败，请关闭重试。</div>';
+    }
+  }
+
+  // 新增小类目：不存在则建，存在则启用；完成后刷新下拉并自动选中
+  async function addStoryCategory() {
+    var nInput = $('#catNewName');
+    var nv = nInput ? (nInput.value || '').trim() : '';
+    if (!nv) { showToast('请输入小类目名称', true); return; }
+    try {
+      var catMod = storyCatModule();
+      var all = await api('/admin/api/categories?module=' + catMod);
+      var list = (all && (all.items || all.categories)) || [];
+      var same = list.filter(function (c) { return String(c.name) === nv; })[0];
+      var newId = 0;
+      if (same) {
+        await api('/admin/api/categories/' + same.id, { method: 'PUT', body: { name: nv, enabled: 1 } });
+        newId = Number(same.id) || 0;
+        showToast('该小类目已存在，已启用并选中');
+      } else {
+        var created = await api('/admin/api/categories', {
+          method: 'POST',
+          body: { module: catMod, name: nv, sort: list.length + 1, enabled: 1 }
+        });
+        newId = Number((created && created.id) || ((created && created.item) || {}).id) || 0;
+        showToast('已添加小类目：' + nv);
+      }
+      if (nInput) nInput.value = '';
+      await refreshStoryCategorySelects(newId);
+      refreshStoryCategoryModal();
+      var inp = $('#catNewName');
+      if (inp) inp.focus();
+    } catch (err) {
+      showToast(err.message || '添加失败', true);
+    }
+  }
+
+  // 刷新表单里的小类目下拉（新增/改名/删除后调用），newId 有值时自动选中
+  async function refreshStoryCategorySelects(newId) {
+    var qtSel = $('#qtCategory');
+    var edSel = $('#stEditCategory');
+    var keepQt = newId || Number((qtSel || {}).value) || 0;
+    var keepEd = newId || Number((edSel || {}).value) || 0;
+    await ensureStoryCategories(true);
+    if (qtSel) {
+      qtSel.innerHTML = storyCategoryOptions(keepQt);
+      if (keepQt) qtSel.value = String(keepQt);
+    }
+    if (edSel) {
+      edSel.innerHTML = storyCategoryOptions(keepEd);
+      if (keepEd) edSel.value = String(keepEd);
+    }
+  }
+
+  // 复述总结 · 编辑弹窗：标题 + 正文 + 小类目 + 3行引导讲述关键点（无标签）
+  function openStoryEditForm(item) {
+    var isJob = isSceneJobView();
+    // 求职面试落 scenes 表：正文在 description、引导讲述关键点在 tips
+    var content = isJob ? String(item.description || '') : asArray(item.content).join('\n');
+    var questions = asArray(isJob ? item.tips : item.questions);
+    var qLabel = isJob ? '提示要点 ' : '引导讲述关键点 ';
+    var qRows = '';
+    for (var qi = 0; qi < 3; qi++) {
+      qRows += '<div class="st-q-row"><input class="input st-question" placeholder="' + qLabel + (qi + 1) + '" value="' + esc(questions[qi] || '') + '"></div>';
+    }
+    var editCatField =
+      '<label class="field"><span>小类目<i class="req-star">*</i></span>' +
+      '<span class="qt-cat-row"><select class="select" id="stEditCategory">' + storyCategoryOptions(item.category_id) + '</select>' +
+      '<button class="btn sm" type="button" data-action="story-cat-quick-add" title="新增一个小类目">＋ 新增</button>' +
+      '<button class="btn sm" type="button" data-action="story-cat-manage">管理小类目</button></span></label>';
+    // 求职面试：场景描述 / 面试官问 / 提示要点 / 参考回应 四块，两行双栏
+    var fieldsHTML = isJob
+      ? '<div class="qt-dual story-dual">' +
+        '<div class="qt-dual-col"><div class="field"><span>场景描述<i class="req-star">*</i> <em class="qt-hint">(练习场景与背景)</em></span>' +
+        '<textarea class="textarea" id="stEditBody" rows="4">' + esc(content) + '</textarea></div></div>' +
+        '<div class="qt-dual-col"><div class="field"><span>' + esc(openerLabel()) + '<i class="req-star">*</i> <em class="qt-hint">(' + esc(openerHint()) + ')</em></span>' +
+        '<textarea class="textarea" id="stEditOpener" rows="4">' + esc(item.opener || '') + '</textarea></div></div>' +
+        '</div>' +
+        '<div class="qt-dual story-dual">' +
+        '<div class="qt-dual-col"><div class="field"><span>提示要点<i class="req-star">*</i> <em class="qt-hint">(最多 3 条，至少填 1 条)</em></span>' + qRows + '</div></div>' +
+        '<div class="qt-dual-col"><div class="field"><span>参考回应<i class="req-star">*</i> <em class="qt-hint">(示范回答)</em></span>' +
+        '<textarea class="textarea" id="stEditRef" rows="5">' + esc(item.ref_answer || '') + '</textarea></div></div>' +
+        '</div>' + editCatField
+      : '<label class="field"><span>正文<i class="req-star">*</i></span><textarea class="textarea" id="stEditBody" rows="5">' + esc(content) + '</textarea></label>' +
+        editCatField +
+        '<div class="field"><span>引导讲述关键点<i class="req-star">*</i> <em class="qt-hint">(最多 3 个，至少填 1 个)</em></span>' + qRows + '</div>';
+    var root = $('#modalRoot');
+    root.innerHTML = '<div class="overlay" data-overlay><div class="modal" role="dialog">' +
+      '<div class="modal-head"><h3>' + (isSceneJobView() ? '编辑' + storyBoardName() : '编辑复述总结') + '</h3><span class="spacer"></span>' +
+      '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<form id="storyEditForm"><div class="modal-body"><div class="form-error" id="storyEditError" hidden></div>' +
+      '<label class="field"><span>题目标题<i class="req-star">*</i></span><input class="input" id="stEditTitle" value="' + esc(item.title || '') + '"></label>' +
+      fieldsHTML +
+      '</div><div class="modal-foot">' +
+      '<button class="btn ghost" type="button" data-action="close-modal">取消</button>' +
+      '<button class="btn primary" type="submit" id="stEditSave">保存修改</button></div></form></div></div>';
+    var form = $('#storyEditForm');
+    var errBox = $('#storyEditError');
+    form.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var title = (($('#stEditTitle') || {}).value || '').trim();
+      var body = (($('#stEditBody') || {}).value || '').trim();
+      var catId = Number(($('#stEditCategory') || {}).value) || 0;
+      var qs = [];
+      document.querySelectorAll('#storyEditForm .st-question').forEach(function (inp) {
+        var v = (inp.value || '').trim();
+        if (v) qs.push(v);
+      });
+      var opener = (($('#stEditOpener') || {}).value || '').trim();
+      var refAnswer = (($('#stEditRef') || {}).value || '').trim();
+      var editErr = validateQuickForm(state.view, {
+        title: title, body: body, questions: qs, category_id: catId,
+        opener: opener, ref_answer: refAnswer
+      });
+      if (editErr) { errBox.hidden = false; errBox.textContent = editErr; return; }
+      var btn = $('#stEditSave');
+      btn.disabled = true; btn.textContent = '保存中…';
+      try {
+        var putBody;
+        if (isSceneJobView()) {
+          putBody = {
+            id: item.id, title: title, description: body, tips: qs.slice(0, 3),
+            opener: opener, ref_answer: refAnswer,
+            category_id: catId, category: storyCategoryName(catId), board: storyBoardName()
+          };
+        } else {
+          putBody = {
+            id: item.id, title: title, content: storyTextToArray(body),
+            questions: qs.slice(0, 3), category_id: catId, category: storyCategoryName(catId)
+          };
+        }
+        await api(storyPublishApi(), { method: 'PUT', body: putBody });
+        showToast('已保存：' + title);
+        closeModal();
+        reloadView();
+      } catch (err) {
+        errBox.hidden = false; errBox.textContent = err.message || '保存失败';
+        showToast(err.message || '保存失败', true);
+      } finally {
+        btn.disabled = false; btn.textContent = '保存修改';
+      }
+    });
+    var first = $('#stEditTitle'); if (first) first.focus();
+  }
+
+  // 随机话题「编辑」弹窗：标题 + 正文 + 小类目 + 3 个带颜色标签（与页内新增表单同一套字段）
+  // 编辑弹窗的方向提示三行：回填已有 hint（换行文本，最多 3 行）
+  function editHintRows(item) {
+    var lines = String((item && item.hint) || '').split(/\r?\n/).map(function (x) { return x.trim(); });
+    var html = '';
+    for (var i = 0; i < 3; i++) {
+      html += '<input class="input qt-hint-line" placeholder="方向提示 ' + (i + 1) + '（至少填 1 行）" value="' + esc(lines[i] || '') + '">';
+    }
+    return html;
+  }
+
+  function openTopicEditForm(item) {
+    var tags = String(item.tags || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 3);
+    var colors = [];
+    try { var arr = JSON.parse(item.note || '[]'); if (Array.isArray(arr)) colors = arr; } catch (e) {}
+    var tagRows = '';
+    for (var ti = 0; ti < 3; ti++) {
+      var nm = tags[ti] || '';
+      var cval = (colors[ti] && colors[ti].color) || TAG_COLOR_PALETTE[ti % TAG_COLOR_PALETTE.length].value;
+      var opts = TAG_COLOR_PALETTE.map(function (c) {
+        return '<option value="' + c.value + '"' + (c.value === cval ? ' selected' : '') + '>' + c.name + '</option>';
+      }).join('');
+      tagRows += '<div class="qt-tag-row">' +
+        '<input class="input qt-tag-name" placeholder="标签 ' + (ti + 1) + '" value="' + esc(nm) + '">' +
+        '<select class="select qt-tag-color">' + opts + '</select>' +
+        '<span class="qt-tag-dot" style="background:' + esc(cval) + '"></span>' +
+        '</div>';
+    }
+    var root = $('#modalRoot');
+    root.innerHTML = '<div class="overlay" data-overlay><div class="modal" role="dialog">' +
+      '<div class="modal-head"><h3>编辑随机话题</h3><span class="spacer"></span>' +
+      '<button class="close" type="button" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<div class="modal-body" id="topicEditForm"><div class="form-error" id="tpEditError" hidden></div>' +
+      '<label class="field"><span>题目标题<i class="req-star">*</i></span>' +
+      '<input class="input" id="tpEditTitle" value="' + esc(item.title || '') + '"></label>' +
+      '<div class="qt-dual">' +
+      '<div class="qt-dual-col qt-dual-hint"><div class="field"><span>方向提示<i class="req-star">*</i> <em class="qt-hint">(最多 3 行，至少填 1 行，管理员自定义)</em></span>' +
+      '<div class="qt-hint-rows">' + editHintRows(item) + '</div></div></div>' +
+      '<div class="qt-dual-col qt-dual-tags"><div class="field"><span>题目标签<i class="req-star">*</i> <em class="qt-hint">(最多 3 个，至少填 1 个)</em></span>' + tagRows + '</div></div>' +
+      '</div>' +
+      '</div>' +
+      '<div class="modal-foot"><button class="btn ghost" type="button" data-action="close-modal">取消</button>' +
+      '<button class="btn primary" type="button" id="tpEditSave">保存修改</button></div>' +
+      '</div></div>';
+    var save = $('#tpEditSave');
+    if (!save) return;
+    save.addEventListener('click', function () {
+      var errBox = $('#tpEditError');
+      var title = (($('#tpEditTitle') || {}).value || '').trim();
+      var names = document.querySelectorAll('#topicEditForm .qt-tag-name');
+      var colorEls = document.querySelectorAll('#topicEditForm .qt-tag-color');
+      var tlist = [];
+      for (var i = 0; i < names.length; i++) {
+        var nm = (names[i].value || '').trim();
+        if (nm) tlist.push({ name: nm, color: colorEls[i].value });
+      }
+      var hintLines = [];
+      document.querySelectorAll('#topicEditForm .qt-hint-line').forEach(function (inp) {
+        var v = (inp.value || '').trim();
+        if (v) hintLines.push(v);
+      });
+      var tpErr = validateQuickForm('topics', { title: title, hint: hintLines, tags: tlist });
+      if (tpErr) { errBox.hidden = false; errBox.textContent = tpErr; return; }
+      save.disabled = true; save.textContent = '保存中…';
+      api('/admin/api/topics/publish', {
+        method: 'PUT',
+        body: {
+          id: item.id, title: title, hint: hintLines.slice(0, 3).join('\n'),
+          tags: tlist.map(function (t) { return t.name; }).join(','),
+          tag_colors: tagColorJSON(tlist)
+        }
+      }).then(function () {
+        showToast('已保存：' + title);
+        closeModal();
+        reloadView();
+      }).catch(function (err) {
+        errBox.hidden = false; errBox.textContent = err.message || '保存失败';
+        showToast(err.message || '保存失败', true);
+        save.disabled = false; save.textContent = '保存修改';
+      });
+    });
+    var first = $('#tpEditTitle'); if (first) first.focus();
+  }
+
+  // 今日推荐题目下方彩色标签徽章：tags 为逗号分隔文本，note 为颜色 JSON（[{color:'#xxx'}...]）
+  // 老数据无颜色时按默认色板顺序兜底，保证每个题目标签都有颜色。
+  var POOL_BADGE_COLORS = ['#BFE3D0', '#C3DCF2', '#F5E3A9', '#F6D2C4', '#E2D4F0', '#F2D9C0'];
+  function poolBadgesHTML(tags, note) {
+    var names = String(tags || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!names.length) return '';
+    var colors = [];
+    try { var arr = JSON.parse(note || '[]'); if (Array.isArray(arr)) colors = arr; } catch (e) {}
+    return '<div class="qt-pv-tags" style="margin-top:5px">' + names.map(function (n, i) {
+      var c = (colors[i] && colors[i].color) || POOL_BADGE_COLORS[i % POOL_BADGE_COLORS.length];
+      return '<span class="tag-badge" style="background:' + esc(c) + '">' + esc(n) + '</span>';
+    }).join('') + '</div>';
+  }
+
+  // 草稿行的「方向提示」单元格：首行 + 共 N 条
+  function draftHintCell(hint) {
+    var ls = String(hint || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!ls.length) return '<td class="muted">—</td>';
+    return '<td class="nowrap muted">' + esc(truncate(ls[0], 26)) +
+      (ls.length > 1 ? ' <em class="qt-hint">共 ' + ls.length + ' 条</em>' : '') + '</td>';
+  }
+
+  function sceneRowHTML(cfg, key, it) {
+    // 今日推荐 / 复述总结草稿行：未上架，操作列提供「上架 / 编辑 / 删除草稿」
+    if (it._isDraft) {
+      var d = it.draft_data || {};
+      var draftCells;
+      var filterText = [it.title, d.body, (d.questions || []).join(' '), (d.tags || []).map(function (t) { return t.name; }).join(' ')]
+        .filter(Boolean).join(' ').toLowerCase();
+      if (key === 'topics') {
+        // 随机话题草稿行：标题、标签、方向提示、排序、创建时间（对齐 topics.columns 5 列，无正文/小类目）
+        var tBadges = (d.tags || []).map(function (t) {
+          return '<span class="tag-badge" style="background:' + esc(t.color) + '">' + esc(t.name) + '</span>';
+        }).join('');
+        draftCells = [
+          '<td><b>' + esc(truncate(it.title || '', 40)) + '</b></td>',
+          '<td>' + (tBadges ? '<div class="qt-pv-tags">' + tBadges + '</div>' : '<span class="muted">—</span>') + '</td>',
+          draftHintCell(d.hint),
+          '<td class="nowrap muted">—</td>',
+          '<td class="nowrap muted">—</td>'
+        ].join('');
+      } else if (key === 'stories' || isSceneBoardKey(key)) {
+        var qs = d.questions || [];
+        var dCat = d.category || storyCategoryName(d.category_id);
+        draftCells = [
+          '<td><b>' + esc(truncate(it.title || '', 40)) + '</b></td>',
+          '<td class="nowrap">' + (dCat
+            ? '<span class="tag-badge" style="background:#C3DCF2">' + esc(dCat) + '</span>'
+            : '<span class="muted">未归类</span>') + '</td>',
+          // 六个场景板块草稿行同步补「开场白」列，与正式行对齐；复述总结不加，避免列数错位
+          (isSceneBoardKey(key)
+            ? '<td class="nowrap"><span class="muted">' + (d.opener ? esc(truncate(d.opener, 40)) : '—') + '</span></td>'
+            : ''),
+          '<td class="nowrap muted">' + esc(qs.filter(Boolean).length) + '</td>',
+          '<td class="nowrap muted">—</td>'
+        ].join('');
+      } else {
+        var badges = (d.tags || []).map(function (t) {
+          return '<span class="tag-badge" style="background:' + esc(t.color) + '">' + esc(t.name) + '</span>';
+        }).join('');
+        draftCells =
+          '<td><b>' + esc(truncate(it.title || '', 40)) + '</b>' +
+          (badges ? '<div class="qt-pv-tags" style="margin-top:5px">' + badges + '</div>' : '') + '</td>' +
+          '<td class="nowrap"><span class="pill blue">草稿 · 未上架</span></td>' +
+          '<td class="nowrap muted">—</td>';
+      }
+      var rowAttrs = (key === 'stories' || isSceneBoardKey(key) || key === 'daily_pool' || key === 'topics')
+        ? ' data-status="draft" data-cat="' + esc(isStoryLikeKey(key) ? storyCatLabelOf(it) : '') + '"'
+        : '';
+      return '<tr data-row data-filter="' + esc(filterText) + '"' + rowAttrs + '>' +
+        '<td class="mono nowrap muted">草稿</td>' + draftCells +
+        '<td class="nowrap"><span class="pill blue">草稿 · 未上架</span></td>' +
+        '<td class="actions"><div class="cell-actions">' +
+        '<button class="btn sm primary" data-action="draft-pub" data-id="' + esc(it.id) + '">上架</button>' +
+        '<button class="btn sm" data-action="draft-fill" data-id="' + esc(it.id) + '">编辑</button>' +
+        '<button class="btn sm danger" data-action="draft-del" data-id="' + esc(it.id) + '">删除</button>' +
+        '</div></td></tr>';
+    }
+    var enabled = enabledOf(it);
+    var cells = cfg.columns.map(function (c) {
+      return '<td' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + c.render(it) + '</td>';
+    }).join('');
+    var filter = [it.id, it.title, it.name, it.body, it.description, it.hint, it.opener, it.category].filter(Boolean).join(' ');
+    var hasDraft = !!(it.draft_json && String(it.draft_json).trim());
+    var stAttrs = (key === 'stories' || isSceneBoardKey(key) || key === 'daily_pool' || key === 'topics')
+      ? ' data-status="pub" data-cat="' + esc(isStoryLikeKey(key) ? storyCatLabelOf(it) : '') + '"'
+      : '';
+    return '<tr data-row data-filter="' + esc(filter.toLowerCase()) + '"' + stAttrs + '>' +
+      '<td class="mono nowrap">' + esc(it.id) + '</td>' + cells +
+      '<td class="nowrap"><label class="switch">' +
+      '<input type="checkbox" data-action="toggle-enabled" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '"' + (enabled ? ' checked' : '') + '>' +
+      '<span class="track"></span><span class="sw-label">' + (enabled ? '启用' : '已下架') + '</span></label>' +
+      (hasDraft ? '<div class="pill blue" style="margin-top:4px">有草稿</div>' : '') + '</td>' +
+      '<td class="actions"><div class="cell-actions">' +
+      (canReorder(key)
+        ? '<button class="btn sm" data-action="scene-move" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '" data-dir="-1" title="上移一位">↑</button>' +
+          '<button class="btn sm" data-action="scene-move" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '" data-dir="1" title="下移一位">↓</button>'
+        : '') +
+      '<button class="btn sm" data-action="edit-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">编辑</button>' +
+      '<button class="btn sm" data-action="copy-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">复制</button>' +
+      (hasDraft ? '<button class="btn sm primary" data-action="draft-view" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">草稿</button>' : '') +
+      (enabled ? '<button class="btn sm danger" data-action="delete-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">下架</button>' : '') +
+      '</div></td></tr>';
+  }
+
+  // 题库顺序（方案 A）：取当前板块真实题目（排除本地草稿）的 id 顺序，交换相邻两项后提交 reorder。
+  // 列表已按 sort,id 展示，提交整段顺序让后端重排 sort，与小程序 /v1/scenes 顺序对齐。
+  // 成功后只在 DOM 内就地交换两行（不整页刷新），页面滚动位置保持不动。
   async function moveSceneItem(key, id, dir) {
     if (moveSceneItem._busy) return;
     var items = state.lists[key] || [];
-    var ids = items.filter(function (x) { return x.id; }).map(function (x) { return x.id; });
+    var ids = items.filter(function (x) { return !x._isDraft && x.id; }).map(function (x) { return x.id; });
     var pos = -1;
     for (var i = 0; i < ids.length; i++) { if (String(ids[i]) === String(id)) { pos = i; break; } }
     var target = pos + dir;
@@ -1079,20 +2816,20 @@
     var tmp = nextIds[pos]; nextIds[pos] = nextIds[target]; nextIds[target] = tmp;
     moveSceneItem._busy = true;
     try {
-      var body;
       if (key === 'stories') {
-        body = { ids: nextIds };
+        // 复述总结：独立 stories 表，无 category 概念
+        await api('/admin/api/stories/reorder', { method: 'POST', body: { ids: nextIds } });
       } else {
-        var group = null;
-        for (var gi = 0; gi < SCENE_GROUPS.length; gi++) {
-          if (SCENE_GROUPS[gi].key === key) { group = SCENE_GROUPS[gi]; break; }
-        }
-        body = { category: group ? group.category : '', ids: nextIds };
+        var board = sceneBoardOfView(key);
+        await api('/admin/api/scenes/reorder', {
+          method: 'POST',
+          body: { category: board ? board.category : storyBoardName(), ids: nextIds }
+        });
       }
-      await api((key === 'stories' ? '/admin/api/stories/reorder' : '/admin/api/scenes/reorder'), { method: 'POST', body: body });
+      // 同步内存顺序：交换 items 中这两条真实题目的位置（草稿仍在顶部，不动）
       var itemPos = -1, itemTarget = -1;
       for (var m = 0; m < items.length; m++) {
-        if (!items[m].id) continue;
+        if (items[m]._isDraft || !items[m].id) continue;
         if (String(items[m].id) === String(a)) itemPos = m;
         if (String(items[m].id) === String(b)) itemTarget = m;
       }
@@ -1100,22 +2837,23 @@
       if (itemPos >= 0 && itemTarget >= 0) {
         var swapped = items[itemPos]; items[itemPos] = items[itemTarget]; items[itemTarget] = swapped;
       }
+      // DOM 就地交换两行：找到带 data-id 的排序按钮所在行
       var tbody = document.getElementById('resourceBody');
       var rowA = null, rowB = null;
       if (tbody) {
-        var movers = tbody.querySelectorAll('[data-action="move-up"]');
+        var movers = tbody.querySelectorAll('[data-action="scene-move"]');
         for (var j = 0; j < movers.length; j++) {
           var mid = String(movers[j].getAttribute('data-id'));
-          var row = movers[j].closest ? movers[j].closest('tr') : null;
+          var row = movers[j].closest ? movers[j].closest('tr') : movers[j].parentNode.parentNode.parentNode.parentNode;
           if (mid === String(a)) rowA = row;
           if (mid === String(b)) rowB = row;
         }
         if (rowA && rowB && rowA !== rowB && rowA.parentNode === rowB.parentNode) {
-          if (dir < 0) tbody.insertBefore(rowA, rowB);
-          else tbody.insertBefore(rowB, rowA);
+          if (dir < 0) tbody.insertBefore(rowA, rowB);   // 上移：A 插到 B 前
+          else tbody.insertBefore(rowB, rowA);           // 下移：B 插到 A 前（即 A 到 B 后）
           [rowA, rowB].forEach(function (r) {
             r.classList.remove('row-moved');
-            void r.offsetWidth;
+            void r.offsetWidth;                          // 触发重排，重启高亮动画
             r.classList.add('row-moved');
             setTimeout(function () { r.classList.remove('row-moved'); }, 1300);
           });
@@ -1127,29 +2865,6 @@
     } finally {
       moveSceneItem._busy = false;
     }
-  }
-
-  function sceneRowHTML(cfg, key, it) {
-    var enabled = enabledOf(it);
-    var cells = cfg.columns.map(function (c) {
-      return '<td' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + c.render(it) + '</td>';
-    }).join('');
-    var filter = [it.id, it.title, it.name, it.body, it.description, it.hint, it.opener, it.category].filter(Boolean).join(' ');
-    var hasDraft = !!(it.draft_json && String(it.draft_json).trim());
-    return '<tr data-row data-filter="' + esc(filter.toLowerCase()) + '">' +
-      '<td class="mono nowrap">' + esc(it.id) + '</td>' + cells +
-      '<td class="nowrap"><label class="switch">' +
-      '<input type="checkbox" data-action="toggle-enabled" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '"' + (enabled ? ' checked' : '') + '>' +
-      '<span class="track"></span><span class="sw-label">' + (enabled ? '启用' : '已下架') + '</span></label>' +
-      (hasDraft ? '<div class="pill blue" style="margin-top:4px">有草稿</div>' : '') + '</td>' +
-      '<td class="actions"><div class="cell-actions">' +
-      '<button class="btn sm" data-action="move-up" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '" title="上移">↑</button>' +
-      '<button class="btn sm" data-action="move-down" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '" title="下移">↓</button>' +
-      '<button class="btn sm" data-action="edit-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">编辑</button>' +
-      '<button class="btn sm" data-action="copy-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">复制</button>' +
-      (hasDraft ? '<button class="btn sm primary" data-action="draft-view" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">草稿</button>' : '') +
-      (enabled ? '<button class="btn sm danger" data-action="delete-item" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '">下架</button>' : '') +
-      '</div></td></tr>';
   }
 
   function resourceRows(key, items) {
@@ -1175,6 +2890,37 @@
     }).join('');
   }
 
+  // 复述总结 / 求职面试 共用的列表列：标题 / 小类目 / 开场白 / 引导讲述关键点数量 / 创建时间
+  // 2026-12-12：六个场景板块列表新增「开场白」列，展示 opener（对方会问的内容）；复述总结走 RESOURCES.stories.columns，不受影响。
+  function storyLikeColumns() {
+    return [
+      { label: '标题', render: function (it) { return '<b>' + esc(it.title) + '</b>'; } },
+      {
+        label: '小类目', cls: 'nowrap', render: function (it) {
+          // 求职面试的 it.category 是板块名，小类目只能从 category_id 反查
+          var nm = isSceneJobView()
+            ? (storyCategoryName(it.category_id) || '')
+            : (it.category || storyCategoryName(it.category_id) || '');
+          return nm
+            ? '<span class="tag-badge" style="background:#C3DCF2">' + esc(nm) + '</span>'
+            : '<span class="muted">未归类</span>';
+        }
+      },
+      {
+        label: '开场白', render: function (it) {
+          return it.opener
+            ? '<span class="muted">' + esc(truncate(it.opener, 40)) + '</span>'
+            : '<span class="muted">—</span>';
+        }
+      },
+      {
+        label: isSceneJobView() ? '提示要点数量' : '引导讲述关键点数量', cls: 'nowrap',
+        render: function (it) { return esc(asArray(it.questions || it.tips).length); }
+      },
+      { label: '创建时间', cls: 'nowrap muted', render: function (it) { return esc(fmtTime(it.created_at)); } }
+    ];
+  }
+
   // 需求 1/2：六板块视图配置 = scenes 配置的板块化副本（name/描述/大类锁定）。
   // category 字段 readonly 固定为板块名，保存时随表单提交，板块间数据互不串。
   var _sceneGroupCfg = {};
@@ -1198,15 +2944,16 @@
         return f;
       });
       cfg.fixedCategory = g.category;
+      // 六个场景板块统一口径（2026-12-12）：页内表单/筛选/批量/识别与求职面试一致
+      if (g.key) {
+        cfg.columns = storyLikeColumns();
+        cfg.desc = g.category + '板块：标题 + 场景描述 + ' + openerLabel() + ' + 小类目 + 3 条提示要点 + 参考回应，与求职面试同一套草稿/预览/上架/批量流程。';
+      }
       _sceneGroupCfg[key] = cfg;
       return cfg;
     }
     return RESOURCES[key];
   }
-
-  // 2026-12-10 后台大改：走 adminList 的表启用服务端分页/筛选（scene_categories 等专用小表除外）
-  var PAGEABLE = { stories: 1, topics: 1,
-    scene_job: 1, scene_work: 1, scene_public: 1, scene_daily: 1, scene_biz: 1, scene_conflict: 1 };
 
   async function viewResource(key) {
     var cfg = resourceCfg(key);
@@ -1217,83 +2964,119 @@
       if (SCENE_GROUPS[gi].key === key) group = SCENE_GROUPS[gi];
     }
     if (group) cfg = resourceCfg(key);
-    // 2026-12-10 后台大改 C1/C3：服务端分页（50/页）+ 状态筛选（默认只看启用）+ 标题搜索
-    var st = state.listPage[key];
-    if (!st) st = state.listPage[key] = { page: 1, pageSize: 50, enabled: PAGEABLE[key] ? '1' : '', q: '' };
-    var qs = [];
-    if (group) qs.push('category=' + encodeURIComponent(group.category));
-    if (PAGEABLE[key]) {
-      if (st.enabled) qs.push('enabled=' + encodeURIComponent(st.enabled));
-      if (st.q) qs.push('q=' + encodeURIComponent(st.q));
-      qs.push('page=' + st.page);
-      qs.push('page_size=' + st.pageSize);
-    }
-    var data = await api(cfg.api + (qs.length ? '?' + qs.join('&') : ''));
+    // 复述总结 / 求职面试：先拉取各自小类目，表单下拉才能一次渲染到位（随机话题不设小类目）
+    if (key === 'stories' || isSceneBoardKey(key)) await ensureStoryCategories();
+    var data = await api(group ? cfg.api + '?category=' + encodeURIComponent(group.category) : cfg.api);
     var items = [];
     if (data) {
       if (Array.isArray(data.items)) items = data.items;
       else if (Array.isArray(data[cfg.listKey])) items = data[cfg.listKey];
     }
-    var total = data && Number(data.total) ? Number(data.total) : items.length;
     items = items.map(normalizeItem);
     if (group) {
       // 双保险：后端已过滤，前端再按 category 兜底一次，防串板块
       items = items.filter(function (it) { return (it.category || '') === group.category; });
+    }
+    // 今日推荐 / 复述总结 / 求职面试 / 随机话题：把本地草稿合并到列表顶部显示（草稿带 _isDraft 标记，未真正上架）
+    if (key === 'daily_pool' || key === 'stories' || isSceneBoardKey(key) || key === 'topics') {
+      var drafts = loadQuickDrafts(key);
+      var draftItems = drafts.map(function (d) {
+        return {
+          id: d.id, title: d.title,
+          tags: (d.tags || []).map(function (t) { return t.name; }).join(','),
+          body: d.body || '', hint: d.hint || '', questions: d.questions || [],
+          draft_data: d, enabled: 0, _isDraft: true, created_at: d.created_at
+        };
+      });
+      items = draftItems.concat(items);
     }
     state.lists[key] = items;
 
     var enabledCount = items.filter(enabledOf).length;
     var head = '<th style="width:52px">ID</th>' +
       cfg.columns.map(function (c) { return '<th' + (c.cls === 'nowrap' ? ' class="nowrap"' : '') + '>' + esc(c.label) + '</th>'; }).join('') +
-      '<th style="width:96px">状态</th><th style="width:200px">操作</th>';
+      '<th style="width:110px" class="nowrap">状态</th><th style="width:210px" class="actions">操作</th>';
 
-    // 2026-12-10 B1：九大板块（topics/stories/scenes 系）提供「批量上传」，独立题库按本库规则批量入题
-    var bulkBtn = BULK_TABLE[key]
-      ? '<button class="btn" data-action="bulk-import" data-key="' + esc(key) + '">⇪ 批量上传</button>'
-      : '';
-
+    var quickView = key === 'daily_pool' || key === 'stories' || isSceneBoardKey(key) || key === 'topics';
     var html = '<div class="fade-in">' +
-      '<div class="page-head"><div><h1>' + esc(cfg.name) + '管理</h1><p>' + esc(cfg.desc) + '</p></div>' +
+      '<div class="page-head"><div><h1>' + esc(cfg.name) + '管理</h1>' +
+      (quickView ? '' : '<p>' + esc(cfg.desc) + '</p>') + '</div>' +
       '<span class="spacer"></span>' +
-      bulkBtn +
-      '<button class="btn" data-action="check-dups" data-key="' + esc(key) + '">🔍 一键检测重复</button>' +
-      '<button class="btn" data-action="reload-view">刷新</button>' +
-      '<button class="btn primary" data-action="new-item" data-key="' + esc(key) + '">＋ 新建' + esc(cfg.name) + '</button></div>';
+      (quickView
+        ? ''
+        : '<button class="btn" data-action="reload-view">刷新</button>' +
+          '<button class="btn primary" data-action="new-item" data-key="' + esc(key) + '">＋ 新建' + esc(cfg.name) + '</button>') +
+      '</div>';
 
-    // 筛选行：状态（启用/下架/全部）+ 服务端搜索
-    if (PAGEABLE[key]) {
-      html += '<div class="list-filter card" style="padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
-        '<label class="muted" style="font-size:12px">状态</label>' +
-        '<select class="select" id="listEnabled" style="width:auto">' +
-        '<option value="1"' + (st.enabled === '1' ? ' selected' : '') + '>启用中</option>' +
-        '<option value="0"' + (st.enabled === '0' ? ' selected' : '') + '>已下架</option>' +
-        '<option value=""' + (st.enabled === '' ? ' selected' : '') + '>全部</option>' +
-        '</select>' +
-        '<span class="spacer"></span>' +
-        '<div class="search"><input class="input" id="listSearch" placeholder="按标题搜索，回车或停顿后生效" autocomplete="off" value="' + esc(st.q) + '"></div>' +
+    // 今日推荐 / 复述总结：页内嵌「新增题目」表单，字段按板块区分（复述总结无标签，含正文 + 3行引导讲述关键点）
+    if (quickView) html += quickFormCardHTML(key);
+
+    // 今日推荐 / 复述总结 / 随机话题：顶部「全部 / 已入池(已上架) / 草稿」做成筛选按钮，
+    // 复述总结再加小类目按钮（随机话题已去掉小类目）
+    var listFilterBar = '';
+    if (key === 'daily_pool' || key === 'stories' || isSceneBoardKey(key) || key === 'topics') {
+      var pubCount = items.filter(function (x) { return !x._isDraft; }).length;
+      var draftCount = items.filter(function (x) { return !!x._isDraft; }).length;
+      var isStory = key === 'stories' || isSceneBoardKey(key);
+      var isTopic = key === 'topics';
+      // 随机话题已去掉小类目：只有复述总结 / 求职面试才出小类目按钮
+      var hasCat = isStory;
+      var catBtns = '';
+      if (hasCat) {
+        var catSrc = storyCategories;
+        var catOrder = [];
+        (catSrc || []).forEach(function (c) {
+          if (c.name && catOrder.indexOf(c.name) < 0) catOrder.push(c.name);
+        });
+        items.forEach(function (x) {
+          var nm = storyCatLabelOf(x);
+          if (nm && catOrder.indexOf(nm) < 0) catOrder.push(nm);
+        });
+        catBtns = '<span class="fdivider"></span>' + catOrder.map(function (nm) {
+          return '<button class="fbtn" type="button" data-action="list-filter" data-kind="cat" data-value="' + esc(nm) + '">' +
+            esc(nm) + ' <b data-cat-count="' + esc(nm) + '">0</b></button>';
+        }).join('');
+      }
+      var statusBtns =
+        '<button class="fbtn" type="button" data-action="list-filter" data-kind="status" data-value="pub">' +
+          (isStory || isTopic ? '已上架' : '已入池') + ' <b>' + esc(pubCount) + '</b></button>' +
+        '<button class="fbtn" type="button" data-action="list-filter" data-kind="status" data-value="draft">草稿 <b>' + esc(draftCount) + '</b></button>';
+      listFilterBar = '<div class="filter-bar">' +
+        '<button class="fbtn on" type="button" data-action="list-filter" data-kind="status" data-value="all">' +
+          (hasCat || isTopic ? '全部题目' : '全部') + ' <b>' + esc(items.length) + '</b></button>' +
+        // 小类目紧随「全部题目」，已上架/草稿排在最后；今日推荐只有三个按钮
+        (hasCat
+          ? catBtns + '<span class="fdivider"></span>' + statusBtns
+          : '<span class="fdivider"></span>' + statusBtns) +
         '</div>';
     }
 
     html += '<div class="card"><div class="card-head">' +
-      '<h3>共 ' + esc(total) + ' 条' + (PAGEABLE[key] ? ' · 本页 ' + items.length + ' 条 · 启用 ' + esc(enabledCount) : ' · 启用 ' + esc(enabledCount)) + '</h3>' +
+      (listFilterBar
+        ? listFilterBar
+        : '<h3>' + (key === 'daily_pool'
+          ? '已入池 ' + esc(items.filter(function (x) { return !x._isDraft; }).length) + ' 条 · 草稿 ' + esc(items.filter(function (x) { return !!x._isDraft; }).length) + ' 条'
+          : '共 ' + esc(items.length) + ' 条 · 启用 ' + esc(enabledCount) + ' 条') + '</h3>') +
       '<span class="spacer"></span>' +
-      (!PAGEABLE[key] ? '<div class="search"><input class="input" id="listSearch" placeholder="本页过滤" autocomplete="off"></div>' : '') +
+      // 一键检测重复标题（2026-12-12）：所有题库板块通用，含上架+草稿
+      '<button class="btn sm" type="button" data-action="detect-dups" title="检测本板块标题重复">' +
+        '🔍 一键检测重复</button>' +
+      '<div class="search"><input class="input" id="listSearch" placeholder="' +
+        (key === 'topics' ? '搜索标题 / 标签' : '搜索标题 / 正文') + '" autocomplete="off"></div>' +
       '</div>';
 
     if (!items.length) {
-      html += '<div class="empty"><b>' + (st.q || st.enabled === '0' ? '没有匹配的内容' : '还没有内容') + '</b>' +
-        (st.q || st.enabled === '0' ? '试试切换状态筛选或清空搜索词。' : '点击右上角「新建' + esc(cfg.name) + '」或「批量上传」添加。') + '</div>';
+      html += '<div class="empty"><b>还没有内容</b>' +
+        (key === 'daily_pool' ? '在上方「新增题目」填写标题和标签，保存草稿后上架。'
+          : key === 'stories' ? '在上方「新增题目」填写标题、正文、小类目和引导讲述关键点，保存草稿后上架。'
+          : isSceneBoardKey(key) ? '在上方「新增题目」填写标题、场景描述、' + openerLabel() + '、小类目和提示要点，保存草稿后上架。'
+          : key === 'topics' ? '在上方「新增题目」填写标题和标签，保存草稿后上架。'
+          : '点击右上角「新建' + esc(cfg.name) + '」添加第一条。') +
+        '</div>';
     } else {
       html += '<div class="table-wrap"><table class="data"><thead><tr>' + head + '</tr></thead>' +
-        '<tbody id="resourceBody">' + resourceRows(key, items) + '</tbody></table></div>';
-    }
-    if (PAGEABLE[key] && total > st.pageSize) {
-      var pages = Math.ceil(total / st.pageSize);
-      html += '<div class="pager" style="display:flex;gap:8px;align-items:center;padding:10px 14px;border-top:1px solid var(--border)">' +
-        '<button class="btn sm" data-page="prev"' + (st.page <= 1 ? ' disabled' : '') + '>‹ 上一页</button>' +
-        '<span class="muted" style="font-size:12.5px">第 ' + esc(st.page) + ' / ' + esc(pages) + ' 页</span>' +
-        '<button class="btn sm" data-page="next"' + (st.page >= pages ? ' disabled' : '') + '>下一页 ›</button>' +
-        '</div>';
+        '<tbody id="resourceBody">' + resourceRows(key, items) + '</tbody></table></div>' +
+        '<div class="filter-empty" id="filterEmpty" hidden>当前筛选下没有题目，点「<b>全部题目</b>」看全部。</div>';
     }
     html += '</div>';
 
@@ -1306,37 +3089,7 @@
     var id = 'f_' + field.name;
     var required = field.required ? ' <span style="color:var(--danger)">*</span>' : '';
     var input = '';
-    if (field.type === 'select-id') {
-      // 2026-12-10 C1：小类目从手填数字 ID 改为下拉（选项=categories，module 匹配）
-      var opts = field.catOptions || [];
-      if (!opts.length) {
-        // categories 预取失败兜底：回退数字输入
-        input = '<input class="input" type="number" id="' + id + '" name="' + esc(field.name) + '" value="' + esc(value === null || value === undefined ? '' : value) + '" step="1">' +
-          '<div class="hint">类目列表加载失败，临时回退数字 ID（刷新页面可恢复下拉）</div>';
-      } else {
-        input = '<select class="select" id="' + id + '" name="' + esc(field.name) + '">' +
-          (field.allowEmpty !== false ? '<option value="0">— 不指定 —</option>' : '') +
-          opts.map(function (o) {
-            return '<option value="' + esc(o.id) + '"' + (String(value) === String(o.id) ? ' selected' : '') + '>' + esc(o.label) + '</option>';
-          }).join('') + '</select>';
-      }
-    } else if (field.type === 'lines') {
-      // 2026-12-10 C4：场景提示要点每行一条（存 JSON 数组，免手写 JSON）
-      var linesVal = value;
-      if (Array.isArray(linesVal)) linesVal = linesVal.join('\n');
-      else if (typeof linesVal === 'string' && linesVal.trim() && linesVal.trim().startsWith('[')) {
-        try { linesVal = JSON.parse(linesVal).join('\n'); } catch (e2) { /* 保留原文 */ }
-      }
-      input = '<textarea class="textarea" id="' + id + '" name="' + esc(field.name) + '" rows="' + (field.rows || 5) + '" placeholder="' + esc(field.placeholder || '每行一条') + '">' + esc(linesVal === null || linesVal === undefined ? '' : linesVal) + '</textarea>';
-    } else if (field.type === 'picker') {
-      // 2026-12-10 B3：今日推荐入池——搜标题点选，不再手填题目 ID
-      var pv = field.pickerValue || {};
-      input = '<input class="input" type="hidden" id="' + id + '" name="' + esc(field.name) + '" value="' + esc(pv.id === undefined || pv.id === null ? '' : pv.id) + '">' +
-        '<div class="picker" id="' + id + '_picker">' +
-        '<input class="input" type="text" id="' + id + '_q" placeholder="输入标题关键词搜索" autocomplete="off" value="' + esc(pv.title || '') + '">' +
-        '<div class="picker-list" id="' + id + '_list" hidden></div>' +
-        '<div class="hint">按标题搜索三库题目，点选后自动填入；也可先在上方切换内容库缩小范围。</div></div>';
-    } else if (field.type === 'textarea' || field.type === 'json') {
+    if (field.type === 'textarea' || field.type === 'json') {
       input = '<textarea class="textarea' + (field.type === 'json' ? ' mono' : '') + '" id="' + id + '" name="' + esc(field.name) + '" rows="' + (field.rows || 3) + '" placeholder="' + esc(field.placeholder || '') + '">' +
         esc(value === null || value === undefined ? '' : value) + '</textarea>';
     } else if (field.type === 'select') {
@@ -1357,336 +3110,20 @@
       input + (field.hint ? '<div class="hint">' + esc(field.hint) + '</div>' : '') + '</label>';
   }
 
-  // ---------------- 2026-12-10 后台大改 B1：每栏独立批量上传（九大板块，各库规则不同） ----------------
-  var BULK_TABLE = { topics: 'topics', stories: 'stories',
-    scene_job: 'scenes', scene_work: 'scenes', scene_public: 'scenes',
-    scene_daily: 'scenes', scene_biz: 'scenes', scene_conflict: 'scenes' };
-  var BULK_RULES = {
-    topics: { name: '随机话题', line: '标题 | 标签1,标签2 | 正文（| 方向提示）', cols: ['title', 'tags', 'body', 'hint'], needCat: 'topic', catLabel: '小类目' },
-    scenes: { name: '场景', line: '标题 | 场景描述 | 开场白', cols: ['title', 'description', 'opener'], needCat: 'scene', catLabel: '所属板块小类目' },
-    stories: { name: '复述总结', block: '每题之间空一行；第一行 = 标题，其余行 = 正文', needCat: 'story', catLabel: '小类目' }
-  };
-
-  // ===== 粘贴文本严格格式校验（按板块白名单，防止跨板块字段错配）=====
-  // 从文本中提取形如「标题：」「正文：」「标签：」的字段标签并归一化；
-  // 与当前板块 BULK_RULES 允许的字段比对，出现外来字段即拒绝解析。
-  var FIELD_ALIASES = {
-    '标题': 'title', '题目标题': 'title',
-    '标签': 'tags', '标签1': 'tags',
-    '正文': 'body', '内容': 'body',
-    '方向提示': 'hint', '提示': 'hint',
-    '场景描述': 'description',
-    '开场白': 'opener', '面试官问': 'opener', '对方问': 'opener'
-  };
-  var FIELD_LABELS = {
-    title: '标题', tags: '标签', body: '正文', hint: '方向提示',
-    description: '场景描述', opener: '开场白'
-  };
-  function detectForeignFields(text, table) {
-    var rule = BULK_RULES[table];
-    if (!rule) return [];
-    var allowed = {};
-    rule.cols.forEach(function (c) { allowed[c] = true; });
-    var labels = {}, seen = {};
-    var re = /^\s*([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9 ]{0,11})\s*[:：]/;
-    String(text || '').split(/\n/).forEach(function (line) {
-      line.split(/[|｜]/).forEach(function (seg) {
-        var m = String(seg).match(re);
-        if (!m) return;
-        var raw = m[1].replace(/\s+/g, '').replace(/[1-9１-９]$/, '');
-        var field = FIELD_ALIASES[raw];
-        if (!field) return;             // 未知标签交给原解析器，不误伤
-        if (allowed[field]) return;     // 合法字段
-        if (!seen[raw]) { seen[raw] = true; labels[raw] = FIELD_LABELS[field]; }
-      });
-    });
-    return Object.keys(labels).map(function (raw) {
-      return { label: raw, standard: labels[raw] };
-    });
-  }
-  function formatErrorHTML(foreign, table) {
-    var rule = BULK_RULES[table];
-    var want = rule.cols.map(function (c) { return FIELD_LABELS[c] || c; }).join(' / ');
-    var sample = (rule.line || rule.block || ('标题 | ' + rule.cols.slice(1).join(' | ')));
-    return '<div class="format-err-box">' +
-      '<b>⚠ 格式不符，已拒绝识别</b>' +
-      '<div class="fe-line">检测到字段 <span class="bad-miss">' +
-      esc(foreign.map(function (f) { return f.label; }).join('、')) + '</span>，' +
-      '不属于当前「' + esc(rule.name) + '」，识别会造成字段错配或内容丢失。</div>' +
-      '<div class="fe-line">本板块正确格式：<b>' + esc(want) + '</b></div>' +
-      '<div class="fe-sample">正确示例：\n' + esc(sample) + '</div>' +
-      '<div class="fe-line muted">如需识别其他板块的题目，请先切换到对应板块。原文已保留在下方输入框，改好后重新点「解析预览」。</div>' +
-      '</div>';
-  }
-
-  function bulkParsePaste(table, text) {
-    var rows = [];
-    if (table === 'stories') {
-      // 复述总结：空行分块，首行标题，其余行正文
-      var blocks = String(text || '').replace(/\r\n/g, '\n').split(/\n\s*\n/);
-      blocks.forEach(function (b) {
-        var lines = b.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; });
-        if (!lines.length) return;
-        var row = { title: lines[0] };
-        if (lines.length > 1) row.content = JSON.stringify(lines.slice(1)); // 每行一段
-        rows.push(row);
-      });
-      return rows;
-    }
-    var rule = BULK_RULES[table];
-    var lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
-    lines.forEach(function (line) {
-      if (!line.trim()) return;
-      var parts = line.split('|').map(function (p) { return p.trim(); });
-      var row = {};
-      rule.cols.forEach(function (col, i) {
-        var v = parts[i];
-        if (v === undefined) return;
-        if (i >= rule.cols.length - 1 && parts.length > rule.cols.length) {
-          // 容错：多于模板列数 → 多余列并入末列
-          v = parts.slice(i).join(' | ');
-        }
-        if (v) row[col] = v;
-      });
-      if (row.title) rows.push(row);
-    });
-    return rows;
-  }
-
-  function bulkCatOptions(module, fixedGroup) {
-    // 类目下拉：模块内一级；scenes 且在六板块视图时只列该板块大类及其二级
-    return state.categories.filter(function (c) {
-      if (c.module !== module) return false;
-      if (module === 'scene' && fixedGroup) {
-        var groupCat = state.categories.filter(function (x) { return x.module === 'scene' && !x.parent_id && x.name === fixedGroup; })[0];
-        if (!groupCat) return c.parent_id === 0;
-        return c.id === groupCat.id || c.parent_id === groupCat.id;
-      }
-      return true;
-    }).map(function (c) {
-      var label = c.name + ' (#' + c.id + ')';
-      if (c.parent_id) {
-        var p = state.categories.filter(function (x) { return x.id === c.parent_id; })[0];
-        label = (p ? p.name + '·' : '') + c.name + ' (#' + c.id + ')';
-      }
-      return { id: c.id, label: label };
-    });
-  }
-
-  function openBulkImport(key) {
-    var table = BULK_TABLE[key];
-    var rule = BULK_RULES[table];
-    if (!rule) return;
-    var group = null;
-    for (var gi = 0; gi < SCENE_GROUPS.length; gi++) {
-      if (SCENE_GROUPS[gi].key === key) group = SCENE_GROUPS[gi];
-    }
-    var fixedGroup = group ? group.category : '';
-    var catOpts = bulkCatOptions(rule.needCat, fixedGroup);
-    state.bulkRows = null;
-    var root = $('#modalRoot');
-    root.innerHTML = '<div class="overlay" data-overlay>' +
-      '<div class="modal" role="dialog" aria-modal="true" style="max-width:860px">' +
-      '<div class="modal-head"><h3>批量上传 · ' + esc(rule.name) + (fixedGroup ? '（' + esc(fixedGroup) + '）' : '') + '</h3><span class="spacer"></span>' +
-      '<button class="close" type="button" data-action="close-modal" aria-label="关闭">×</button></div>' +
-      '<div class="modal-body">' +
-      '<div class="form-error" id="bulkError" hidden></div>' +
-      (fixedGroup ? '<p class="hint" style="margin:0 0 8px">本板块独立题库：上传的题目只会进入「' + esc(fixedGroup) + '」，小类目需属于本板块。</p>' : '') +
-      '<div class="field full"><span>' + esc(rule.catLabel) + ' <span style="color:var(--danger)">*</span></span>' +
-      '<select class="select" id="bulkCat"><option value="">— 请选择 —</option>' +
-      catOpts.map(function (o) { return '<option value="' + esc(o.id) + '">' + esc(o.label) + '</option>'; }).join('') +
-      '</select><div class="hint">本批题目统一归属；Excel 里如有「' + esc(rule.catLabel) + '」列且名称能对上，则以行内为准。</div></div>' +
-      '<div style="display:flex;gap:8px;margin:10px 0">' +
-      '<button class="btn sm' + '" type="button" id="bulkModePaste">粘贴文本</button>' +
-      '<button class="btn sm ghost" type="button" id="bulkModeFile">Excel 文件</button>' +
-      '</div>' +
-      '<div id="bulkPasteWrap">' +
-      '<div class="hint" style="margin:0 0 6px">每行一题，竖线分隔：' + esc(rule.line || rule.block) + '</div>' +
-      '<textarea class="textarea mono" id="bulkPaste" rows="8" placeholder="' + esc((rule.line || rule.block)) + '"></textarea>' +
-      '<button class="btn" type="button" id="bulkParseBtn" style="margin-top:8px">解析预览</button>' +
-      '</div>' +
-      '<div id="bulkFileWrap" hidden>' +
-      '<div class="hint" style="margin:0 0 6px">第一行=列头（标题 / 正文 / 标签 / 提示 / 开场白 / 要点 / 级别 / 朗读秒数 / 追问 / 参考答案 / ' + esc(rule.catLabel) + '），只读第一页。</div>' +
-      '<input class="input" type="file" id="bulkFile" accept=".xlsx,.xls">' +
-      '<button class="btn" type="button" id="bulkUploadBtn" style="margin-top:8px">上传并预览</button>' +
-      '</div>' +
-      '<div id="bulkPreview" style="margin-top:12px"></div>' +
-      '</div>' +
-      '<div class="modal-foot">' +
-      '<button class="btn ghost" type="button" data-action="close-modal">取消</button>' +
-      '<button class="btn primary" type="button" id="bulkSubmitBtn" disabled>导入所选</button>' +
-      '</div></div></div>';
-
-    var modeBtnP = $('#bulkModePaste');
-    var modeBtnF = $('#bulkModeFile');
-    function setMode(mode) {
-      $('#bulkPasteWrap').hidden = mode !== 'paste';
-      $('#bulkFileWrap').hidden = mode !== 'file';
-      modeBtnP.className = 'btn sm' + (mode === 'paste' ? '' : ' ghost');
-      modeBtnF.className = 'btn sm' + (mode === 'file' ? '' : ' ghost');
-    }
-    modeBtnP.addEventListener('click', function () { setMode('paste'); });
-    modeBtnF.addEventListener('click', function () { setMode('file'); });
-
-    function fail(msg) {
-      var e = $('#bulkError');
-      e.hidden = false;
-      e.textContent = msg;
-    }
-
-    function renderPreview(rows) {
-      state.bulkRows = rows;
-      var wrap = $('#bulkPreview');
-      if (!rows.length) {
-        wrap.innerHTML = '<p class="muted">没有解析出题目（检查分隔符 / 空行）。</p>';
-        $('#bulkSubmitBtn').disabled = true;
-        return;
-      }
-      var trs = rows.map(function (r, i) {
-        var extra = rule.cols.slice(1).map(function (c) {
-          var v = r[c];
-          if (table === 'scenes' && c === 'description') v = r.description;
-          if (table === 'stories' && c === 'content' && Array.isArray(r.content)) v = r.content.join(' / ');
-          return '<td class="muted">' + esc(truncate(String(v === undefined || v === null ? '' : v), 30) || '—') + '</td>';
-        }).join('');
-        return '<tr data-bulk-i="' + i + '">' +
-          '<td><input type="checkbox" class="bulk-check" checked data-i="' + i + '"></td>' +
-          '<td><b>' + esc(truncate(r.title, 34)) + '</b></td>' + extra +
-          (r.category_text ? '<td class="muted">' + esc(r.category_text) + '</td>' : '') +
-          '<td><button class="btn sm ghost" type="button" data-bulk-del="' + i + '">删</button></td></tr>';
-      }).join('');
-      wrap.innerHTML = '<div class="card-head"><h3>解析出 ' + esc(rows.length) + ' 题（勾选要导入的）</h3></div>' +
-        '<div class="table-wrap" style="max-height:260px;overflow:auto"><table class="data"><thead><tr><th style="width:40px"></th><th>标题</th>' +
-        rule.cols.slice(1).map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') +
-        (rows.some(function (r) { return r.category_text; }) ? '<th>行内类目</th>' : '') +
-        '<th></th></tr></thead><tbody>' + trs + '</tbody></table></div>';
-      $('#bulkSubmitBtn').disabled = false;
-      wrap.querySelectorAll('button[data-bulk-del]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          rows.splice(Number(btn.getAttribute('data-bulk-del')), 1);
-          renderPreview(rows);
-        });
-      });
-    }
-
-    $('#bulkParseBtn').addEventListener('click', function () {
-      var text = $('#bulkPaste').value;
-      var foreign = detectForeignFields(text, table);
-      var oldErr = document.getElementById('bulkFormatErr');
-      if (oldErr) oldErr.remove();
-      if (foreign.length) {
-        var box = document.createElement('div');
-        box.id = 'bulkFormatErr';
-        box.innerHTML = formatErrorHTML(foreign, table);
-        var body = $('#bulkPasteWrap');
-        body.insertBefore(box, body.firstChild);
-        return;
-      }
-      try {
-        renderPreview(bulkParsePaste(table, text));
-      } catch (err) {
-        fail('解析失败：' + err.message);
-      }
-    });
-    $('#bulkUploadBtn').addEventListener('click', async function () {
-      var f = $('#bulkFile').files[0];
-      if (!f) { fail('请先选择 Excel 文件'); return; }
-      var fd = new FormData();
-      fd.append('file', f);
-      fd.append('table', table);
-      try {
-        var data = await api('/admin/api/import/parse-xlsx', { method: 'POST', body: fd });
-        renderPreview(data.rows || []);
-        showToast('解析出 ' + (data.count || 0) + ' 行');
-      } catch (err) {
-        fail(err.message || '解析失败');
-      }
-    });
-
-    $('#bulkSubmitBtn').addEventListener('click', async function () {
-      var catVal = Number($('#bulkCat').value) || 0;
-      if (!catVal) { fail('请先选择' + rule.catLabel); return; }
-      var rows = (state.bulkRows || []).filter(function (r, i) {
-        var cb = document.querySelector('.bulk-check[data-i="' + i + '"]');
-        return cb && cb.checked;
-      });
-      if (!rows.length) { fail('没有勾选任何题目'); return; }
-      // 行内 category_text 反查成 category_id（前端先查，查不到回退统一值）
-      var module = rule.needCat;
-      rows.forEach(function (r) {
-        if (r.category_text) {
-          var hit = state.categories.filter(function (c) { return c.module === module && c.name === r.category_text; })[0];
-          if (hit) { r.category_id = hit.id; delete r.category_text; }
-        }
-        // scenes 行内要点：若后端已转 tips 则保留；粘贴路径直接透传文本列
-      });
-      var btn = $('#bulkSubmitBtn');
-      btn.disabled = true;
-      btn.textContent = '导入中…';
-      try {
-        var res = await api('/admin/api/import/' + table, { method: 'POST', body: { rows: rows, category_id: catVal } });
-        var skip = (res.skipped || []).length;
-        showToast('导入成功 ' + (res.inserted || 0) + ' 题' + (skip ? '，跳过重复 ' + skip + ' 题' : '') + (skip ? '（' + (res.skipped || []).map(function (x) { return x.title; }).join('、') + '）' : ''));
-        closeModal();
-        reloadView();
-      } catch (err) {
-        fail(err.message || '导入失败');
-        btn.disabled = false;
-        btn.textContent = '导入所选';
-      }
-    });
-  }
-
-  // 2026-12-10 C1：弹窗小类目下拉选项（module 过滤；六板块锁大类）
-  function catOptsFor(module, fixedGroup, subOnly) {
-    return state.categories.filter(function (c) {
-      if (c.module !== module) return false;
-      if (subOnly && !c.parent_id) return false;
-      if (module === 'scene' && fixedGroup) {
-        var g = state.categories.filter(function (x) { return x.module === 'scene' && !x.parent_id && x.name === fixedGroup; })[0];
-        if (!g) return true;
-        return c.id === g.id || c.parent_id === g.id;
-      }
-      return true;
-    }).map(function (c) {
-      var label = c.name + ' (#' + c.id + ')';
-      if (c.parent_id) {
-        var p = state.categories.filter(function (x) { return x.id === c.parent_id; })[0];
-        label = (p ? p.name + '·' : '') + c.name + ' (#' + c.id + ')';
-      }
-      return { id: c.id, label: label };
-    });
-  }
-
   function openResourceForm(key, item) {
     var cfg = resourceCfg(key);
     var isEdit = !!item;
-    var group = null;
-    for (var gi = 0; gi < SCENE_GROUPS.length; gi++) {
-      if (SCENE_GROUPS[gi].key === key) group = SCENE_GROUPS[gi];
-    }
     var fields = cfg.fields.map(function (f) {
       var value = f.default !== undefined ? f.default : '';
       if (item) {
-        if (f.type === 'json' || f.type === 'lines') value = item[f.name];
+        if (f.type === 'json') value = prettyJSON(item[f.name]);
         else if (f.name === 'enabled') value = enabledOf(item) ? 1 : 0;
         else value = item[f.name] === null || item[f.name] === undefined ? '' : item[f.name];
       } else if (cfg.fixedCategory && f.name === 'category') {
         // 需求 2：板块内新建的题目默认归属本板块
         value = cfg.fixedCategory;
       }
-      var html;
-      if (f.type === 'select-id') {
-        // 2026-12-10 C1：小类目下拉——按字段模块过滤 categories（六板块 scenes 只列本板块大类+二级）
-        var mod = f.module || (group ? 'scene' : '');
-        var subOnly = f.name === 'sub_category_id';
-        html = fieldHTML(Object.assign({}, f, { catOptions: catOptsFor(mod, group ? group.category : '', subOnly) }), value);
-      } else if (f.type === 'picker') {
-        var pv = { id: item ? item[f.name] : '', title: item && item.title ? item.title : '' };
-        html = fieldHTML(Object.assign({}, f, { pickerValue: pv }), value);
-      } else {
-        html = fieldHTML(f, value);
-      }
+      var html = fieldHTML(f, value);
       // 需求 2/4：六板块下所属板块锁定（readonly），题目归属固定本板块
       if (cfg.fixedCategory && f.name === 'category') {
         html = html.replace('<input', '<input readonly title="六板块视图下固定为本板块"');
@@ -1704,7 +3141,6 @@
       '<div class="form-grid">' + fields + '</div></div>' +
       '<div class="modal-foot">' +
       '<button class="btn ghost" type="button" data-action="close-modal">取消</button>' +
-      (isEdit ? '' : '<button class="btn" type="submit" data-submit-mode="save-next">保存并新建下一题</button>') +
       '<button class="btn primary" type="submit">' + (isEdit ? '保存修改' : '创建') + '</button>' +
       '</div></form></div></div>';
 
@@ -1713,8 +3149,6 @@
       ev.preventDefault();
       var errBox = $('#formError');
       var submit = form.querySelector('button[type="submit"]');
-      // 2026-12-10 B2：批量录题常用「保存并新建下一题」——保存成功后清空表单继续录，不关弹窗
-      var submitMode = (ev.submitter && ev.submitter.getAttribute('data-submit-mode')) || '';
       function fail(msg) {
         if (errBox) { errBox.hidden = false; errBox.textContent = msg; }
         showToast(msg, true);
@@ -1749,14 +3183,6 @@
         } else {
           await api(cfg.api, { method: 'POST', body: payload });
           showToast('已创建：' + (payload.title || payload.name || cfg.name));
-          if (submitMode === 'save-next') {
-            reloadView();
-            // 清空表单（保留默认值与锁定的板块），焦点回标题，连续录题
-            form.reset();
-            var firstInput = form.querySelector('input[name="title"], input[name="name"]');
-            if (firstInput) firstInput.focus();
-            return;
-          }
         }
         closeModal();
         reloadView();
@@ -1768,65 +3194,107 @@
       }
     });
 
-    // 2026-12-10 B3：今日推荐 picker——按标题搜索点选，替换手填题目 ID
-    var pickerField = cfg.fields.filter(function (f) { return f.type === 'picker'; })[0];
-    if (pickerField) {
-      var MOD_MAP = { topic: 'topic', story: 'story', scene: 'scene' };
-      var qInput = $('#f_' + pickerField.name + '_q');
-      var listBox = $('#f_' + pickerField.name + '_list');
-      var hiddenInput = form.elements[pickerField.name];
-      var modSelect = form.elements['module'];
-      var debounceT = null;
-      async function pickerSearch(q) {
-        var mod = modSelect && MOD_MAP[modSelect.value] ? MOD_MAP[modSelect.value] : '';
-        var d = await api('/admin/api/search?q=' + encodeURIComponent(q) + (mod ? '&module=' + mod : ''));
-        var list = (d && d.items) || [];
-        if (!list.length) {
-          listBox.innerHTML = '<div class="picker-empty muted">没有匹配的题目</div>';
-          listBox.hidden = false;
-          return;
-        }
-        listBox.innerHTML = list.map(function (h) {
-          return '<button type="button" class="picker-item" data-id="' + esc(h.id) + '" data-title="' + esc(h.title) + '">' +
-            '<b>' + esc(truncate(h.title, 30)) + '</b><span class="muted">' + esc(h.category || '—') +
-            (h.enabled ? '' : ' · 已下架') + ' · #' + esc(h.id) + '</span></button>';
-        }).join('');
-        listBox.hidden = false;
-        listBox.querySelectorAll('.picker-item').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            hiddenInput.value = btn.getAttribute('data-id');
-            qInput.value = btn.getAttribute('data-title');
-            listBox.hidden = true;
-          });
-        });
-      }
-      if (qInput && listBox && hiddenInput) {
-        qInput.addEventListener('input', function () {
-          hiddenInput.value = '';
-          clearTimeout(debounceT);
-          var q = qInput.value.trim();
-          if (!q) { listBox.hidden = true; return; }
-          debounceT = setTimeout(function () { pickerSearch(q).catch(function () { listBox.hidden = true; }); }, 300);
-        });
-        qInput.addEventListener('focus', function () {
-          if (qInput.value.trim() && hiddenInput.value === '') listBox.hidden = false;
-        });
-        // 内容库切换后清空已选，避免跨库引用失效
-        if (modSelect) {
-          modSelect.addEventListener('change', function () {
-            hiddenInput.value = '';
-            qInput.value = '';
-            listBox.hidden = true;
-          });
-        }
-        document.addEventListener('click', function pickerDoc(ev) {
-          if (!ev.target.closest || (!ev.target.closest('#f_' + pickerField.name + '_picker'))) listBox.hidden = true;
-        });
-      }
-    }
-    // select-id 的 scenes sub_category_id 在六板块锁定大类时默认为本板块——无需额外逻辑（下拉已过滤）
-
     var first = form.querySelector('input[name="title"], input[name="name"]');
+    if (first) first.focus();
+  }
+
+  // ===== 今日推荐草稿（存 localStorage 数组，保存后在列表显示，可单条上架）=====
+  function loadPoolDrafts() {
+    try {
+      var v = JSON.parse(localStorage.getItem('sk_pool_drafts') || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch (e) { return []; }
+  }
+  function savePoolDrafts(list) {
+    try { localStorage.setItem('sk_pool_drafts', JSON.stringify(list)); } catch (e) {}
+  }
+  function poolDraftId() { return 'draft_' + Date.now() + '_' + Math.floor(Math.random() * 1000); }
+
+  // 今日推荐「编辑」弹窗：用图2样式（题目标题 + 最多3个带颜色标签）替换通用表单
+  function openPoolEditForm(item) {
+    var TAG_COLORS = [
+      { name: '薄荷绿', value: '#BFE3D0' }, { name: '天空蓝', value: '#C3DCF2' },
+      { name: '奶油黄', value: '#F5E3A9' }, { name: '蜜桃粉', value: '#F4CCC2' },
+      { name: '薰衣草紫', value: '#D9CDEC' }, { name: '珊瑚橙', value: '#F4CBA4' }
+    ];
+    var title = item.title || '';
+    // 标签从 topics 列表按 ref_id 取（item.tags 已由后端 daily-pool GET 补齐）
+    var tagText = item.tags || '';
+    var savedColors = [];
+    try { savedColors = JSON.parse(item.note || '[]'); } catch (e) { savedColors = []; }
+    var names = tagText.split(',').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
+
+    var tagRows = '';
+    for (var ti = 0; ti < 3; ti++) {
+      var name = names[ti] || '';
+      var cval = savedColors[ti] && savedColors[ti].color ? savedColors[ti].color : TAG_COLORS[0].value;
+      var opts = TAG_COLORS.map(function (c) {
+        return '<option value="' + c.value + '"' + (c.value === cval ? ' selected' : '') + '>' + c.name + '</option>';
+      }).join('');
+      tagRows += '<div class="qt-tag-row">' +
+        '<input class="input qt-tag-name" placeholder="标签 ' + (ti + 1) + '" value="' + esc(name) + '">' +
+        '<select class="select qt-tag-color">' + opts + '</select>' +
+        '<span class="qt-tag-dot" style="background:' + esc(cval) + '"></span>' +
+        '</div>';
+    }
+
+    var root = $('#modalRoot');
+    root.innerHTML = '<div class="overlay" data-overlay>' +
+      '<div class="modal" role="dialog" aria-modal="true">' +
+      '<div class="modal-head"><h3>编辑今日推荐</h3><span class="spacer"></span>' +
+      '<button class="close" type="button" data-action="close-modal" aria-label="关闭">×</button></div>' +
+      '<form id="poolEditForm">' +
+      '<div class="modal-body"><div class="form-error" id="poolEditError" hidden></div>' +
+      '<label class="field"><span>题目标题<i class="req-star">*</i></span>' +
+      '<input class="input" id="poolEditTitle" placeholder="请输入题目标题" value="' + esc(title) + '"></label>' +
+      '<div class="field"><span>题目标签<i class="req-star">*</i> <em class="qt-hint">(最多 3 个，至少填 1 个)</em></span>' +
+      tagRows + '</div></div>' +
+      '<div class="modal-foot">' +
+      '<button class="btn ghost" type="button" data-action="close-modal">取消</button>' +
+      '<button class="btn primary" type="submit" id="poolEditSave">保存修改</button>' +
+      '</div></form></div></div>';
+
+    var form = $('#poolEditForm');
+    var errBox = $('#poolEditError');
+    form.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var t = ($('#poolEditTitle') || {}).value || '';
+      t = t.trim();
+      var names2 = [];
+      var colors2 = [];
+      document.querySelectorAll('#poolEditForm .qt-tag-name').forEach(function (inp) {
+        var v = (inp.value || '').trim();
+        if (v) names2.push(v);
+      });
+      document.querySelectorAll('#poolEditForm .qt-tag-color').forEach(function (sel) {
+        colors2.push({ color: sel.value });
+      });
+      var poolErr = validateQuickForm('daily_pool', { title: t, tags: names2 });
+      if (poolErr) { errBox.hidden = false; errBox.textContent = poolErr; return; }
+      var save = $('#poolEditSave');
+      save.disabled = true;
+      save.textContent = '保存中…';
+      try {
+        await api('/admin/api/daily-pool/publish', {
+          method: 'PUT',
+          body: {
+            pool_id: item.id, title: t, body: t,
+            tags: names2.join(','), tag_colors: JSON.stringify(colors2)
+          }
+        });
+        showToast('已保存：' + t);
+        closeModal();
+        reloadView();
+      } catch (err) {
+        errBox.hidden = false;
+        errBox.textContent = err.message || '保存失败';
+        showToast(err.message || '保存失败', true);
+      } finally {
+        save.disabled = false;
+        save.textContent = '保存修改';
+      }
+    });
+    var first = $('#poolEditTitle');
     if (first) first.focus();
   }
 
@@ -1853,13 +3321,8 @@
         payload[f.name] = parsed;
         return;
       }
-      if (f.type === 'number' || f.type === 'select-id') {
+      if (f.type === 'number') {
         payload[f.name] = Number(raw) || 0;
-        return;
-      }
-      if (f.type === 'lines') {
-        // 每行一条 → JSON 数组（空 → 空数组）
-        payload[f.name] = raw ? raw.replace(/\r\n/g, '\n').split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; }) : [];
         return;
       }
       payload[f.name] = raw;
@@ -1867,49 +3330,167 @@
     return payload;
   }
 
-  // ===== 一键检测重复标题（只读，不改数据）=====
-  function showDuplicateModal(key) {
+  function closeModal() {
+    var root = $('#modalRoot');
+    if (root) root.innerHTML = '';
+  }
+
+  // 一键检测重复标题（2026-12-12）：扫描当前板块全部题目（含草稿），
+  // 归一化标题后分组，列出出现 2 次及以上的重复组。只读检测，不改数据。
+  function showDuplicateModal() {
+    var key = state.view;
     var items = state.lists[key] || [];
-    var norm = function (t) { return String(t || '').replace(/\u3000/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); };
-    var groups = {}, order = [], checked = 0;
+    var normalize = function (t) {
+      return String(t || '')
+        .replace(/\u3000/g, ' ')                 // 全角空格转半角
+        .replace(/\s+/g, ' ')                    // 连续空白压成一个
+        .trim()
+        .toLowerCase();
+    };
+    var groups = {};
+    var order = [];
+    var checkedCnt = 0;
     items.forEach(function (it) {
-      if (!enabledOf(it)) return;
-      checked++;
-      var n = norm(it.title);
-      if (!n) return;
+      // 2026-12-12u：已下架的正式题目视为已处理，不再计入重复检测。
+      // 这样删除（下架）后重新检测，该题即从重复组消失，界面只显示剩余未处理的重复。
+      if (!it._isDraft && !enabledOf(it)) return;
+      checkedCnt++;
+      var n = normalize(it.title);
+      if (!n) return;                            // 空标题不参与
       if (!groups[n]) { groups[n] = { title: String(it.title || '').trim(), rows: [] }; order.push(n); }
       groups[n].rows.push(it);
     });
     var dups = order.map(function (n) { return groups[n]; }).filter(function (g) { return g.rows.length >= 2; });
+
     var root = $('#modalRoot');
     if (!dups.length) {
       root.innerHTML = '<div class="overlay" data-overlay><div class="modal small" role="dialog">' +
         '<div class="modal-head"><h3>🔍 重复标题检测</h3><span class="spacer"></span>' +
         '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
-        '<div class="modal-body"><p>✅ 未发现重复标题<br><span class="muted" style="font-size:12px">已检测 ' + esc(checked) + ' 条（不含已下架），标题均不重复。</span></p></div>' +
-        '<div class="modal-foot"><button class="btn primary" data-action="close-modal">知道了</button></div></div></div>';
+        '<div class="modal-body"><p class="confirm-text">✅ 未发现重复标题<br>' +
+        '<span class="muted" style="font-size:12px">已检测 ' + esc(checkedCnt) + ' 条题目（含草稿，不含已下架），标题均不重复。</span></p></div>' +
+        '<div class="modal-foot"><button class="btn primary" data-action="close-modal">知道了</button></div>' +
+        '</div></div>';
       return;
     }
-    var total = dups.reduce(function (a, g) { return a + g.rows.length; }, 0);
-    var rows = dups.map(function (g, i) {
-      var lines = g.rows.map(function (r) {
-        return '<tr><td class="mono">' + esc(r.id || '—') + '</td><td>' + esc(truncate(g.title, 46)) + '</td>' +
-          '<td class="nowrap"><span class="pill green">已上架</span></td>' +
-          '<td class="nowrap"><button class="btn sm danger" data-action="dup-delete" data-key="' + esc(key) + '" data-id="' + esc(r.id) + '">下架</button></td></tr>';
+
+    var dupCount = dups.reduce(function (s, g) { return s + g.rows.length; }, 0);
+    var rowsHTML = dups.map(function (g, idx) {
+      var detail = g.rows.map(function (r) {
+        var status = r._isDraft
+          ? '<span class="pill orange">草稿</span>'
+          : (enabledOf(r) ? '<span class="pill green">已上架</span>' : '<span class="pill gray">已下架</span>');
+        var cat = r._isDraft ? '' : storyCatLabelOf(r);
+        // 2026-12-12r：每条重复记录可直接「编辑 / 删除」，所有板块通用
+        var rid = String(r.id || '');
+        return '<tr><td class="mono">' + esc(r.id || '草稿') + '</td>' +
+          '<td>' + esc(truncate(g.title, 46)) + '</td>' +
+          '<td class="nowrap">' + status + '</td>' +
+          '<td class="nowrap">' + (cat ? esc(cat) : '<span class="muted">—</span>') + '</td>' +
+          '<td class="nowrap dup-ops">' +
+          '<button class="btn sm" data-action="dup-edit" data-key="' + esc(key) + '" data-rid="' + esc(rid) + '" data-draft="' + (r._isDraft ? '1' : '0') + '">编辑</button>' +
+          '<button class="btn sm danger" data-action="dup-delete" data-key="' + esc(key) + '" data-rid="' + esc(rid) + '" data-draft="' + (r._isDraft ? '1' : '0') + '">删除</button>' +
+          '</td></tr>';
       }).join('');
-      return '<div class="dup-group"><div class="dup-group-head">#' + (i + 1) + ' 「' + esc(truncate(g.title, 40)) + '」<span class="pill red">' + g.rows.length + ' 条重复</span></div>' +
-        '<table class="data dup-tbl"><thead><tr><th>ID</th><th>标题</th><th>状态</th><th>操作</th></tr></thead><tbody>' + lines + '</tbody></table></div>';
+      return '<div class="dup-group">' +
+        '<div class="dup-group-head">#' + (idx + 1) + ' 「' + esc(truncate(g.title, 40)) + '」' +
+        '<span class="pill red">' + esc(g.rows.length) + ' 条重复</span></div>' +
+        '<table class="data dup-tbl"><thead><tr><th>ID</th><th>标题</th><th>状态</th><th>小类目</th><th>操作</th></tr></thead>' +
+        '<tbody>' + detail + '</tbody></table></div>';
     }).join('');
+
     root.innerHTML = '<div class="overlay" data-overlay><div class="modal recog" role="dialog">' +
       '<div class="modal-head"><h3>🔍 重复标题检测结果</h3><span class="spacer"></span>' +
       '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
-      '<div class="modal-body"><p style="margin:0 0 10px">检测到 <b>' + dups.length + '</b> 组重复，涉及 <b>' + total + '</b> 条。忽略空格与大小写判定；已下架不计入。点「下架」后自动刷新剩余重复。</p>' + rows + '</div>' +
-      '<div class="modal-foot"><button class="btn primary" data-action="close-modal">关闭</button></div></div></div>';
+      '<div class="modal-body">' +
+      '<p class="qt-foot" style="margin:0 0 10px">检测到 <b>' + esc(dups.length) + '</b> 组重复标题，涉及 <b>' + esc(dupCount) + '</b> 条题目。标题忽略空格与大小写差异后判定重复；已下架题目不计入。每条可直接「编辑」或「删除」，删除后界面会自动刷新剩余重复。</p>' +
+      rowsHTML +
+      '</div>' +
+      '<div class="modal-foot"><button class="btn primary" data-action="close-modal">关闭</button></div>' +
+      '</div></div>';
   }
 
-  function closeModal() {
-    var root = $('#modalRoot');
-    if (root) root.innerHTML = '';
+  // ===== 重复检测弹窗：单条「编辑 / 删除」（2026-12-12r，所有板块通用） =====
+  // 从当前板块列表中按 id 定位原始条目（草稿 id 与正式 id 均可）
+  function findDupRow(key, rid, isDraft) {
+    return (state.lists[key] || []).filter(function (it) {
+      return String(it.id) === String(rid) && (!!it._isDraft === !!isDraft);
+    })[0];
+  }
+  // 编辑：关掉检测结果弹窗，草稿回填页内表单；正式条目打开对应的编辑弹窗
+  function dupEditRow(key, rid, isDraft) {
+    var row = findDupRow(key, rid, isDraft);
+    if (!row) { showToast('记录不存在，请刷新', true); return; }
+    closeModal();
+    if (isDraft) {
+      var d = row.draft_data || row;
+      var tInput = $('#qtTitle'); if (tInput) tInput.value = d.title || '';
+      if (isStoryView()) {
+        var bInput = $('#qtBody'); if (bInput) bInput.value = d.body || '';
+        var catSel = $('#qtCategory'); if (catSel && d.category_id) catSel.value = String(d.category_id);
+      }
+      if (isTopicView()) {
+        var hLines = String(d.hint || '').split(/\r?\n/);
+        document.querySelectorAll('.qt-hint-line').forEach(function (inp, i) { inp.value = (hLines[i] || '').trim(); });
+      }
+      var qInputs = document.querySelectorAll('.st-question');
+      (d.questions || []).forEach(function (q, i) { if (qInputs[i]) qInputs[i].value = q || ''; });
+      var oInput = $('#qtOpener'); if (oInput) oInput.value = d.opener || '';
+      var rInput = $('#qtRef'); if (rInput) rInput.value = d.ref_answer || '';
+      var nameEls = document.querySelectorAll('.qt-tag-name');
+      var colorEls = document.querySelectorAll('.qt-tag-color');
+      (d.tags || []).forEach(function (tag, i) {
+        if (nameEls[i]) nameEls[i].value = tag.name || '';
+        if (colorEls[i]) {
+          colorEls[i].value = tag.color || colorEls[i].value;
+          var dot = colorEls[i].parentNode.querySelector('.qt-tag-dot');
+          if (dot) dot.style.background = colorEls[i].value;
+        }
+      });
+      showToast('已填入上方表单，可修改后再保存或上架');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (key === 'daily_pool') openPoolEditForm(row);
+    else if (key === 'stories' || isSceneBoardKey(key)) openStoryEditForm(row);
+    else if (key === 'topics') openTopicEditForm(row);
+    else openResourceForm(key, row);
+  }
+  // 删除：草稿物理移除本地草稿；正式条目走统一下架/移出池；完成后自动重新检测
+  async function dupDeleteRow(key, rid, isDraft) {
+    var row = findDupRow(key, rid, isDraft);
+    if (!row) { showToast('记录不存在，请刷新', true); return; }
+    var label = row.title || row.name || ('#' + rid);
+    var isPool = key === 'daily_pool';
+    var ok = await confirmDialog({
+      title: isDraft ? '删除草稿' : (isPool ? '确认移出题池' : '确认下架'),
+      message: isDraft
+        ? '确定删除草稿《' + label + '》吗？删除后不可恢复。'
+        : (isPool
+          ? '确定把《' + label + '》移出今日推荐题池吗？移出后立即生效，池条目会物理删除。'
+          : '确定下架《' + label + '》吗？记录保留、enabled 置 0，学员端不再展示，可随时重新启用。'),
+      confirmText: isDraft ? '确认删除' : (isPool ? '确认移出' : '确认下架')
+    });
+    if (!ok) { showDuplicateModal(); return; } // 取消：把检测结果弹窗恢复回来
+    try {
+      if (isDraft) {
+        var drafts = loadQuickDrafts(key).filter(function (x) { return String(x.id) !== String(rid); });
+        saveQuickDrafts(key, drafts);
+        var single = loadSingleQuickDraft(key);
+        if (single && String(single.id) === String(rid)) clearSingleQuickDraft(key);
+        showToast('草稿已删除：' + label);
+      } else {
+        var cfg = resourceCfg(key);
+        await api(cfg.api + '/' + encodeURIComponent(rid), { method: 'DELETE' });
+        showToast((isPool ? '已移出：' : '已下架：') + label);
+      }
+      // 2026-12-12u：等列表真正刷新完成后再重新检测，界面只显示剩余重复
+      await reloadView();
+      showDuplicateModal();
+    } catch (err) {
+      showToast('操作失败：' + (err.message || '未知错误'), true);
+      setTimeout(function () { showDuplicateModal(); }, 200);
+    }
   }
 
   function confirmDialog(options) {
@@ -2704,6 +4285,51 @@
     daily_picks: viewPicks
   };
 
+  // 复述总结筛选状态：新开页面 / 切到其他栏目后回来，都回到「全部题目」
+  function listFilterState() {
+    if (!state.listFilter || typeof state.listFilter !== 'object') {
+      state.listFilter = { status: 'all', cat: '' };
+    }
+    return state.listFilter;
+  }
+
+  // 按「状态（全部/已上架/草稿）× 小类目 × 搜索词」过滤列表行，并同步按钮激活态与数量
+  function applyListFilter(container) {
+    if (!container) return;
+    var f = listFilterState();
+    var search = container.querySelector('#listSearch');
+    var q = search ? String(search.value || '').trim().toLowerCase() : '';
+    var rows = container.querySelectorAll('tr[data-row]');
+    var shown = 0;
+    var catCount = {};
+    Array.prototype.forEach.call(rows, function (row) {
+      var st = row.getAttribute('data-status') || 'pub';
+      var cat = row.getAttribute('data-cat') || '';
+      var hay = row.getAttribute('data-filter') || String(row.textContent || '').toLowerCase();
+      var statusOK = f.status === 'all' || st === f.status;
+      if (statusOK && cat) catCount[cat] = (catCount[cat] || 0) + 1;
+      var ok = statusOK && (!f.cat || cat === f.cat) && (!q || hay.indexOf(q) !== -1);
+      row.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    Array.prototype.forEach.call(container.querySelectorAll('[data-action="list-filter"]'), function (b) {
+      var kind = b.getAttribute('data-kind');
+      var val = b.getAttribute('data-value');
+      var on = kind === 'cat'
+        ? (!!f.cat && f.cat === val)
+        : (val === 'all' ? (f.status === 'all' && !f.cat) : f.status === val);
+      if (on) b.classList.add('on'); else b.classList.remove('on');
+    });
+    Array.prototype.forEach.call(container.querySelectorAll('[data-cat-count]'), function (b) {
+      b.textContent = String(catCount[b.getAttribute('data-cat-count')] || 0);
+    });
+    var tableWrap = container.querySelector('.table-wrap');
+    var empty = container.querySelector('#filterEmpty');
+    var filtered = f.status !== 'all' || !!f.cat || !!q;
+    if (empty) empty.hidden = !(filtered && shown === 0);
+    if (tableWrap) tableWrap.style.display = (filtered && shown === 0) ? 'none' : '';
+  }
+
   function filterRows(container, query) {
     var q = (query || '').trim().toLowerCase();
     if (q) {
@@ -2723,46 +4349,14 @@
     if (!content) return;
 
     var search = $('#listSearch', content);
-    if (search && PAGEABLE[key]) {
-      // 2026-12-10 C3：服务端搜索（350ms 防抖），大表不再整页渲染后前端过滤
-      var deb = null;
+    if (search) {
       search.addEventListener('input', function () {
-        clearTimeout(deb);
-        deb = setTimeout(function () {
-          var st = state.listPage[key];
-          if (!st) return;
-          st.q = search.value.trim();
-          st.page = 1;
-          reloadView();
-        }, 350);
+        if (key === 'stories' || isSceneBoardKey(key) || key === 'daily_pool' || key === 'topics') applyListFilter(content);
+        else filterRows(content, search.value);
       });
-    } else if (search) {
-      search.addEventListener('input', function () { filterRows(content, search.value); });
     }
-    if (PAGEABLE[key]) {
-      var enSel = $('#listEnabled', content);
-      if (enSel) {
-        enSel.addEventListener('change', function () {
-          var st = state.listPage[key];
-          if (!st) return;
-          st.enabled = enSel.value;
-          st.page = 1;
-          reloadView();
-        });
-      }
-      var pg = $('.pager', content);
-      if (pg) {
-        pg.addEventListener('click', function (ev) {
-          var btn = ev.target.closest('button[data-page]');
-          if (!btn || btn.disabled) return;
-          var st = state.listPage[key];
-          if (!st) return;
-          if (btn.getAttribute('data-page') === 'prev') st.page = Math.max(1, st.page - 1);
-          else st.page = st.page + 1;
-          reloadView();
-        });
-      }
-    }
+    // 今日推荐 / 复述总结：进页面先按「全部」渲染一次（按钮激活态 + 复述总结各小类目数量）
+    if (key === 'stories' || isSceneBoardKey(key) || key === 'daily_pool' || key === 'topics') applyListFilter(content);
 
     if (key === 'report_settings') {
       wireReportSettings();
@@ -2847,9 +4441,72 @@
     reloadView();
   }
 
+  // ===== 侧栏拖拽排序：document 级委托，菜单重排后无需重新绑定 =====
+  var dragNavKey = '';
+  var navDragEndAt = 0;
+  function clearNavDropMarks() {
+    var side = document.getElementById('sideNav');
+    if (!side) return;
+    Array.prototype.forEach.call(side.querySelectorAll('.nav-item'), function (el) {
+      el.classList.remove('nav-drop-before', 'nav-drop-after');
+    });
+  }
+  document.addEventListener('dragstart', function (ev) {
+    var el = ev.target.closest ? ev.target.closest('.nav-item[data-nav]') : null;
+    if (!el) return;
+    dragNavKey = el.getAttribute('data-nav');
+    el.classList.add('nav-dragging');
+    if (ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = 'move';
+      ev.dataTransfer.setData('text/plain', dragNavKey);
+    }
+  });
+  document.addEventListener('dragover', function (ev) {
+    if (!dragNavKey) return;
+    var side = document.getElementById('sideNav');
+    if (!side || !side.contains(ev.target)) return;
+    var over = ev.target.closest ? ev.target.closest('.nav-item[data-nav]') : null;
+    clearNavDropMarks();
+    if (!over || over.getAttribute('data-nav') === dragNavKey) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+    var r = over.getBoundingClientRect();
+    over.classList.add(ev.clientY < r.top + r.height / 2 ? 'nav-drop-before' : 'nav-drop-after');
+  });
+  document.addEventListener('drop', function (ev) {
+    if (!dragNavKey) return;
+    var side = document.getElementById('sideNav');
+    var dragged = side ? side.querySelector('.nav-item[data-nav="' + dragNavKey + '"]') : null;
+    var over = ev.target.closest ? ev.target.closest('.nav-item[data-nav]') : null;
+    if (side && dragged && over && side.contains(over) && over !== dragged) {
+      ev.preventDefault();
+      var after = over.classList.contains('nav-drop-after');
+      side.insertBefore(dragged, after ? over.nextSibling : over);
+      var order = Array.prototype.map.call(side.querySelectorAll('.nav-item[data-nav]'), function (el) {
+        return el.getAttribute('data-nav');
+      });
+      var map = {};
+      NAV.forEach(function (n) { map[n.key] = n; });
+      NAV = order.map(function (k) { return map[k]; });
+      saveNavOrder();
+      showToast('菜单顺序已调整');
+    }
+    clearNavDropMarks();
+    if (dragged) dragged.classList.remove('nav-dragging');
+    dragNavKey = '';
+    navDragEndAt = Date.now();
+  });
+  document.addEventListener('dragend', function (ev) {
+    if (ev.target && ev.target.classList) ev.target.classList.remove('nav-dragging');
+    clearNavDropMarks();
+    dragNavKey = '';
+    navDragEndAt = Date.now();
+  });
+
   document.addEventListener('click', function (ev) {
     var navEl = ev.target.closest ? ev.target.closest('[data-nav]') : null;
     if (navEl) {
+      if (Date.now() - navDragEndAt < 250) return; // 拖完不当作点击，避免误跳转
       location.hash = '#/' + navEl.getAttribute('data-nav');
       var sideNav = document.getElementById('sideNav');
       if (sideNav) sideNav.classList.remove('open'); // 选页后收起手机抽屉
@@ -2860,6 +4517,8 @@
     if (!el) return;
     var action = el.getAttribute('data-action');
 
+    if (action === 'nav-reset') { resetNavOrder(); return; }
+
     // 手机端导航抽屉（主人需求 2）：窄屏折叠菜单，点按钮开合；选页后自动收起
     if (action === 'toggle-nav') {
       var side = document.getElementById('sideNav');
@@ -2868,6 +4527,35 @@
     }
     if (action === 'reload-view') {
       reloadView();
+      return;
+    }
+    // 一键检测重复标题：所有题库板块通用，只读检测不改数据
+    if (action === 'detect-dups') {
+      showDuplicateModal();
+      return;
+    }
+    // 重复检测结果里单条编辑 / 删除（所有板块通用）
+    if (action === 'dup-edit') {
+      dupEditRow(el.getAttribute('data-key'), el.getAttribute('data-rid'), el.getAttribute('data-draft') === '1');
+      return;
+    }
+    if (action === 'dup-delete') {
+      dupDeleteRow(el.getAttribute('data-key'), el.getAttribute('data-rid'), el.getAttribute('data-draft') === '1');
+      return;
+    }
+    // 复述总结筛选按钮：全部题目 / 小类目 / 已上架 / 草稿（互斥单选，再点一次取消回全部）
+    if (action === 'list-filter') {
+      var fKind = el.getAttribute('data-kind');
+      var fVal = el.getAttribute('data-value') || 'all';
+      var fState = listFilterState();
+      if (fKind === 'cat') {
+        fState.cat = (fState.cat === fVal ? '' : fVal);
+        fState.status = 'all';
+      } else {
+        fState.cat = '';
+        fState.status = fVal;
+      }
+      applyListFilter($('#content'));
       return;
     }
     if (action === 'logout') {
@@ -2887,46 +4575,338 @@
       closeModal();
       return;
     }
+    if (action === 'close-cat-modal') {
+      closeCatModal();
+      return;
+    }
     if (action === 'new-item') {
       openResourceForm(el.getAttribute('data-key'), null);
       return;
     }
-    if (action === 'bulk-import') {
-      openBulkImport(el.getAttribute('data-key'));
+    // ⚡ 自动识别题目：今日推荐=题目+标签；复述总结=标题/正文/引导讲述关键点
+    if (action === 'qt-autotag') {
+      openAutotagInput('');
+      return;
+    }
+    // 返回修改（2026-12-12s）：从识别预览回到输入界面，回填上次粘贴的原文
+    if (action === 'autotag-back') {
+      openAutotagInput(lastAutotagText);
+      return;
+    }
+    // 自动识别：解析文本 → 预览
+    if (action === 'autotag-run') {
+      var txt = ($('#autotagText') || {}).value || '';
+      // 2026-12-12v：先做格式严谨校验——跨板块字段标签直接拒绝，避免字段错配/内容丢失。
+      var foreign = foreignFieldsOfText(txt);
+      if (foreign.length) {
+        openAutotagInput(txt, autotagFormatErrorHTML(foreign));
+        return;
+      }
+      var parsed = isStoryView() ? parseRecognizedStories(txt)
+        : (isTopicView() ? parseRecognizedTopicsFull(txt) : parseRecognizedTopics(txt));
+      if (!parsed.length) { showToast('没识别到有效题目，请检查粘贴内容', true); return; }
+      lastAutotagText = txt; // 保存原文，供「返回修改」回填
+      recognizeMode = true;  // 标记当前预览来自自动识别
+      batchRows = parsed;
+      var root = $('#modalRoot');
+      root.innerHTML = '<div class="overlay" data-overlay><div class="modal recog" role="dialog">' +
+        '<div class="modal-head"><h3>⚡ 自动识别题目 · 预览</h3><span class="spacer"></span>' +
+        '<button class="close" data-action="close-modal" aria-label="关闭">×</button></div>' +
+        '<div class="modal-body"><div id="recognizePreview" class="batch-preview"></div>' +
+        '<p class="qt-foot" style="margin-top:10px">确认后一次性上架到' + (isStoryView() ? storyLibName() : (isTopicView() ? '随机话题库' : '今日推荐池')) + '。</p></div>' +
+        '<div class="modal-foot"><button class="btn" data-action="autotag-back">返回修改</button>' +
+        '<button class="btn primary" data-action="batch-confirm" id="batchConfirmBtn">确认上架</button></div>' +
+        '</div></div>';
+      renderNowPreview();
+      return;
+    }
+    // 预览里：点击标签徽章换色（仅今日推荐）
+    if (action === 'auto-badge-color') {
+      var br = parseInt(el.getAttribute('data-row'), 10);
+      var bc = parseInt(el.getAttribute('data-ci'), 10);
+      var cols = [];
+      try { cols = JSON.parse(batchRows[br].tag_colors || '[]'); } catch (e) {}
+      var cur = (cols[bc] && cols[bc].color) || BATCH_COLORS[bc % BATCH_COLORS.length];
+      var idx = BATCH_COLORS.indexOf(cur);
+      var next = BATCH_COLORS[(idx + 1) % BATCH_COLORS.length];
+      cols[bc] = { color: next };
+      batchRows[br].tag_colors = JSON.stringify(cols);
+      renderNowPreview();
+      return;
+    }
+    // 预览里：移除某道题
+    if (action === 'auto-row-del') {
+      var dr = parseInt(el.getAttribute('data-row'), 10);
+      batchRows.splice(dr, 1);
+      renderNowPreview();
+      return;
+    }
+    // 📥 批量上传 Excel
+    if (action === 'qt-batch') {
+      recognizeMode = false; // Excel 批量上传不走「缺要素拦截」，仅自动识别路径生效
+      if (isStoryView()) openStoryBatchModal();
+      else if (isTopicView()) openTopicBatchModal();
+      else openBatchUploadModal();
+      return;
+    }
+    if (action === 'batch-template') {
+      if (isStoryView()) downloadStoryTemplate();
+      else if (isTopicView()) downloadTopicTemplate();
+      else downloadBatchTemplate();
+      return;
+    }
+    if (action === 'batch-parse') {
+      if (isStoryView()) parseStoryBatchFile();
+      else if (isTopicView()) parseTopicBatchFile();
+      else parseBatchFile();
+      return;
+    }
+    if (action === 'batch-confirm') {
+      if (isStoryView()) confirmStoryBatchPublish();
+      else if (isTopicView()) confirmTopicBatchPublish();
+      else confirmBatchPublish();
+      return;
+    }
+    // 页内嵌「新增题目」表单：草稿 / 预览 / 上架（今日推荐 / 复述总结）
+    if (action === 'qt-save' || action === 'qt-publish' || action === 'qt-preview') {
+      var viewKey = state.view;
+      var draft = collectQuickForm();
+      var storyMode = isStoryLikeKey(viewKey);
+      var topicMode = viewKey === 'topics';
+
+      if (action === 'qt-save') {
+        var reqErrSave = validateQuickForm(viewKey, draft);
+        if (reqErrSave) { showToast(reqErrSave, true); return; }
+        var drafts = loadQuickDrafts(viewKey);
+        var existing = drafts.filter(function (x) { return x.title === draft.title; })[0];
+        var payloadDraft = Object.assign({}, draft, { id: existing ? existing.id : quickDraftId('draft'), created_at: new Date().toISOString() });
+        if (existing) {
+          Object.assign(existing, payloadDraft);
+        } else {
+          drafts.unshift(payloadDraft);
+        }
+        saveQuickDrafts(viewKey, drafts);
+        saveSingleQuickDraft(viewKey, draft);
+        showToast('草稿已保存，已显示在下方列表');
+        reloadView();
+        return;
+      }
+      if (action === 'qt-preview') {
+        var saved = loadSingleQuickDraft(viewKey);
+        if (!saved || !saved.title) { showToast('请先保存草稿', true); return; }
+        renderQuickPreview(saved);
+        return;
+      }
+      var reqErrPub = validateQuickForm(viewKey, draft);
+      if (reqErrPub) { showToast(reqErrPub, true); return; }
+      (async function () {
+        try {
+          var created;
+          if (isSceneJobView()) {
+            created = await api('/admin/api/scenes/publish', {
+              method: 'POST',
+              body: {
+                title: draft.title, description: draft.body, tips: draft.questions,
+                opener: draft.opener || '', ref_answer: draft.ref_answer || '',
+                category_id: draft.category_id, category: draft.category, board: storyBoardName()
+              }
+            });
+          } else if (isStoryView()) {
+            created = await api('/admin/api/stories/publish', {
+              method: 'POST',
+              body: {
+                title: draft.title, content: storyTextToArray(draft.body),
+                questions: draft.questions, category_id: draft.category_id, category: draft.category
+              }
+            });
+          } else if (isTopicView()) {
+            created = await api('/admin/api/topics/publish', {
+              method: 'POST',
+              body: {
+                title: draft.title,
+                hint: draft.hint || '',
+                tags: draft.tags.map(function (t) { return t.name; }).join(','),
+                tag_colors: tagColorJSON(draft.tags)
+              }
+            });
+          } else {
+            if (!draft.tags.length) { showToast('请至少填写一个标签', true); return; }
+            var payload = {
+              title: draft.title, body: draft.title,
+              tags: draft.tags.map(function (t) { return t.name; }).join(','),
+              hint: '', ref_answer: '',
+              tag_colors: JSON.stringify(draft.tags.map(function (t) { return { color: t.color }; }))
+            };
+            // 今日推荐专属接口：建无小类目题目 + 入池一步完成
+            created = await api('/admin/api/daily-pool/publish', { method: 'POST', body: payload });
+          }
+          if (!created || !created.ok) throw new Error('上架未成功');
+          clearSingleQuickDraft(state.view);
+          saveQuickDrafts(state.view, loadQuickDrafts(state.view).filter(function (x) { return x.title !== draft.title; }));
+          showToast('已上架：' + draft.title);
+          reloadView();
+        } catch (err) {
+          showToast('上架失败：' + (err.message || '未知错误'), true);
+        }
+      })();
+      return;
+    }
+    // 草稿：上架 / 编辑（回填表单）/ 删除
+    if (action === 'draft-pub' || action === 'draft-fill' || action === 'draft-del') {
+      var did = el.getAttribute('data-id');
+      var key = state.view;
+      var drafts = loadQuickDrafts(key);
+      var d = drafts.filter(function (x) { return x.id === did; })[0];
+      if (!d) { showToast('草稿不存在，请刷新', true); return; }
+      if (action === 'draft-del') {
+        saveQuickDrafts(key, drafts.filter(function (x) { return x.id !== did; }));
+        showToast('草稿已删除');
+        reloadView();
+        return;
+      }
+      if (action === 'draft-fill') {
+        var tInput = $('#qtTitle');
+        if (tInput) tInput.value = d.title || '';
+        if (isStoryView()) {
+          var bInput = $('#qtBody');
+          if (bInput) bInput.value = d.body || '';
+          var catSel = $('#qtCategory');
+          if (catSel && d.category_id) catSel.value = String(d.category_id);
+        }
+        if (isTopicView()) {
+          var hLines = String(d.hint || '').split(/\r?\n/);
+          document.querySelectorAll('.qt-hint-line').forEach(function (inp, i) {
+            inp.value = (hLines[i] || '').trim();
+          });
+        }
+        if (!isTopicView()) {
+          var qInputs = document.querySelectorAll('.st-question');
+          (d.questions || []).forEach(function (q, i) { if (qInputs[i]) qInputs[i].value = q || ''; });
+          var nameEls = document.querySelectorAll('.qt-tag-name');
+          var colorEls = document.querySelectorAll('.qt-tag-color');
+          (d.tags || []).forEach(function (tag, i) {
+            if (nameEls[i]) nameEls[i].value = tag.name || '';
+            if (colorEls[i]) {
+              colorEls[i].value = tag.color || colorEls[i].value;
+              var dot = colorEls[i].parentNode.querySelector('.qt-tag-dot');
+              if (dot) dot.style.background = colorEls[i].value;
+            }
+          });
+        } else {
+          var tNameEls = document.querySelectorAll('.qt-tag-name');
+          var tColorEls = document.querySelectorAll('.qt-tag-color');
+          (d.tags || []).forEach(function (tag, i) {
+            if (tNameEls[i]) tNameEls[i].value = tag.name || '';
+            if (tColorEls[i]) {
+              tColorEls[i].value = tag.color || tColorEls[i].value;
+              var tdot = tColorEls[i].parentNode.querySelector('.qt-tag-dot');
+              if (tdot) tdot.style.background = tColorEls[i].value;
+            }
+          });
+        }
+        showToast('已填入上方表单，可修改后再上架');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      // draft-pub：草稿真正上架（必填字段统一校验，覆盖历史遗留的不完整草稿）
+      var draftErr = validateQuickForm(key, d);
+      if (draftErr) { showToast('草稿缺少必填项：' + draftErr + '，请点「编辑」补上再上架', true); return; }
+      (async function () {
+        try {
+          var body;
+          var apiPath = '/admin/api/daily-pool/publish';
+          if (isSceneJobView()) {
+            apiPath = '/admin/api/scenes/publish';
+            body = {
+              title: d.title, description: d.body, tips: (d.questions || []).slice(0, 3),
+              opener: d.opener || '', ref_answer: d.ref_answer || '',
+              category_id: Number(d.category_id) || 0, category: d.category || '', board: storyBoardName()
+            };
+          } else if (isStoryView()) {
+            apiPath = '/admin/api/stories/publish';
+            body = {
+              title: d.title, content: storyTextToArray(d.body),
+              questions: (d.questions || []).slice(0, 3),
+              category_id: Number(d.category_id) || 0, category: d.category || ''
+            };
+          } else if (isTopicView()) {
+            apiPath = '/admin/api/topics/publish';
+            body = {
+              title: d.title, body: d.body,
+              tags: (d.tags || []).map(function (t) { return t.name; }).join(','),
+              tag_colors: tagColorJSON(d.tags),
+              category_id: Number(d.category_id) || 0, category: d.category || ''
+            };
+          } else {
+            body = {
+              title: d.title, body: d.title,
+              tags: (d.tags || []).map(function (t) { return t.name; }).join(','),
+              hint: '', ref_answer: '',
+              tag_colors: JSON.stringify((d.tags || []).map(function (t) { return { color: t.color }; }))
+            };
+          }
+          var created = await api(apiPath, { method: 'POST', body: body });
+          if (!created || !created.ok) throw new Error('上架未成功');
+          saveQuickDrafts(state.view, loadQuickDrafts(state.view).filter(function (x) { return x.id !== did; }));
+          showToast('已上架：' + d.title);
+          reloadView();
+        } catch (err) {
+          showToast('上架失败：' + (err.message || '未知错误'), true);
+        }
+      })();
+      return;
+    }
+    // 复述总结 · 小类目管理（新增 / 改名 / 删除）
+    if (action === 'story-cat-quick-add') {
+      openStoryCategoryModal(true);
+      return;
+    }
+    if (action === 'story-cat-manage') {
+      openStoryCategoryModal(false);
+      return;
+    }
+    if (action === 'story-cat-add') {
+      addStoryCategory();
+      return;
+    }
+    if (action === 'story-cat-rename' || action === 'story-cat-del') {
+      (async function () {
+        try {
+          if (action === 'story-cat-rename') {
+            var rid = el.getAttribute('data-id');
+            var row = el.closest ? el.closest('.cat-row') : null;
+            var inp = row ? row.querySelector('.cat-name') : null;
+            var nm = inp ? (inp.value || '').trim() : '';
+            if (!nm) { showToast('名称不能为空', true); return; }
+            await api('/admin/api/categories/' + rid, { method: 'PUT', body: { name: nm } });
+            showToast('已改名，相关题目会自动显示新名称');
+          } else {
+            var did2 = el.getAttribute('data-id');
+            if (!window.confirm('确定删除这个小类目？若还有题目在使用，删除会被拒绝。')) return;
+            await api('/admin/api/categories/' + did2, { method: 'DELETE' });
+            showToast('小类目已删除');
+          }
+          await refreshStoryCategorySelects(0);
+          refreshStoryCategoryModal();
+        } catch (err) {
+          showToast(err.message || '操作失败', true);
+        }
+      })();
+      return;
+    }
+    if (action === 'scene-move') {
+      moveSceneItem(el.getAttribute('data-key'), el.getAttribute('data-id'), Number(el.getAttribute('data-dir')));
       return;
     }
     if (action === 'edit-item') {
       var key = el.getAttribute('data-key');
       var item = findItem(key, el.getAttribute('data-id'));
-      if (item) openResourceForm(key, item);
-      else showToast('记录不存在，请刷新', true);
-      return;
-    }
-    if (action === 'check-dups') {
-      showDuplicateModal(el.getAttribute('data-key'));
-      return;
-    }
-    if (action === 'dup-delete') {
-      var dk = el.getAttribute('data-key'), di = el.getAttribute('data-id');
-      var cfg = resourceCfg(dk);
-      var dupItem = (state.lists[dk] || []).filter(function (x) { return String(x.id) === String(di); })[0] || {};
-      var dupLabel = dupItem.title || ('#' + di);
-      confirmDialog({
-        title: '确认下架',
-        message: '确定要下架《' + dupLabel + '》吗？下架后学员端不再展示，本弹窗将自动刷新剩余重复。',
-        confirmText: '确认下架'
-      }).then(function (ok) {
-        if (!ok) { showDuplicateModal(dk); return; }
-        api(cfg.api + '/' + encodeURIComponent(di), { method: 'DELETE' }).then(function () {
-          showToast('已下架：' + dupLabel);
-          state.lists[dk] = (state.lists[dk] || []).filter(function (x) { return String(x.id) !== String(di); });
-          showDuplicateModal(dk);
-        }).catch(function (err) { showToast(err.message || '下架失败', true); });
-      });
-      return;
-    }
-    if (action === 'move-up' || action === 'move-down') {
-      moveSceneItem(el.getAttribute('data-key'), el.getAttribute('data-id'), action === 'move-up' ? -1 : 1);
+      if (!item) { showToast('记录不存在，请刷新', true); return; }
+      // 今日推荐 / 随机话题：标题 + 彩色标签；复述总结：标题 + 正文 + 3行引导讲述关键点（无标签）
+      if (key === 'daily_pool') openPoolEditForm(item);
+      else if (key === 'stories' || isSceneBoardKey(key)) openStoryEditForm(item);
+      else if (key === 'topics') openTopicEditForm(item);
+      else openResourceForm(key, item);
       return;
     }
     if (action === 'delete-item') {
@@ -3080,6 +5060,11 @@
 
   document.addEventListener('change', function (ev) {
     var input = ev.target;
+    // 今日推荐内嵌表单：标签颜色下拉 → 色点实时变色
+    if (input && input.classList && input.classList.contains('qt-tag-color')) {
+      var dot = input.parentNode.querySelector('.qt-tag-dot');
+      if (dot) dot.style.background = input.value;
+    }
     if (input && input.getAttribute && input.getAttribute('data-action') === 'toggle-enabled') {
       toggleEnabled(input);
     }
@@ -3087,6 +5072,9 @@
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape') return;
+    // 先关最上层的小类目弹窗，再考虑主弹窗
+    var catRoot = document.getElementById('catModalRoot');
+    if (catRoot && catRoot.innerHTML) { closeCatModal(); return; }
     var root = $('#modalRoot');
     if (!root || !root.innerHTML) return;
     if (root.querySelector('[data-confirm]')) return; // 确认框由自身处理
@@ -3095,6 +5083,9 @@
 
   document.addEventListener('click', function (ev) {
     if (!ev.target || !ev.target.hasAttribute || !ev.target.hasAttribute('data-overlay')) return;
+    // 小类目弹窗是独立层，点遮罩只关它，不要连带关掉下层的编辑弹窗
+    var catRoot = document.getElementById('catModalRoot');
+    if (catRoot && catRoot.contains(ev.target)) { closeCatModal(); return; }
     closeModal();
   });
 
@@ -3111,11 +5102,6 @@
   if (state.token) {
     if (location.hash.indexOf('#/') !== 0) location.hash = '#/dashboard';
     else route();
-    // 2026-12-10 C1：预取三库小类目（弹窗下拉数据源），失败静默（弹窗仍可用，只是下拉为空提示）
-    api('/admin/api/categories').then(function (d) {
-      var arr = d && (d.categories || d.items) || [];
-      state.categories = arr;
-    }).catch(function () { /* 下拉为空时后端接口仍可用 */ });
   } else {
     renderLogin();
   }

@@ -1404,7 +1404,7 @@
         '<span class="tiny">约 ' + esc(st.read_seconds || 120) + ' 秒读完</span></div>' +
         '<h2 class="mt6">' + esc(st.title) + '</h2>' +
         '<div class="story-body">' + paras.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + '</div>' +
-        (questions.length ? '<details class="disclosure mt10"><summary>引导问题（' + questions.length + '）</summary><div class="disclosure-body" style="white-space:normal"><ul class="q-list">' +
+        (questions.length ? '<details class="disclosure mt10"><summary>引导讲述关键点（' + questions.length + '）</summary><div class="disclosure-body" style="white-space:normal"><ul class="q-list">' +
           questions.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul></div></details>' : '') +
         '<button class="btn block mt10" data-action="start-story" data-id="' + esc(st.id) + '" data-title="' + esc(st.title) + '">读完了，开始准备</button>' +
         '</div>';

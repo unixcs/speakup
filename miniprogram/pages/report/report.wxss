@@ -7,7 +7,7 @@
   text-align: center;
   font-size: 25rpx;
   line-height: 1.6;
-  color: var(--orange-deep);
+  color: #6E5A38;
 }
 
 /* 总分 */
@@ -30,12 +30,12 @@
   gap: 12rpx;
   font-size: 38rpx;
   font-weight: 800;
-  color: var(--green-text);
+  color: var(--green);
 }
 
 .badge-star {
   font-size: 30rpx;
-  color: var(--green-text);
+  color: var(--green);
 }
 
 .total {
@@ -60,14 +60,14 @@
 .dim-label {
   flex: 0 0 150rpx;
   font-size: 27rpx;
-  color: var(--ink);
+  color: #3B4E45;
 }
 
 .dim-bar {
   flex: 1;
 }
 .dim-bar .bar-fill {
-  background: linear-gradient(90deg, var(--gold-a), var(--gold-b));
+  background: linear-gradient(90deg, #E4A93F, #D98E29);
 }
 
 .dim-score {
@@ -96,7 +96,7 @@
 .block-title {
   font-size: 32rpx;
   font-weight: 800;
-  color: var(--green-text);
+  color: var(--green);
 }
 
 .block-body {
@@ -105,7 +105,7 @@
 
 /* 原话卡 */
 .quote-card {
-  background: var(--mint-2);
+  background: #E4EBDD;
 }
 
 .quote-label {
@@ -118,7 +118,7 @@
   margin-top: 12rpx;
   font-size: 30rpx;
   line-height: 1.7;
-  color: var(--ink);
+  color: #24443A;
 }
 
 /* 回听本次录音（拍板⑥）：免费、本地连播，标题行右侧带本轮时长 */
@@ -155,14 +155,14 @@
   gap: 12rpx;
   font-size: 25rpx;
   font-weight: 700;
-  color: var(--orange-deep);
+  color: #6E5A38;
 }
 
 .next-body {
   margin-top: 12rpx;
   font-size: 27rpx;
   line-height: 1.8;
-  color: var(--orange-deep);
+  color: #5F4E31;
 }
 
 /* 参考答案入口 */
@@ -180,7 +180,7 @@
 .ref-title {
   font-size: 31rpx;
   font-weight: 800;
-  color: var(--green-text);
+  color: var(--green);
 }
 
 .ref-desc {
@@ -191,7 +191,7 @@
 
 .ref-arrow {
   font-size: 34rpx;
-  color: var(--green-line);
+  color: rgba(57, 125, 100, 0.35);
 }
 
 .ref-main {
@@ -240,14 +240,14 @@
 .ref-body {
   margin-top: 18rpx;
   padding-top: 18rpx;
-  border-top: 1rpx dashed var(--green-soft);
+  border-top: 1rpx dashed rgba(57, 125, 100, 0.18);
 }
 
 .ref-note {
   margin-top: 14rpx;
   font-size: 24rpx;
   line-height: 1.6;
-  color: var(--muted);
+  color: rgba(23, 46, 37, 0.55);
 }
 
 .ref-text { flex: 1; }
@@ -306,14 +306,14 @@
   align-items: center;
   justify-content: center;
   padding: 0 64rpx;
-  background: var(--muted);
+  background: rgba(23, 46, 37, 0.45);
 }
 
 .exit-card {
   width: 100%;
   padding: 44rpx 36rpx 36rpx;
   border-radius: var(--radius);
-  background: var(--card);
+  background: #FFFFFF;
 }
 
 .exit-title {
@@ -338,15 +338,14 @@
 
 .exit-keep {
   flex: 1;
-  background: var(--deep-bg);
-  color: var(--on-deep);
-  border: 1px solid var(--deep-border);
+  background: var(--green-deep);
+  color: #FFFFFF;
   font-weight: 600;
 }
 
 .exit-leave {
   flex: 1;
-  background: var(--mint-2);
+  background: #DCE5E1;
   color: var(--green-deep);
   font-weight: 600;
 }

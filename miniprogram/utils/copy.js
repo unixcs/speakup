@@ -67,7 +67,6 @@ const SCENE_COPY = {
     heroTitle: '把工作沟通讲清楚',
     heroSub: '汇报进展、回应追问，表达更有条理',
     guidance: '用一次清楚的回应交代重点、影响和下一步。',
-    // 龙哥 2026-12-11：职场沟通说话人「同事问」→「对方问」（场景不只同事场景）
     speaker: '对方问'
   },
   公开表达: {
@@ -84,7 +83,7 @@ const SCENE_COPY = {
     heroTitle: '自然接话，聊得更顺畅',
     heroSub: '从日常场景开始，练习清楚回应',
     guidance: '自然地回一句就可以继续，录音最长 3 分钟。',
-    speaker: '对方说'
+    speaker: '对方问'
   },
   商务对接: {
     key: 'business',

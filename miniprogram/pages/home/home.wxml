@@ -1,26 +1,18 @@
-<wxs src="./home.wxs" module="deck" />
-<view class="page jy-home {{themeCls}}">
-  <jy-nav title="九言" />
-  <!-- ══════════ 开屏层（2026-12-11 UI 美化 v4 · A）══════════
-       机制：首页内容区之上的 fixed overlay；每天首次打开播一次；
-       点任意处可跳过；不调 hideTabBar（原生导航与胶囊不受影响）；
-       只用 transform/opacity（低端机不掉帧）；onHide/onUnload 清理定时器。 -->
-  <view class="jy-splash {{splashLeaving ? 'jy-splash-leave' : ''}}" wx:if="{{splashShow}}" bindtap="skipSplash" catchtouchmove="noop">
-    <view class="jy-splash-wash"></view>
-    <view class="jy-splash-brand">
-      <text class="jy-splash-name">九言</text>
-      <view class="jy-splash-dot"></view>
-    </view>
-    <view class="jy-splash-ring"></view>
-    <view class="jy-splash-slogan">{{splashSlogan}}</view>
-    <view class="jy-splash-skip" wx:if="{{splashSkipHint}}">点击任意处跳过</view>
+<view class="page">
+  <!-- 顶行：时段问候 + slogan + 打卡（demo app-greeting 三元素 baseline，streak 推右） -->
+  <view class="top-row">
+    <text class="greet">{{greeting}}</text>
+    <text class="slogan">每天开口，越说越清楚</text>
+    <text class="streak">连续打卡 {{streak}} 天</text>
   </view>
 
   <!-- 首次加载：骨架占位，避免白屏 -->
   <block wx:if="{{loading && !hasData}}">
-    <view class="sk sk-hero"></view>
-    <view class="sk sk-tile"></view>
-    <view class="sk sk-tile"></view>
+    <view class="sk sk-banner"></view>
+    <view class="sec-title">选择练习</view>
+    <view class="mod-grid"><view class="sk sk-tile"></view><view class="sk sk-tile"></view></view>
+    <view class="sec-title">场景模拟</view>
+    <view class="cat-grid"><view class="sk sk-tile" wx:for="{{[1, 2, 3, 4, 5, 6]}}" wx:key="*this"></view></view>
   </block>
 
   <!-- 首次加载失败：整页失败态 + 重试 -->
@@ -54,85 +46,57 @@
       <!-- 试用余量轻提示（门禁开 + 未激活 + 还有免费次数）：内容照常放行；审核联动时隐藏 -->
       <view class="trial-tip" wx:if="{{gate.showTrial && !gate.memberUiHidden}}">新用户福利：还剩 {{gate.trialLeft}} 次免费 AI 点评 · <text class="trial-link" bindtap="goActivate">激活会员不限次</text></view>
 
-      <!-- ══════════ 今日推荐大卡 · 堆叠式（2026-12-12 v4.1）══════════
-           对标语落/稳稳的堆叠卡：顶层实卡（当前题）+ 两层半透明幽灵卡做深度。
-           · 拖拽/飞出/回弹全在 WXS 视图层（home.wxs），60fps 不掉帧
-           · 松手达标 → 顶层飞出、幽灵卡浮起补位，服务端 swap 结果填入（写接口契约不变）
-           · 点卡任意处 = 换一道题；按钮区 catchtap 阻断；滑后吞 click
-           · 服务端 pickFromDailyPool 是 ORDER BY RANDOM()（非确定性），下层卡无法
-             预知下一题，故用幽灵卡而非预取内容（客户端不预取是 12-11 审查结论） -->
-      <view class="jy-deck" wx:if="{{dailyTopic}}"
-            bindtouchstart="{{deck.touchstart}}"
-            bindtouchmove="{{deck.touchmove}}"
-            bindtouchend="{{deck.touchend}}"
-            bindtouchcancel="{{deck.touchcancel}}"
-            change:prop="{{deck.prop}}"
-            prop="{{deckBusy}}">
-        <view class="jy-hero jy-hero-ghost jy-deck-l3" aria-hidden="true">
-          <view class="jy-hero-wave"></view>
-          <view class="jy-ghost-lines"><view class="jy-ghost-line jy-ghost-w1"></view><view class="jy-ghost-line jy-ghost-w2"></view></view>
+      <!-- 今日推荐卡（demo sp-rec-banner：题干 + tag + meta + 双按钮 就它了/换一题） -->
+      <view class="daily-card" wx:if="{{dailyTopic}}">
+      <view class="daily-label">今日推荐</view>
+      <view class="daily-title">{{dailyTopic.title}}</view>
+      <view class="daily-tags" wx:if="{{dailyTags.length}}">
+        <text class="daily-tag" wx:for="{{dailyTags}}" wx:key="*this">{{item}}</text>
+      </view>
+      <view class="daily-meta">准备 30 秒 · 表达时长 30–90 秒</view>
+      <view class="daily-actions">
+        <view class="daily-go" catchtap="goDaily">
+          <image class="daily-ico" src="{{icons['mic-solid']}}" mode="aspectFit"/>
+          <text>就它了</text>
         </view>
-        <view class="jy-hero jy-hero-ghost jy-deck-l2" aria-hidden="true">
-          <view class="jy-hero-wave"></view>
-          <view class="jy-ghost-lines"><view class="jy-ghost-line jy-ghost-w1"></view><view class="jy-ghost-line jy-ghost-w2"></view></view>
-        </view>
-        <view class="jy-hero jy-deck-l1 {{swapping ? 'jy-hero-busy' : ''}}"
-              bindtap="swapDaily">
-        <view class="jy-hero-wave"></view>
-        <view class="jy-hero-top">
-          <view class="jy-hero-chip">今日推荐</view>
-          <view class="jy-hero-hint {{swiping ? 'jy-hero-hint-on' : ''}}">{{swiping ? (swipeDir > 0 ? '下一题' : '上一题') : '左右滑动换题'}}</view>
-        </view>
-        <view class="jy-hero-title {{dailyExpanded ? 'jy-hero-title-open' : ''}}">
-          {{dailyTopic.title}}
-        </view>
-        <view class="jy-hero-tags" wx:if="{{dailyTags.length}}">
-          <text class="jy-hero-tag" wx:for="{{dailyTags}}" wx:key="*this">{{item}}</text>
-        </view>
-        <view class="jy-hero-meta">准备 30 秒 · 表达时长 30–90 秒</view>
-        <view class="jy-hero-actions">
-          <view class="jy-hero-go" catchtap="goDaily">
-            <image class="jy-hero-ico" src="{{icons['mic-solid']}}" mode="aspectFit"/>
-            <text>就它了</text>
-          </view>
-          <view class="jy-hero-change" catchtap="swapDaily">
-            <image class="jy-hero-ico" src="{{icons.refresh}}" mode="aspectFit"/>
-            <text>{{swapping ? '换题中…' : '换一道题'}}</text>
-          </view>
-        </view>
-        <view class="jy-hero-expand {{dailyExpanded ? 'jy-hero-expand-on' : ''}}" catchtap="toggleDailyExpand">{{dailyExpanded ? '收起' : '展开全文'}}</view>
+        <view class="daily-change {{swapping ? 'daily-change-busy' : ''}}" catchtap="swapDaily">
+          <image class="daily-ico" src="{{icons.refresh}}" mode="aspectFit"/>
+          <text>{{swapping ? '换题中…' : '换一道题'}}</text>
         </view>
       </view>
-      <view class="card empty empty-sm daily-empty" wx:else>
-        <view>今日推荐还没准备好</view>
-        <button class="btn btn-ghost btn-sm mt16 daily-retry" bindtap="onRetry">重新加载</button>
-      </view>
+    </view>
+    <view class="card empty empty-sm daily-empty" wx:else>
+      <view>今日推荐还没准备好</view>
+      <button class="btn btn-ghost btn-sm mt16 daily-retry" bindtap="onRetry">重新加载</button>
+    </view>
 
-      <!-- ══════════ 练习入口（2026-12-11 UI 美化 v4 · C）══════════
-           删掉「选择练习 / 场景模拟」两个区块标题：分组靠卡内图标色相 + 间距表达。
-           练习 = 复述（蓝）/ 话题（绿）；场景 = 四卡（琥珀）。功能模块一个不少。 -->
-      <view class="jy-grid jy-grid-mod">
-        <view class="jy-tile jy-tile-{{item.tone}}" wx:for="{{modules}}" wx:key="key" data-key="{{item.key}}" bindtap="goModule">
-          <view class="jy-tile-head">
-            <image class="jy-tile-ico" src="{{item.iconSvg}}" mode="aspectFit"/>
-            <text class="jy-tile-name">{{item.title}}</text>
-            <view class="jy-tile-new" wx:if="{{item.isNew}}">New</view>
-          </view>
-          <view class="jy-tile-desc">{{item.desc}}</view>
+    <!-- 选择练习（demo 两列白卡：icon+标题同行 / 两行痛点文案在下）；批1 正本顺序：左「复述总结」右「随机话题」（顺序由 home.js MODULE_ORDER 统一排） -->
+    <view class="sec-title">选择练习</view>
+    <view class="mod-grid">
+      <view class="mod-card" wx:for="{{modules}}" wx:key="key" data-key="{{item.key}}" bindtap="goModule">
+        <view class="tile-head">
+          <image class="tile-ico" src="{{item.iconSvg}}" mode="aspectFit"/>
+          <text class="tile-name">{{item.title}}</text>
+          <!-- 龙哥需求 11：该模块有注册后上架的新题时亮 New 徽标（点击进入后摘掉） -->
+          <view class="tile-new" wx:if="{{item.isNew}}">New</view>
         </view>
+        <view class="tile-desc">{{item.desc}}</view>
       </view>
+    </view>
 
-      <view class="jy-grid jy-grid-cat">
-        <view class="jy-tile jy-tier-{{item.tier}} jy-tile-sand" wx:for="{{sceneCats}}" wx:key="name" data-cat="{{item.name}}" bindtap="goSceneCat">
-          <view class="jy-tile-head">
-            <image class="jy-tile-ico" src="{{item.iconSvg}}" mode="aspectFit"/>
-            <text class="jy-tile-name">{{item.name}}</text>
-            <view class="jy-tile-new" wx:if="{{item.isNew}}">New</view>
-          </view>
-          <view class="jy-tile-desc">{{item.description}}</view>
+    <!-- 场景模拟（正本顺序：1求职面试 2职场沟通 3公开表达 4日常聊天 5商务对接 6冲突处理；两行痛点文案在库） -->
+    <view class="sec-title">场景模拟</view>
+    <view class="cat-grid" wx:if="{{sceneCats.length}}">
+      <view class="cat-card" wx:for="{{sceneCats}}" wx:key="name" data-cat="{{item.name}}" bindtap="goSceneCat">
+        <view class="tile-head">
+          <image class="tile-ico" src="{{item.iconSvg}}" mode="aspectFit"/>
+          <text class="tile-name">{{item.name}}</text>
+          <view class="tile-new" wx:if="{{item.isNew}}">New</view>
         </view>
+        <view class="tile-desc">{{item.description}}</view>
       </view>
-      <view class="card empty empty-sm" wx:if="{{!sceneCats.length}}">场景正在准备中，先去练话题或故事吧</view>
+    </view>
+    <view class="card empty empty-sm" wx:else>场景正在准备中，先去练话题或故事吧</view>
     </block>
   </block>
 </view>

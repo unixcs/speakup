@@ -223,37 +223,3 @@ func TestAdminSettingsRoundTrip(t *testing.T) {
 		t.Fatalf("partial update clobbered other keys: %v", body)
 	}
 }
-
-// TestAuditUISwitchRoundTrip（2026-12-11 UI 美化 v4）：
-// audit_ui 控制小程序「我的」页诊断模块（关于九言/账号 ID/清理缓存）。
-// 契约：默认 false；后台一改 C 端 /v1/gate 立刻感知；与 review_mode 互不影响。
-func TestAuditUISwitchRoundTrip(t *testing.T) {
-	env := newTestEnv(t)
-	t.Cleanup(settings.Invalidate)
-
-	// 默认关闭（干净版 UI）
-	_, body := doJSON(t, http.MethodGet, env.srv.URL+"/v1/gate", env.token, nil)
-	if body["audit_ui"].(bool) {
-		t.Fatalf("audit_ui 默认应为 false，实际 %v", body)
-	}
-
-	// 后台打开 → C 端立刻感知
-	status, body := doAdminJSON(t, env, http.MethodPut, "/admin/api/settings", map[string]any{"audit_ui": true})
-	if status != http.StatusOK || !body["audit_ui"].(bool) {
-		t.Fatalf("PUT audit_ui = %d %v", status, body)
-	}
-	_, body = doJSON(t, http.MethodGet, env.srv.URL+"/v1/gate", env.token, nil)
-	if !body["audit_ui"].(bool) {
-		t.Fatalf("C 端 /v1/gate 未感知 audit_ui=true: %v", body)
-	}
-
-	// 关回去 → 立刻生效
-	status, body = doAdminJSON(t, env, http.MethodPut, "/admin/api/settings", map[string]any{"audit_ui": false})
-	if status != http.StatusOK || body["audit_ui"].(bool) {
-		t.Fatalf("PUT audit_ui=false = %d %v", status, body)
-	}
-	_, body = doJSON(t, http.MethodGet, env.srv.URL+"/v1/gate", env.token, nil)
-	if body["audit_ui"].(bool) {
-		t.Fatalf("C 端 /v1/gate 未感知 audit_ui=false: %v", body)
-	}
-}

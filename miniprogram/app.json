@@ -13,16 +13,16 @@
     "pages/scenes/scenes"
   ],
   "window": {
-    "navigationBarBackgroundColor": "#E6EEE7",
+    "navigationBarBackgroundColor": "#F2F6F3",
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "九言表达训练",
-    "backgroundColor": "#E6EEE7",
+    "backgroundColor": "#F2F6F3",
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
     "color": "#52655B",
     "selectedColor": "#397D64",
-    "backgroundColor": "#E6EEE7",
+    "backgroundColor": "#F2F6F3",
     "borderStyle": "white",
     "list": [
       {

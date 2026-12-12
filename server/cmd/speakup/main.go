@@ -45,6 +45,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("speakup: init auth: %v", err)
 	}
+	authMgr.SetNoPassword(cfg.AdminNoPassword)
 	// 后台改密码功能：DB 哈希（settings.admin_password_hash）优先于 env 引导密码；
 	// 破窗手段：DELETE FROM settings WHERE key='admin_password_hash' 后重启即回 env。
 	if err := authMgr.LoadAdminDBHash(db); err != nil {
@@ -86,8 +87,8 @@ func main() {
 			cancel()
 		}
 	}()
-	log.Printf("speakup: listening on :%s (mock_ai=%v, wx_configured=%v, dev_login=%v)",
-		cfg.Port, cfg.MockAI, authMgr.WXConfigured(), authMgr.DevLoginEnabled())
+	log.Printf("speakup: listening on :%s (mock_ai=%v, wx_configured=%v, dev_login=%v, admin_no_password=%v)",
+		cfg.Port, cfg.MockAI, authMgr.WXConfigured(), authMgr.DevLoginEnabled(), authMgr.NoPassword())
 
 	<-ctx.Done()
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)

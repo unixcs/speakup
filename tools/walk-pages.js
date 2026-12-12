@@ -20,7 +20,7 @@ const PAGES = [
   { url: '/pages/story-detail/story-detail' },
   { url: '/pages/report-load/report-load' },
   { url: '/pages/report/report' },
-  // 注：独立会员页已于 272350a 删除（激活改为「我的」页弹窗），不再走查
+  { url: '/pages/member/member' },
 ]
 async function main() {
   const mini = await automator.connect({ wsEndpoint: 'ws://127.0.0.1:9421' })

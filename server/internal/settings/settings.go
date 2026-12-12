@@ -17,12 +17,6 @@ const (
 	KeyReviewMode      = "review_mode"
 	KeyMemberUIVisible = "member_ui_visible" // false = 小程序隐藏会员/付费相关 UI（任务A）
 
-	// KeyAuditUI（2026-12-11 UI 美化 v4）：小程序「我的」页诊断类模块开关。
-	//   true  = 显示「关于九言 / 账号 ID / 清理缓存」等诊断项（提审期间打开）
-	//   false = 默认隐藏（干净版 UI）
-	// 合规项（隐私说明 / 意见反馈）不归此键管，永远可达——藏合规入口有微信处罚风险。
-	KeyAuditUI = "audit_ui"
-
 	// 练习报告展示开关（2026-12-10 后台需求 5「练习报告设置」入口）：关闭后报告接口
 	// 直接不下发对应字段，小程序报告页按字段缺省隐藏区块。默认全开=现网行为不变。
 	KeyReportShowPraise      = "report_show_praise"
@@ -38,7 +32,6 @@ const (
 	defaultFreeTrialTotal  = 1
 	defaultReviewMode      = false
 	defaultMemberUIVisible = true
-	defaultAuditUI         = false // 默认隐藏诊断项（干净版 UI）
 
 	defaultReportShow = true
 )
@@ -52,7 +45,6 @@ type snapshot struct {
 	freeTrialTotal  int
 	reviewMode      bool
 	memberUIVisible bool
-	auditUI         bool // 「我的」页诊断类模块显示开关（2026-12-11）
 	reportShow      map[string]bool // 练习报告五区块展示开关（key=settings 键名）
 }
 
@@ -62,7 +54,6 @@ func defaultSnapshot() snapshot {
 		freeTrialTotal:  defaultFreeTrialTotal,
 		reviewMode:      defaultReviewMode,
 		memberUIVisible: defaultMemberUIVisible,
-		auditUI:         defaultAuditUI,
 		reportShow: map[string]bool{
 			KeyReportShowPraise:      defaultReportShow,
 			KeyReportShowImprovement: defaultReportShow,
@@ -100,9 +91,6 @@ func load(db Store) snapshot {
 	if err := db.QueryRow(`SELECT value FROM settings WHERE key=?`, KeyMemberUIVisible).Scan(&v); err == nil {
 		s.memberUIVisible = v == "true" || v == "1"
 	}
-	if err := db.QueryRow(`SELECT value FROM settings WHERE key=?`, KeyAuditUI).Scan(&v); err == nil {
-		s.auditUI = v == "true" || v == "1"
-	}
 	for _, k := range []string{KeyReportShowPraise, KeyReportShowImprovement, KeyReportShowQuote, KeyReportShowNextTip, KeyReportShowRefAnswer} {
 		s.reportShow[k] = loadReportShow(db, k)
 	}
@@ -137,7 +125,6 @@ func Ensure(db *sql.DB) error {
 		{KeyFreeTrialTotal, "1"},
 		{KeyReviewMode, "false"},
 		{KeyMemberUIVisible, "true"},
-		{KeyAuditUI, "false"},
 		{KeyReportShowPraise, "true"},
 		{KeyReportShowImprovement, "true"},
 		{KeyReportShowQuote, "true"},
@@ -200,13 +187,6 @@ func ReviewMode() bool {
 // the miniprogram (任务A 审核联动；服务端永远放行，不参与 gateLocked 判定).
 func MemberUIVisible() bool {
 	return get().memberUIVisible
-}
-
-// AuditUI reports whether the miniprogram should show the diagnostic modules on
-// the "我的" page (关于九言 / 账号 ID / 清理缓存). 默认 false=干净版 UI；
-// 提审前在后台打开，过审后关闭。合规项（隐私说明 / 意见反馈）不受此键影响。
-func AuditUI() bool {
-	return get().auditUI
 }
 
 // Set writes a switch and refreshes the cache in the same call.

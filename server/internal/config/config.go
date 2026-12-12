@@ -10,19 +10,20 @@ import (
 
 // Config is the full runtime configuration. Defaults follow docs/ARCHITECTURE.md.
 type Config struct {
-	Port          string
-	DataDir       string
-	AdminPassword string
-	AIBaseURL     string
-	AIAPIKey      string
-	AIModel       string
-	ASRBaseURL    string
-	ASRAPIKey     string
-	ASRModel      string
-	AllowDevLogin bool
-	WXAppID       string
-	WXSecret      string
-	MockAI        bool
+	Port            string
+	DataDir         string
+	AdminPassword   string
+	AdminNoPassword bool // 免密登录：开启后后台点击即登录，不校验密码（仅本地/演示用）
+	AIBaseURL       string
+	AIAPIKey        string
+	AIModel         string
+	ASRBaseURL      string
+	ASRAPIKey       string
+	ASRModel        string
+	AllowDevLogin   bool
+	WXAppID         string
+	WXSecret        string
+	MockAI          bool
 	// AdminPath 后台 SPA 与 API 的挂载前缀（隐藏路径，主人需求 3）。
 	// 默认 /admin 兼容本地/演示；生产部署设为长随机路径（如 /admin-8xk2mfhq93vw）。
 	AdminPath string
@@ -31,20 +32,21 @@ type Config struct {
 // Load reads configuration from the process environment.
 func Load() Config {
 	return Config{
-		Port:          env("PORT", "8060"),
-		DataDir:       env("DATA_DIR", "./data"),
-		AdminPassword: env("ADMIN_PASSWORD", ""),
-		AIBaseURL:     strings.TrimRight(env("AI_BASE_URL", ""), "/"),
-		AIAPIKey:      env("AI_API_KEY", ""),
-		AIModel:       env("AI_MODEL", "gpt-4o-mini"),
-		ASRBaseURL:    strings.TrimRight(env("ASR_BASE_URL", ""), "/"),
-		ASRAPIKey:     env("ASR_API_KEY", ""),
-		ASRModel:      env("ASR_MODEL", "FunAudioLLM/SenseVoiceSmall"),
-		AllowDevLogin: envBool("ALLOW_DEV_LOGIN", false),
-		WXAppID:       env("WX_APPID", ""),
-		WXSecret:      env("WX_SECRET", ""),
-		MockAI:        envBool("MOCK_AI", false),
-		AdminPath:     normalizeAdminPath(env("ADMIN_PATH", "/admin")),
+		Port:            env("PORT", "8060"),
+		DataDir:         env("DATA_DIR", "./data"),
+		AdminPassword:   env("ADMIN_PASSWORD", ""),
+		AdminNoPassword: envBool("ADMIN_NO_PASSWORD", false),
+		AIBaseURL:       strings.TrimRight(env("AI_BASE_URL", ""), "/"),
+		AIAPIKey:        env("AI_API_KEY", ""),
+		AIModel:         env("AI_MODEL", "gpt-4o-mini"),
+		ASRBaseURL:      strings.TrimRight(env("ASR_BASE_URL", ""), "/"),
+		ASRAPIKey:       env("ASR_API_KEY", ""),
+		ASRModel:        env("ASR_MODEL", "FunAudioLLM/SenseVoiceSmall"),
+		AllowDevLogin:   envBool("ALLOW_DEV_LOGIN", false),
+		WXAppID:         env("WX_APPID", ""),
+		WXSecret:        env("WX_SECRET", ""),
+		MockAI:          envBool("MOCK_AI", false),
+		AdminPath:       normalizeAdminPath(env("ADMIN_PATH", "/admin")),
 	}
 }
 

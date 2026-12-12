@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -17,7 +16,6 @@ import (
 
 	"github.com/speakup/server/internal/httpx"
 	"github.com/speakup/server/internal/store"
-	"github.com/xuri/excelize/v2"
 )
 
 func queryInt(r *http.Request, name string, def, max int) int {
@@ -344,27 +342,39 @@ func (s *Server) adminWriteList(w http.ResponseWriter, key string, items []map[s
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
-// listFiltCol：支持 q 搜索/状态筛选的表 → 标题列名（无则不参与文本筛选）
-var listFiltCol = map[string]string{
-	"topics": "title", "stories": "title", "scenes": "title", "categories": "name",
-}
-
 func (s *Server) adminList(w http.ResponseWriter, r *http.Request, table string) {
 	query := "SELECT * FROM " + table
 	switch table {
 	case "topics":
-		query = `SELECT id, title, body, COALESCE(tags,'') AS tags, COALESCE(hint,'') AS hint, COALESCE(ref_answer,'') AS ref_answer,
-			COALESCE(category_id,0) AS category_id, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort,
-			COALESCE(draft_json,'') AS draft_json, created_at FROM topics`
+		// v14：带出小类目名与标签颜色（note），页内表单/编辑弹窗可回填彩色标签
+		query = `SELECT t.id, t.title, t.body, COALESCE(t.tags,'') AS tags, COALESCE(t.hint,'') AS hint, COALESCE(t.ref_answer,'') AS ref_answer,
+			COALESCE(t.category_id,0) AS category_id, COALESCE(c.name,'') AS category, COALESCE(t.note,'') AS note,
+			COALESCE(t.enabled,1) AS enabled, COALESCE(t.sort,0) AS sort,
+			COALESCE(t.draft_json,'') AS draft_json, t.created_at
+			FROM topics t LEFT JOIN categories c ON c.id = t.category_id ORDER BY t.sort, t.id`
 	case "stories":
-		query = `SELECT id, title, COALESCE(level,'入门') AS level, COALESCE(read_seconds,120) AS read_seconds, content,
-			COALESCE(questions,'[]') AS questions, COALESCE(ref_answer,'') AS ref_answer, COALESCE(category_id,0) AS category_id,
-			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, COALESCE(draft_json,'') AS draft_json, created_at
-			FROM stories`
+		query = `SELECT s.id, s.title, COALESCE(s.level,'入门') AS level, COALESCE(s.read_seconds,120) AS read_seconds, s.content,
+			COALESCE(s.questions,'[]') AS questions, COALESCE(s.ref_answer,'') AS ref_answer, COALESCE(s.category_id,0) AS category_id,
+			COALESCE(c.name,'') AS category,
+			COALESCE(s.enabled,1) AS enabled, COALESCE(s.sort,0) AS sort, COALESCE(s.draft_json,'') AS draft_json, s.created_at
+			FROM stories s LEFT JOIN categories c ON c.id = s.category_id ORDER BY s.sort, s.id`
 	case "scenes":
 		query = `SELECT id, title, description, COALESCE(opener,'') AS opener, COALESCE(category,'') AS category, COALESCE(tips,'[]') AS tips,
 			COALESCE(ref_answer,'') AS ref_answer, COALESCE(category_id,0) AS category_id, COALESCE(sub_category_id,0) AS sub_category_id,
 			COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, COALESCE(draft_json,'') AS draft_json, created_at FROM scenes`
+		// 需求 1/2（2026-12-10）：六板块共用 scenes 表按 category 过滤视图；不带 category 时回全量（兼容原场景管理直链）
+		if c := strings.TrimSpace(r.URL.Query().Get("category")); c != "" {
+			query += ` WHERE category=?`
+			rows, err := s.adminListQuery(query+` ORDER BY sort, id`, c)
+			if err != nil {
+				s.writeErr(w, err)
+				return
+			}
+			resp := map[string]any{"items": rows, "scenes": rows, "category": c}
+			httpx.WriteJSON(w, http.StatusOK, resp)
+			return
+		}
+		query += ` ORDER BY sort, id`
 	case "scene_categories":
 		// v8 后读 categories(module='scene')（旧表退位为兼容别名，批3）
 		query = `SELECT id, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
@@ -373,73 +383,16 @@ func (s *Server) adminList(w http.ResponseWriter, r *http.Request, table string)
 	case "categories":
 		query = `SELECT id, module, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
 			COALESCE(parent_id,0) AS parent_id, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at
-			FROM categories`
+			FROM categories ORDER BY module, parent_id, sort, id`
 	case "templates":
 		query = `SELECT id, name, formula, steps, COALESCE(enabled,1) AS enabled, created_at FROM templates ORDER BY id`
 	}
-	// 2026-12-10 后台大改：通用筛选 + 服务端分页（不带参数 = 全量，兼容现有调用方）
-	qp := r.URL.Query()
-	var where []string
-	var args []any
-	if c := strings.TrimSpace(qp.Get("category")); c != "" && table == "scenes" {
-		where = append(where, "category=?")
-		args = append(args, c)
-	}
-	if cid := qp.Get("category_id"); cid != "" && (table == "topics" || table == "stories" || table == "scenes") {
-		where = append(where, "category_id=?")
-		args = append(args, cid)
-	}
-	if e := qp.Get("enabled"); (e == "1" || e == "0") && (table == "topics" || table == "stories" || table == "scenes" || table == "categories") {
-		where = append(where, "COALESCE(enabled,1)=?")
-		enabledArg := 0
-		if e == "1" {
-			enabledArg = 1
-		}
-		args = append(args, enabledArg)
-	}
-	if q := strings.TrimSpace(qp.Get("q")); q != "" && listFiltCol[table] != "" {
-		where = append(where, listFiltCol[table]+" LIKE ?")
-		args = append(args, "%"+q+"%")
-	}
-	if len(where) > 0 {
-		query += " WHERE " + strings.Join(where, " AND ")
-	}
-	// ORDER BY 必须在 LIMIT 之前拼（2026-12-10 修：内建 ORDER BY 已上移到此，WHERE 拼接先于 ORDER）
-	if _, needs := listFiltCol[table]; needs && !strings.Contains(query, " ORDER BY") {
-		if table == "categories" {
-			query += " ORDER BY module, parent_id, sort, id"
-		} else {
-			query += " ORDER BY sort, id"
-		}
-	}
-	var total int64
-	if err := s.db.QueryRow("SELECT COUNT(*) FROM ("+query+")", args...).Scan(&total); err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	page, _ := strconv.Atoi(qp.Get("page"))
-	ps, _ := strconv.Atoi(qp.Get("page_size"))
-	if page < 1 {
-		page = 1
-	}
-	if ps > 0 {
-		if ps > 200 {
-			ps = 200
-		}
-		query += " LIMIT ? OFFSET ?"
-		args = append(args, ps, (page-1)*ps)
-	} else if table == "topics" || table == "stories" || table == "scenes" {
-		// 内容大表默认分页 50（2026-12-10：600+ 行全量渲染卡顿）
-		ps = 50
-		query += " LIMIT ? OFFSET ?"
-		args = append(args, ps, 0)
-	}
-	rows, err := s.adminListQuery(query, args...)
+	rows, err := s.adminListQuery(query)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	resp := map[string]any{"items": rows, "total": total, "page": page, "page_size": ps}
+	resp := map[string]any{"items": rows}
 	resp[table] = rows
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
@@ -501,7 +454,9 @@ func (s *Server) rejectUncategorized(w http.ResponseWriter, table string, catID,
 	}
 	module := categoryModuleOf(table)
 	var cm string
-	if err := s.db.QueryRow(`SELECT module FROM categories WHERE id=?`, catID).Scan(&cm); err != nil || cm != module {
+	// scenes 一张表承载六板块：求职面试板块用独立小类目库 scene_job，同样视为本板块类目
+	if err := s.db.QueryRow(`SELECT module FROM categories WHERE id=?`, catID).Scan(&cm); err != nil ||
+		(cm != module && !(table == "scenes" && cm == "scene_job")) {
 		httpx.Error(w, http.StatusBadRequest, "bad_category", "小类目不存在或不属于该板块")
 		return true
 	}
@@ -697,12 +652,7 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 		}
 		if table == "scenes" {
 			if v, ok := mapInt(m, "category_id"); ok && v > 0 {
-				// 2026-12-10 修复：反写大类名（原逻辑直接取 category_id 名，挂二级小类目会把 category 写成二级名，
-				// 六板块按大类过滤时该题直接消失）；二级则上溯 parent
-				_, _ = s.db.Exec(`UPDATE scenes SET category=COALESCE((
-					SELECT c2.name FROM categories c
-					LEFT JOIN categories c2 ON c2.id = COALESCE(NULLIF(c.parent_id,0), c.id)
-					WHERE c.id=?), category) WHERE id=?`, v, id)
+				_, _ = s.db.Exec(`UPDATE scenes SET category=COALESCE((SELECT name FROM categories WHERE id=?), category) WHERE id=?`, v, id)
 			}
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
@@ -710,15 +660,6 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 	}
 
 	// POST create
-	// 2026-12-10 B2：新建不填 sort → 自动排到最后（MAX+1），不再人工维护序号
-	if _, hasSort := m["sort"]; !hasSort {
-		if table == "topics" || table == "stories" || table == "scenes" {
-			var mx int
-			if err := s.db.QueryRow(`SELECT COALESCE(MAX(sort),0) FROM ` + table).Scan(&mx); err == nil {
-				m["sort"] = float64(mx + 1)
-			}
-		}
-	}
 	if module := categoryModuleOf(table); module != "" {
 		if err := s.validateTagsLimit(w, table, m); err != nil {
 			return
@@ -803,18 +744,41 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 		// PRD v2 批3：小类目必须挂靠三库之一；每库 ≤10 个
 		mod, _ := mapString(m, "module")
 		switch mod {
-		case "topic", "scene", "story":
+		case "topic", "scene", "story", "scene_job":
 		default:
-			httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene")
+			httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene/scene_job")
 			return
 		}
 		if name, _ := mapString(m, "name"); name == "" {
 			httpx.Error(w, http.StatusBadRequest, "missing_name", "name 必填")
 			return
 		}
+		// 同名小类目：已停用的直接启用（返回原 id），启用中的返回 409，避免唯一索引报 500
+		if name, _ := mapString(m, "name"); strings.TrimSpace(name) != "" {
+			name = strings.TrimSpace(name)
+			var existID int64
+			var existEnabled int
+			err := s.db.QueryRow(`SELECT id, COALESCE(enabled,1) FROM categories WHERE module=? AND name=?`, mod, name).
+				Scan(&existID, &existEnabled)
+			if err == nil {
+				if existEnabled == 1 {
+					httpx.WriteJSON(w, http.StatusConflict, map[string]any{
+						"error": map[string]any{"code": "duplicate_name", "message": "同名小类目已存在"}, "id": existID,
+					})
+					return
+				}
+				if _, uerr := s.db.Exec(`UPDATE categories SET enabled=1 WHERE id=?`, existID); uerr != nil {
+					s.writeErr(w, uerr)
+					return
+				}
+				httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": existID, "reused": true})
+				return
+			}
+		}
 		var n int
-		if err := s.db.QueryRow(`SELECT COUNT(1) FROM categories WHERE module=?`, mod).Scan(&n); err == nil && n >= 10 {
-			httpx.Error(w, http.StatusConflict, "category_limit", "每个板块最多 10 个小类目（PRD v2 §3）")
+		// 只统计启用中的小类目：删掉（停用）的小类目不再占名额，删了就能加新的
+		if err := s.db.QueryRow(`SELECT COUNT(1) FROM categories WHERE module=? AND COALESCE(enabled,1)=1`, mod).Scan(&n); err == nil && n >= 10 {
+			httpx.Error(w, http.StatusConflict, "category_limit", "每个板块最多 10 个启用中的小类目，可先删除不用的再加（PRD v2 §3）")
 			return
 		}
 		// 批4 两级化：parent_id>0 → 父类目必须同库且是库级（只允许两级）
@@ -869,13 +833,10 @@ func (s *Server) handleAdminContent(w http.ResponseWriter, r *http.Request, tabl
 		return
 	}
 	id, _ := res.LastInsertId()
-	// scenes 的 category 文本与 category_id 同步（C 端兼容渲染旧字段）；2026-12-10 修复：二级小类目上溯反写大类名，防六板块丢题
+	// scenes 的 category 文本与 category_id 同步（C 端兼容渲染旧字段）
 	if table == "scenes" {
 		if v, ok := mapInt(m, "category_id"); ok && v > 0 {
-			_, _ = s.db.Exec(`UPDATE scenes SET category=COALESCE((
-				SELECT c2.name FROM categories c
-				LEFT JOIN categories c2 ON c2.id = COALESCE(NULLIF(c.parent_id,0), c.id)
-				WHERE c.id=?), category) WHERE id=?`, v, id)
+			_, _ = s.db.Exec(`UPDATE scenes SET category=COALESCE((SELECT name FROM categories WHERE id=?), category) WHERE id=?`, v, id)
 		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
@@ -887,6 +848,11 @@ func (s *Server) handleAdminDelete(w http.ResponseWriter, r *http.Request, table
 		httpx.Error(w, http.StatusBadRequest, "bad_id", "无效的 id")
 		return
 	}
+	// 复述总结：记下这道题所属的小类目，删完题目后如果该类目已无启用题，连同停用。
+	storyCat := int64(0)
+	if table == "stories" {
+		_ = s.db.QueryRow(`SELECT COALESCE(category_id,0) FROM stories WHERE id=?`, id).Scan(&storyCat)
+	}
 	res, err := s.db.Exec("UPDATE "+table+" SET enabled=0 WHERE id=?", id)
 	if err != nil {
 		s.writeErr(w, err)
@@ -895,6 +861,13 @@ func (s *Server) handleAdminDelete(w http.ResponseWriter, r *http.Request, table
 	if n, _ := res.RowsAffected(); n != 1 {
 		httpx.Error(w, http.StatusNotFound, "not_found", "记录不存在")
 		return
+	}
+	if table == "stories" && storyCat > 0 {
+		var left int
+		if err := s.db.QueryRow(`SELECT COUNT(1) FROM stories WHERE category_id=? AND COALESCE(enabled,1)=1`,
+			storyCat).Scan(&left); err == nil && left == 0 {
+			_, _ = s.db.Exec(`UPDATE categories SET enabled=0 WHERE id=? AND module='story'`, storyCat)
+		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
 }
@@ -1155,11 +1128,514 @@ func (s *Server) handleAdminCopy(w http.ResponseWriter, r *http.Request) {
 
 // handleAdminDailyPool 批4：今日推荐专属题池管理（PRD §9：题池由管理员管理；抽取/换题只在本池内）。
 // GET 列表（带内容标题回显）；POST {module, ref_id} 入池（内容必须存在且已上架）；DELETE /{id} 出池。
+// handleDailyPoolPublish 今日推荐内嵌「新增题目」一键上架：
+// 建一条不挂小类目的 topic（enabled=1）并加入专属题池，一步完成。
+// 专属题池由 pickView 按 enabled 判定，不走三库分类浏览，故无需 category_id；
+// 此接口绕开通用建题的 rejectUncategorized 校验，但仅用于今日推荐入口，不影响三库规则。
+func (s *Server) handleDailyPoolPublish(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPut {
+		s.updateDailyPoolTopic(w, r)
+		return
+	}
+	if r.Method != http.MethodPost {
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+		return
+	}
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	title, _ := mapString(m, "title")
+	title = strings.TrimSpace(title)
+	if title == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_title", "题目标题不能为空")
+		return
+	}
+	body, _ := mapString(m, "body")
+	if strings.TrimSpace(body) == "" {
+		body = title
+	}
+	tags, _ := mapString(m, "tags")
+	hint, _ := mapString(m, "hint")
+	refAnswer, _ := mapString(m, "ref_answer")
+	tagColors, _ := mapString(m, "tag_colors") // 标签颜色 JSON，存池项 note
+
+	// 建题：category_id 保持默认 0，enabled=1（专属题池按 enabled 取用）
+	res, err := s.db.Exec(`INSERT INTO topics (title, body, tags, hint, ref_answer, enabled, sort, category_id, created_at)
+		VALUES (?, ?, ?, ?, ?, 1, 0, 0, ?)`,
+		title, body, tags, hint, refAnswer, store.NowUTC())
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	topicID, err := res.LastInsertId()
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if _, err := s.db.Exec(`INSERT INTO daily_pool (module, ref_id, note, created_at) VALUES ('topic', ?, ?, ?)`,
+		topicID, tagColors, store.NowUTC()); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": topicID})
+}
+
+// handleDailyPoolBatchPublish 批量上架：接收 items:[{title,tags,tag_colors,...}]，
+// 逐条建无小类目 topic + 入池。单条失败不阻断其它，返回成功数与失败明细。
+func (s *Server) handleDailyPoolBatchPublish(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+		return
+	}
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	raw, exists := m["items"]
+	if !exists {
+		httpx.Error(w, http.StatusBadRequest, "bad_items", "缺少 items")
+		return
+	}
+	arr, ok := raw.([]any)
+	if !ok || len(arr) == 0 {
+		httpx.Error(w, http.StatusBadRequest, "bad_items", "items 必须是非空数组")
+		return
+	}
+	if len(arr) > 500 {
+		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 500 条")
+		return
+	}
+
+	created := 0
+	failed := []map[string]any{}
+	tx, err := s.db.Begin()
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	for idx, v := range arr {
+		item, ok := v.(map[string]any)
+		if !ok {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "格式错误"})
+			continue
+		}
+		title, _ := asString(item["title"])
+		title = strings.TrimSpace(title)
+		if title == "" {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "标题为空"})
+			continue
+		}
+		body, _ := asString(item["body"])
+		if strings.TrimSpace(body) == "" {
+			body = title
+		}
+		tags, _ := asString(item["tags"])
+		tagColors, _ := asString(item["tag_colors"])
+		res, err := tx.Exec(`INSERT INTO topics (title, body, tags, hint, ref_answer, enabled, sort, category_id, created_at)
+			VALUES (?, ?, ?, ?, ?, 1, 0, 0, ?)`, title, body, tags, "", "", store.NowUTC())
+		if err != nil {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "建题失败"})
+			continue
+		}
+		topicID, err := res.LastInsertId()
+		if err != nil {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "取 ID 失败"})
+			continue
+		}
+		if _, err := tx.Exec(`INSERT INTO daily_pool (module, ref_id, note, created_at) VALUES ('topic', ?, ?, ?)`,
+			topicID, tagColors, store.NowUTC()); err != nil {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "入池失败"})
+			continue
+		}
+		created++
+	}
+	if err := tx.Commit(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "created": created, "total": len(arr), "failed": failed,
+	})
+}
+
+// ============ 复述总结 · 内嵌新增/批量上架 ============
+// 与今日推荐共用交互，但不使用题目标签；内容字段为正文 + 最多3个引导讲述关键点。
+// 新故事 category_id=0、enabled=1，C 端 handleStories 只按 enabled 过滤，故学员端可见。
+
+// storyStringArray 把正文/引导讲述关键点统一转成 JSON 字符串数组。
+// 兼容前端传数组、JSON 字符串、普通多行文本；questions 最多保留 max 项（max<=0 表示不限）。
+func storyStringArray(v any, max int) string {
+	items := make([]string, 0)
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s != "" {
+			items = append(items, s)
+		}
+	}
+	switch t := v.(type) {
+	case nil:
+	case string:
+		s := strings.TrimSpace(t)
+		if strings.HasPrefix(s, "[") {
+			var arr []any
+			if json.Unmarshal([]byte(s), &arr) == nil {
+				for _, x := range arr {
+					if str, ok := asString(x); ok {
+						add(str)
+					}
+				}
+			}
+		} else {
+			for _, line := range strings.Split(s, "\n") {
+				add(strings.TrimRight(line, "\r"))
+			}
+		}
+	case []any:
+		for _, x := range t {
+			if str, ok := asString(x); ok {
+				add(str)
+			}
+		}
+	default:
+		if str, ok := asString(v); ok {
+			add(str)
+		}
+	}
+	if max > 0 && len(items) > max {
+		items = items[:max]
+	}
+	b, _ := json.Marshal(items)
+	return string(b)
+}
+
+func storyLevel(m map[string]any) string {
+	level, _ := mapString(m, "level")
+	switch level {
+	case "入门", "进阶", "高级":
+		return level
+	default:
+		return "入门"
+	}
+}
+
+func storyReadSeconds(m map[string]any) int {
+	sec, ok := mapInt(m, "read_seconds")
+	if !ok || sec <= 0 {
+		return 120
+	}
+	if sec > 3600 {
+		return 3600
+	}
+	return sec
+}
+
+// storyCategoryFrom 解析复述总结的小类目：category_id 优先，其次 category / category_name 名称（只匹配 story 库已有类目）。
+// 返回 (id, "") 可用；返回 (0, "") 表示请求没带；返回 (0, msg) 表示不合法。
+func (s *Server) storyCategoryFrom(m map[string]any) (int64, string) {
+	if v, ok := mapInt(m, "category_id"); ok && v > 0 {
+		var mod string
+		if err := s.db.QueryRow(`SELECT module FROM categories WHERE id=?`, v).Scan(&mod); err != nil || mod != "story" {
+			return 0, "小类目不存在或不属于复述总结"
+		}
+		return int64(v), ""
+	}
+	name, _ := mapString(m, "category")
+	if strings.TrimSpace(name) == "" {
+		name, _ = mapString(m, "category_name")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return 0, ""
+	}
+	var id int64
+	if err := s.db.QueryRow(`SELECT id FROM categories WHERE module='story' AND name=? ORDER BY enabled DESC LIMIT 1`, name).Scan(&id); err != nil {
+		return 0, "小类目「" + name + "」不存在"
+	}
+	return id, ""
+}
+
+// handleStoryQuickPublish POST 新建故事；PUT 编辑故事（按 id / story_id）。
+// 复述总结上架必须选小类目（PRD §9），未归类不能上架。
+func (s *Server) handleStoryQuickPublish(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPut {
+		s.updateStoryQuick(w, r)
+		return
+	}
+	if r.Method != http.MethodPost {
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+		return
+	}
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	title, _ := mapString(m, "title")
+	title = strings.TrimSpace(title)
+	if title == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_title", "题目标题不能为空")
+		return
+	}
+	content := storyStringArray(m["content"], 0)
+	if content == "[]" {
+		httpx.Error(w, http.StatusBadRequest, "bad_content", "正文不能为空")
+		return
+	}
+	catID, catErr := s.storyCategoryFrom(m)
+	if catErr != "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_category", catErr)
+		return
+	}
+	if catID <= 0 {
+		httpx.Error(w, http.StatusBadRequest, "uncategorized", "请先选择小类目再上架（未归类不能上架）")
+		return
+	}
+	questions := storyStringArray(m["questions"], 3)
+	refAnswer, _ := mapString(m, "ref_answer")
+	res, err := s.db.Exec(`INSERT INTO stories
+		(title, level, read_seconds, content, questions, ref_answer, enabled, sort, category_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
+		title, storyLevel(m), storyReadSeconds(m), content, questions, refAnswer, catID, store.NowUTC())
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	id, _ := res.LastInsertId()
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "category_id": catID})
+}
+
+func (s *Server) updateStoryQuick(w http.ResponseWriter, r *http.Request) {
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	id, okID := mapInt(m, "id")
+	if !okID || id <= 0 {
+		id, okID = mapInt(m, "story_id")
+	}
+	if !okID || id <= 0 {
+		httpx.Error(w, http.StatusBadRequest, "bad_id", "故事 id 无效")
+		return
+	}
+	title, _ := mapString(m, "title")
+	title = strings.TrimSpace(title)
+	if title == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_title", "题目标题不能为空")
+		return
+	}
+	content := storyStringArray(m["content"], 0)
+	if content == "[]" {
+		httpx.Error(w, http.StatusBadRequest, "bad_content", "正文不能为空")
+		return
+	}
+	questions := storyStringArray(m["questions"], 3)
+	refAnswer, _ := mapString(m, "ref_answer")
+	curCat := int64(0)
+	_ = s.db.QueryRow(`SELECT COALESCE(category_id,0) FROM stories WHERE id=?`, id).Scan(&curCat)
+	catID, catErr := s.storyCategoryFrom(m)
+	if catErr != "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_category", catErr)
+		return
+	}
+	if catID <= 0 {
+		catID = curCat
+	}
+	if catID <= 0 {
+		httpx.Error(w, http.StatusBadRequest, "uncategorized", "请先选择小类目再上架（未归类不能上架）")
+		return
+	}
+	res, err := s.db.Exec(`UPDATE stories SET title=?, level=?, read_seconds=?, content=?, questions=?, ref_answer=?, category_id=? WHERE id=?`,
+		title, storyLevel(m), storyReadSeconds(m), content, questions, refAnswer, catID, id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		httpx.Error(w, http.StatusNotFound, "not_found", "故事不存在")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+}
+
+// batchStoryCategory 批量上架解析小类目：支持 category_id / category / category_name；
+// 名称未收录时自动创建（story 库上限 10 个）。返回 (0, "原因") 表示该行不合法。
+func (s *Server) batchStoryCategory(tx *sql.Tx, item map[string]any) (int64, string) {
+	if v, ok := mapInt(item, "category_id"); ok && v > 0 {
+		var mod string
+		if err := tx.QueryRow(`SELECT module FROM categories WHERE id=?`, v).Scan(&mod); err != nil || mod != "story" {
+			return 0, "小类目不存在"
+		}
+		return int64(v), ""
+	}
+	name, _ := asString(item["category"])
+	if strings.TrimSpace(name) == "" {
+		name, _ = asString(item["category_name"])
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return 0, "未选择小类目"
+	}
+	var id int64
+	if err := tx.QueryRow(`SELECT id FROM categories WHERE module='story' AND name=? ORDER BY enabled DESC LIMIT 1`, name).Scan(&id); err == nil {
+		return id, ""
+	}
+	var n int
+	_ = tx.QueryRow(`SELECT COUNT(1) FROM categories WHERE module='story'`).Scan(&n)
+	if n >= 10 {
+		return 0, "小类目已达上限 10 个"
+	}
+	res, ierr := tx.Exec(`INSERT INTO categories (module, name, emoji, description, sort, enabled, created_at)
+		VALUES ('story', ?, '', '', ?, 1, ?)`, name, n+1, store.NowUTC())
+	if ierr != nil {
+		return 0, "小类目创建失败"
+	}
+	id, _ = res.LastInsertId()
+	return id, ""
+}
+
+// handleStoryBatchPublish 接收 items:[{title,content,questions,category}]，事务批量上架故事。
+// 每行必须带小类目：category_id 或 category 名称（名称未收录时自动建类目）。
+func (s *Server) handleStoryBatchPublish(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+		return
+	}
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	raw, exists := m["items"]
+	if !exists {
+		httpx.Error(w, http.StatusBadRequest, "bad_items", "缺少 items")
+		return
+	}
+	arr, ok := raw.([]any)
+	if !ok || len(arr) == 0 {
+		httpx.Error(w, http.StatusBadRequest, "bad_items", "items 必须是非空数组")
+		return
+	}
+	if len(arr) > 500 {
+		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 500 条")
+		return
+	}
+	created := 0
+	failed := []map[string]any{}
+	tx, err := s.db.Begin()
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	for idx, v := range arr {
+		item, ok := v.(map[string]any)
+		if !ok {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "格式错误"})
+			continue
+		}
+		title, _ := asString(item["title"])
+		title = strings.TrimSpace(title)
+		if title == "" {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "标题为空"})
+			continue
+		}
+		content := storyStringArray(item["content"], 0)
+		if content == "[]" {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "正文为空"})
+			continue
+		}
+		questions := storyStringArray(item["questions"], 3)
+		refAnswer, _ := asString(item["ref_answer"])
+		catID, catReason := s.batchStoryCategory(tx, item)
+		if catReason != "" {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": catReason})
+			continue
+		}
+		if _, err := tx.Exec(`INSERT INTO stories
+			(title, level, read_seconds, content, questions, ref_answer, enabled, sort, category_id, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
+			title, storyLevel(item), storyReadSeconds(item), content, questions, refAnswer, catID, store.NowUTC()); err != nil {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "写入失败"})
+			continue
+		}
+		created++
+	}
+	if err := tx.Commit(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "created": created, "total": len(arr), "failed": failed,
+	})
+}
+
+// asString 宽松地把 interface{} 转字符串（批量接口用）。
+func asString(v any) (string, bool) {
+	switch t := v.(type) {
+	case string:
+		return t, true
+	case nil:
+		return "", false
+	default:
+		b, _ := json.Marshal(t)
+		return string(b), true
+	}
+}
+
+// updateDailyPoolTopic 编辑已入池的今日推荐题目：改标题/标签/颜色，不碰小类目与 enabled。
+// pool_id 为 daily_pool 记录 id；据此找 ref_id 定位题目。颜色以 JSON 存池项 note。
+func (s *Server) updateDailyPoolTopic(w http.ResponseWriter, r *http.Request) {
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	poolID, ok := mapInt(m, "pool_id")
+	if !ok || poolID <= 0 {
+		httpx.Error(w, http.StatusBadRequest, "bad_pool_id", "pool_id 无效")
+		return
+	}
+	var module string
+	var refID int64
+	if err := s.db.QueryRow(`SELECT module, ref_id FROM daily_pool WHERE id=?`, poolID).
+		Scan(&module, &refID); err != nil {
+		httpx.Error(w, http.StatusNotFound, "not_found", "题池记录不存在")
+		return
+	}
+	title, _ := mapString(m, "title")
+	title = strings.TrimSpace(title)
+	if title == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_title", "题目标题不能为空")
+		return
+	}
+	body, _ := mapString(m, "body")
+	if strings.TrimSpace(body) == "" {
+		body = title
+	}
+	tags, _ := mapString(m, "tags")
+	tagColors, _ := mapString(m, "tag_colors") // JSON 数组字符串，原样存 note
+
+	// 目前仅支持编辑话题类（今日推荐内嵌表单建的都是 topic）；其它类型按 ref 更新 title/tags
+	table := map[string]string{"topic": "topics", "scene": "scenes", "story": "stories"}[module]
+	if table == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_module", "不支持的题目类型")
+		return
+	}
+	if _, err := s.db.Exec(`UPDATE `+table+` SET title=?, body=?, tags=? WHERE id=?`,
+		title, body, tags, refID); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if _, err := s.db.Exec(`UPDATE daily_pool SET note=? WHERE id=?`, tagColors, poolID); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": poolID})
+}
+
 func (s *Server) handleAdminDailyPool(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		items, err := s.adminListQuery(`SELECT p.id, p.module, p.ref_id, COALESCE(p.note,'') AS note, p.created_at,
 			COALESCE(tp.title, sp.title, stp.title, '') AS title,
+			COALESCE(tp.tags,'') AS tags,
 			COALESCE(tp.enabled, sp.enabled, stp.enabled, 0) AS enabled
 			FROM daily_pool p
 			LEFT JOIN topics tp ON p.module='topic' AND tp.id=p.ref_id
@@ -1240,14 +1716,14 @@ func (s *Server) handleAdminCategories(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		if mod := strings.TrimSpace(r.URL.Query().Get("module")); mod != "" {
 			switch mod {
-			case "topic", "scene", "story":
+			case "topic", "scene", "story", "scene_job":
 				items, lerr := s.adminListQuery(`SELECT id, module, name, COALESCE(emoji,'') AS emoji, COALESCE(description,'') AS description,
 					COALESCE(parent_id,0) AS parent_id, COALESCE(enabled,1) AS enabled, COALESCE(sort,0) AS sort, created_at FROM categories
 					WHERE module=? ORDER BY parent_id, sort, id`, mod)
 				s.adminWriteList(w, "categories", items, lerr)
 				return
 			default:
-				httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene")
+				httpx.Error(w, http.StatusBadRequest, "invalid_module", "module 必须是 topic/story/scene/scene_job")
 				return
 			}
 		}
@@ -1269,7 +1745,7 @@ func (s *Server) handleAdminCategoryDelete(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	inUse := map[string]string{
-		"topic": "topics", "scene": "scenes", "story": "stories",
+		"topic": "topics", "scene": "scenes", "story": "stories", "scene_job": "scenes",
 	}[module]
 	var n int
 	q := "SELECT COUNT(1) FROM " + inUse + " WHERE category_id=? AND COALESCE(enabled,1)=1"
@@ -1499,413 +1975,565 @@ func (s *Server) handleAdminCodes(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"codes": out, "limit": limit, "offset": offset})
 }
 
-// ---------------- 2026-12-10 后台大改：搜索选择器 / 批量上传 ----------------
+// ===== 随机话题（topics）页内快捷上架 =====
+// 与「今日推荐 / 复述总结」同一套页内表单：标题 + 正文 + 小类目 + 最多 3 个彩色标签。
+// 随机话题是内容库本体（不像今日推荐是指针池），因此直接建 topics 记录，上架即可被抽题使用。
 
-// adminSearchHit：搜索选择器候选（今日推荐入池等场景）
-type adminSearchHit struct {
-	ID       int64  `json:"id"`
-	Module   string `json:"module"`
-	Title    string `json:"title"`
-	Category string `json:"category"`
-	Enabled  bool   `json:"enabled"`
-}
-
-// handleAdminSearch：GET /admin/api/search?q=&module=topic|story|scene&limit=
-// 标题 LIKE 匹配，三库合并返回（module 过滤可选），供前端下拉选择器，永不手填 ID。
-func (s *Server) handleAdminSearch(w http.ResponseWriter, r *http.Request) {
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	module := strings.TrimSpace(r.URL.Query().Get("module"))
-	limit := 20
-	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 && n <= 50 {
-		limit = n
-	}
-	if q == "" {
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": []adminSearchHit{}})
-		return
-	}
-	like := "%" + q + "%"
-	out := make([]adminSearchHit, 0, limit)
-	grab := func(mod, sql string, args ...any) error {
-		if module != "" && module != mod {
-			return nil
+// topicCategoryFrom 解析小类目：支持 category_id / category（名称）；module 必须为 topic。
+func (s *Server) topicCategoryFrom(m map[string]any) (int64, string) {
+	if v, ok := mapInt(m, "category_id"); ok && v > 0 {
+		var mod string
+		if err := s.db.QueryRow(`SELECT module FROM categories WHERE id=?`, v).Scan(&mod); err != nil || mod != "topic" {
+			return 0, "小类目不存在或不属于随机话题"
 		}
-		rows, err := s.db.Query(sql, append(args, limit)...)
-		if err != nil {
-			return err
+		return int64(v), ""
+	}
+	name, _ := mapString(m, "category")
+	if strings.TrimSpace(name) == "" {
+		name, _ = mapString(m, "category_name")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return 0, ""
+	}
+	var id int64
+	if err := s.db.QueryRow(`SELECT id FROM categories WHERE module='topic' AND name=? ORDER BY enabled DESC LIMIT 1`, name).Scan(&id); err != nil {
+		return 0, "小类目「" + name + "」不存在"
+	}
+	return id, ""
+}
+
+// batchTopicCategory 批量上架解析小类目；名称未收录时自动建类目（topic 库上限 10 个）。
+// 随机话题已去掉小类目：未填时返回 (0, "") 表示不归类。
+func (s *Server) batchTopicCategory(tx *sql.Tx, item map[string]any) (int64, string) {
+	if v, ok := mapInt(item, "category_id"); ok && v > 0 {
+		var mod string
+		if err := tx.QueryRow(`SELECT module FROM categories WHERE id=?`, v).Scan(&mod); err != nil || mod != "topic" {
+			return 0, "小类目不存在"
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var h adminSearchHit
-			var en int
-			if err := rows.Scan(&h.ID, &h.Title, &h.Category, &en); err != nil {
-				return err
-			}
-			h.Module = mod
-			h.Enabled = en == 1
-			out = append(out, h)
-		}
-		return rows.Err()
+		return int64(v), ""
 	}
-	// topics：分类名从 categories 反查；scenes：category 文本即大类名
-	if err := grab("topic", `SELECT id, title, COALESCE((SELECT name FROM categories WHERE id=category_id),''), COALESCE(enabled,1)
-		FROM topics WHERE title LIKE ? ORDER BY enabled DESC, sort, id LIMIT ?`, like); err != nil {
-		s.writeErr(w, err)
-		return
+	name, _ := asString(item["category"])
+	if strings.TrimSpace(name) == "" {
+		name, _ = asString(item["category_name"])
 	}
-	if err := grab("story", `SELECT id, title, COALESCE((SELECT name FROM categories WHERE id=category_id),''), COALESCE(enabled,1)
-		FROM stories WHERE title LIKE ? ORDER BY enabled DESC, sort, id LIMIT ?`, like); err != nil {
-		s.writeErr(w, err)
-		return
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return 0, ""
 	}
-	if err := grab("scene", `SELECT id, title, COALESCE(category,''), COALESCE(enabled,1)
-		FROM scenes WHERE title LIKE ? ORDER BY enabled DESC, sort, id LIMIT ?`, like); err != nil {
-		s.writeErr(w, err)
-		return
+	var id int64
+	if err := tx.QueryRow(`SELECT id FROM categories WHERE module='topic' AND name=? ORDER BY enabled DESC LIMIT 1`, name).Scan(&id); err == nil {
+		return id, ""
 	}
-	if len(out) > limit {
-		out = out[:limit]
+	var n int
+	_ = tx.QueryRow(`SELECT COUNT(1) FROM categories WHERE module='topic'`).Scan(&n)
+	if n >= 10 {
+		return 0, "小类目已达上限 10 个"
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": out})
+	res, ierr := tx.Exec(`INSERT INTO categories (module, name, emoji, description, sort, enabled, created_at)
+		VALUES ('topic', ?, '', '', ?, 1, ?)`, name, n+1, store.NowUTC())
+	if ierr != nil {
+		return 0, "小类目创建失败"
+	}
+	id, _ = res.LastInsertId()
+	return id, ""
 }
 
-// importInsertCols：批量入库的列白名单（表 → 列序）
-var importInsertCols = map[string][]string{
-	"topics":  {"title", "body", "tags", "hint", "ref_answer", "category_id", "sort", "enabled"},
-	"stories": {"title", "level", "read_seconds", "content", "questions", "ref_answer", "category_id", "sort", "enabled"},
-	"scenes":  {"title", "description", "opener", "tips", "ref_answer", "category_id", "sub_category_id", "sort", "enabled"},
-}
-
-// importDefaults：缺省值（批量上传不必填的列给默认，保证 INSERT 不炸）
-var importDefaults = map[string]map[string]any{
-	"topics":  {"body": "", "tags": "", "hint": "", "ref_answer": ""},
-	"stories": {"level": "入门", "read_seconds": 120, "content": "", "questions": "[]", "ref_answer": ""},
-	"scenes":  {"description": "", "opener": "", "tips": "[]", "ref_answer": "", "sub_category_id": 0},
-}
-
-// handleAdminImport：POST /admin/api/import/{table}（topics/stories/scenes）
-// 批量入库：同表同标题幂等跳过（任何状态）；标签超 5 个自动截断；事务整体提交。
-// 行未挂 category_id 且弹窗统一值也缺 → 拒绝（与「未归类不能上架」口径一致）。
-func (s *Server) handleAdminImport(w http.ResponseWriter, r *http.Request) {
-	table := r.PathValue("table")
-	cols, ok := importInsertCols[table]
+// handleTopicQuickPublish POST 新建话题；PUT 编辑话题（按 id / topic_id）。
+func (s *Server) handleTopicQuickPublish(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPut {
+		s.updateTopicQuick(w, r)
+		return
+	}
+	if r.Method != http.MethodPost {
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+		return
+	}
+	m, ok := decodeMap(w, r)
 	if !ok {
-		httpx.Error(w, http.StatusBadRequest, "bad_table", "不支持的题库：只支持 topics/stories/scenes")
 		return
 	}
-	var req struct {
-		Rows       []map[string]any `json:"rows"`
-		CategoryID int              `json:"category_id"` // 弹窗统一选的小类目（行内 category_id 优先）
-	}
-	if !decodeBody(w, r, &req) {
+	title, _ := mapString(m, "title")
+	title = strings.TrimSpace(title)
+	if title == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_title", "题目标题不能为空")
 		return
 	}
-	if len(req.Rows) == 0 {
-		httpx.Error(w, http.StatusBadRequest, "empty_rows", "没有可导入的题目")
+	// 随机话题已去掉正文与小类目：body 缺省用标题兜底（topics.body 非空），category_id 允许 0。
+	body, _ := mapString(m, "body")
+	body = strings.TrimSpace(body)
+	if body == "" {
+		body = title
+	}
+	catID, catErr := s.topicCategoryFrom(m)
+	if catErr != "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_category", catErr)
 		return
 	}
-	if len(req.Rows) > 500 {
-		httpx.Error(w, http.StatusBadRequest, "too_many", "单批最多 500 条，请分批上传")
+	tags, _ := mapString(m, "tags")
+	tagColors, _ := mapString(m, "tag_colors")
+	hint, _ := mapString(m, "hint")
+	refAnswer, _ := mapString(m, "ref_answer")
+	res, err := s.db.Exec(`INSERT INTO topics
+		(title, body, tags, hint, ref_answer, enabled, sort, category_id, note, created_at)
+		VALUES (?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`,
+		title, body, tags, hint, refAnswer, catID, tagColors, store.NowUTC())
+	if err != nil {
+		s.writeErr(w, err)
 		return
 	}
-	module := categoryModuleOf(table)
-	if module == "" {
-		httpx.Error(w, http.StatusBadRequest, "bad_table", "不支持的题库")
+	id, _ := res.LastInsertId()
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "category_id": catID})
+}
+
+func (s *Server) updateTopicQuick(w http.ResponseWriter, r *http.Request) {
+	m, ok := decodeMap(w, r)
+	if !ok {
 		return
 	}
-	defaults := importDefaults[table]
-	// 预处理（事务外）：行内 category_text → category_id。单连接 SQLite 下事务期间
-	// 不能再走 s.db（会等连接死锁），所有跨表查询必须在 tx.Begin 之前完成。
-	for i := range req.Rows {
-		if ct, ok := mapString(req.Rows[i], "category_text"); ok && ct != "" {
-			req.Rows[i]["category_id"] = s.resolveCategoryText(table, ct)
-		}
+	id, okID := mapInt(m, "id")
+	if !okID || id <= 0 {
+		id, okID = mapInt(m, "topic_id")
 	}
+	if !okID || id <= 0 {
+		httpx.Error(w, http.StatusBadRequest, "bad_id", "话题 id 无效")
+		return
+	}
+	title, _ := mapString(m, "title")
+	title = strings.TrimSpace(title)
+	if title == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_title", "题目标题不能为空")
+		return
+	}
+	// 随机话题已去掉正文与小类目：未提交正文时保持原值，未选小类目时保持原值（允许 0）。
+	var curBody string
+	_ = s.db.QueryRow(`SELECT COALESCE(body,'') FROM topics WHERE id=?`, id).Scan(&curBody)
+	body, _ := mapString(m, "body")
+	body = strings.TrimSpace(body)
+	if body == "" {
+		body = curBody
+	}
+	curCat := int64(0)
+	_ = s.db.QueryRow(`SELECT COALESCE(category_id,0) FROM topics WHERE id=?`, id).Scan(&curCat)
+	catID, catErr := s.topicCategoryFrom(m)
+	if catErr != "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_category", catErr)
+		return
+	}
+	if catID <= 0 {
+		catID = curCat
+	}
+	tags, _ := mapString(m, "tags")
+	tagColors, _ := mapString(m, "tag_colors")
+	// 页内编辑只改标题/正文/小类目/标签：未提交的 hint / ref_answer 保持原值，避免被清空
+	var curHint, curRef, curNote, curTags string
+	_ = s.db.QueryRow(`SELECT COALESCE(hint,''), COALESCE(ref_answer,''), COALESCE(note,''), COALESCE(tags,'') FROM topics WHERE id=?`, id).
+		Scan(&curHint, &curRef, &curNote, &curTags)
+	hint, _ := mapString(m, "hint")
+	refAnswer, _ := mapString(m, "ref_answer")
+	if _, has := m["hint"]; !has {
+		hint = curHint
+	}
+	if _, has := m["ref_answer"]; !has {
+		refAnswer = curRef
+	}
+	if _, has := m["tag_colors"]; !has {
+		tagColors = curNote
+	}
+	if _, has := m["tags"]; !has {
+		tags = curTags
+	}
+	res, err := s.db.Exec(`UPDATE topics SET title=?, body=?, tags=?, hint=?, ref_answer=?, category_id=?, note=? WHERE id=?`,
+		title, body, tags, hint, refAnswer, catID, tagColors, id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		httpx.Error(w, http.StatusNotFound, "not_found", "话题不存在")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+}
+
+// handleTopicBatchPublish 批量上架话题：items:[{title,body,category,category_id,tags,tag_colors}]。
+// 单条失败不阻断其它，返回成功数与失败明细（行号从 1 开始）。
+func (s *Server) handleTopicBatchPublish(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+		return
+	}
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	raw, exists := m["items"]
+	if !exists {
+		httpx.Error(w, http.StatusBadRequest, "bad_items", "缺少 items")
+		return
+	}
+	arr, ok := raw.([]any)
+	if !ok || len(arr) == 0 {
+		httpx.Error(w, http.StatusBadRequest, "bad_items", "items 必须是非空数组")
+		return
+	}
+	if len(arr) > 500 {
+		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 500 条")
+		return
+	}
+	created := 0
+	failed := []map[string]any{}
 	tx, err := s.db.Begin()
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	defer func() { _ = tx.Rollback() }()
-
-	inserted := 0
-	type skipItem struct {
-		Title      string `json:"title"`
-		ExistingID int64  `json:"existing_id"`
-		Reason     string `json:"reason"`
-	}
-	skipped := make([]skipItem, 0)
-	now := time.Now().Format(time.RFC3339)
-
-	for i, row := range req.Rows {
-		title := ""
-		if v, ok := mapString(row, "title"); ok {
-			title = v
-		}
-		if title == "" {
-			_ = tx.Rollback()
-			httpx.Error(w, http.StatusBadRequest, "bad_row", fmt.Sprintf("第 %d 行缺少标题", i+1))
-			return
-		}
-		var existing int64
-		if err := tx.QueryRow(`SELECT id FROM `+table+` WHERE title=? LIMIT 1`, title).Scan(&existing); err == nil {
-			skipped = append(skipped, skipItem{Title: title, ExistingID: existing, Reason: "标题已存在"})
+	for idx, v := range arr {
+		item, ok := v.(map[string]any)
+		if !ok {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "格式错误"})
 			continue
 		}
-		// category_id：行内优先，其次弹窗统一值；均无 → 拒（未归类不能上架）
-		catID := 0
-		if v, ok := mapInt(row, "category_id"); ok && v > 0 {
-			catID = v
-		} else if req.CategoryID > 0 {
-			catID = req.CategoryID
+		title, _ := asString(item["title"])
+		title = strings.TrimSpace(title)
+		if title == "" {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "标题为空"})
+			continue
 		}
-		enabled := 1
-		if v, ok := mapInt(row, "enabled"); ok {
-			enabled = v
+		// 随机话题已去掉正文：缺省用标题兜底，保证 topics.body 非空
+		body, _ := asString(item["body"])
+		body = strings.TrimSpace(body)
+		if body == "" {
+			body = title
 		}
-		if enabled == 1 && catID <= 0 {
-			_ = tx.Rollback()
-			httpx.Error(w, http.StatusBadRequest, "uncategorized", fmt.Sprintf("第 %d 行「%s」未选择小类目，无法上架（可在弹窗顶部统一选择）", i+1, title))
-			return
+		catID, catReason := s.batchTopicCategory(tx, item)
+		if catReason != "" {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": catReason})
+			continue
 		}
-		if catID > 0 {
-			var cm string
-			if err := tx.QueryRow(`SELECT module FROM categories WHERE id=?`, catID).Scan(&cm); err != nil || cm != module {
-				_ = tx.Rollback()
-				httpx.Error(w, http.StatusBadRequest, "bad_category", fmt.Sprintf("第 %d 行「%s」的小类目不存在或不属于该题库", i+1, title))
-				return
-			}
+		tags, _ := asString(item["tags"])
+		tagColors, _ := asString(item["tag_colors"])
+		hint, _ := asString(item["hint"])
+		refAnswer, _ := asString(item["ref_answer"])
+		if _, err := tx.Exec(`INSERT INTO topics
+			(title, body, tags, hint, ref_answer, enabled, sort, category_id, note, created_at)
+			VALUES (?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`,
+			title, body, tags, hint, refAnswer, catID, tagColors, store.NowUTC()); err != nil {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "写入失败"})
+			continue
 		}
-		// tags 截断到 5（批量顺滑不拒绝）
-		if tags, ok := mapString(row, "tags"); ok && table == "topics" {
-			row["tags"] = truncateTags(tags, 5)
-		}
-		// 组装列值
-		vals := map[string]any{}
-		for _, c := range cols {
-			if v, ok := row[c]; ok && v != nil {
-				vals[c] = v
-			} else if d, has := defaults[c]; has {
-				vals[c] = d
-			}
-		}
-		if _, has := vals["sort"]; !has {
-			vals["sort"] = i + 1
-		}
-		vals["enabled"] = enabled
-		if catID > 0 {
-			vals["category_id"] = catID
-		} else if table == "topics" || table == "stories" {
-			vals["category_id"] = 0
-		}
-		colNames := make([]string, 0, len(vals))
-		ph := make([]string, 0, len(vals))
-		argv := make([]any, 0, len(vals))
-		for _, c := range cols {
-			v, has := vals[c]
-			if !has {
-				continue
-			}
-			if jsonColumns[c] {
-				if sv, isStr := v.(string); isStr && sv != "" && !json.Valid([]byte(sv)) {
-					// 非法 JSON 容错：包成数组字符串
-					b, _ := json.Marshal([]string{sv})
-					v = string(b)
-				}
-			}
-			colNames = append(colNames, c)
-			ph = append(ph, "?")
-			argv = append(argv, v)
-		}
-		colNames = append(colNames, "created_at")
-		ph = append(ph, "?")
-		argv = append(argv, now)
-		_, err := tx.Exec(`INSERT INTO `+table+` (`+strings.Join(colNames, ", ")+`) VALUES (`+strings.Join(ph, ", ")+`)`, argv...)
-		if err != nil {
-			_ = tx.Rollback()
-			httpx.Error(w, http.StatusBadRequest, "bad_row", fmt.Sprintf("第 %d 行「%s」入库失败：%v", i+1, title, err))
-			return
-		}
-		// scenes：category 文本反写大类名（六板块过滤键）
-		if table == "scenes" && catID > 0 {
-			if _, err := tx.Exec(`UPDATE scenes SET category=COALESCE((
-				SELECT c2.name FROM categories c
-				LEFT JOIN categories c2 ON c2.id = COALESCE(NULLIF(c.parent_id,0), c.id)
-				WHERE c.id=?), category)
-				WHERE id=(SELECT MAX(id) FROM scenes)`, catID); err != nil {
-				_ = tx.Rollback()
-				s.writeErr(w, err)
-				return
-			}
-		}
-		inserted++
+		created++
 	}
 	if err := tx.Commit(); err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "inserted": inserted, "skipped": skipped})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "created": created, "total": len(arr), "failed": failed,
+	})
 }
 
-// linesToJSON：多行文本 → JSON 字符串数组（非法行内换行容错）
-func linesToJSON(text string) string {
-	parts := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			out = append(out, p)
-		}
+// ===== 求职面试（scene_job）· 页内快捷上架 =====
+// 求职面试板块完整复用「复述总结」的页内表单：标题 + 正文 + 小类目 + 最多 3 个引导讲述关键点。
+// 数据仍落在 scenes 表（category='求职面试'，五板块共用一张表），
+// 正文存 description，引导讲述关键点存 tips（JSON 字符串数组）；
+// 小类目走独立库 module='scene_job'，与其他板块的小类目互不干扰。
+
+// sceneBoardOf 取板块名：body 里 board 优先，缺省固定「求职面试」。
+func sceneBoardOf(m map[string]any) string {
+	name, _ := mapString(m, "board")
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "求职面试"
 	}
-	if len(out) == 0 {
-		return "[]"
-	}
-	b, _ := json.Marshal(out)
-	return string(b)
+	return name
 }
 
-// truncateTags：逗号分隔标签截断到 max 个（去空）
-func truncateTags(tags string, max int) string {
-	parts := strings.Split(tags, ",")
-	out := make([]string, 0, max)
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			out = append(out, p)
+// sceneJobCategoryFrom 解析求职面试小类目：category_id 优先，其次 category 名称（只认 scene_job 库）。
+// (id, "") 可用；(0, "") 表示未带；(0, msg) 表示不合法。
+func (s *Server) sceneJobCategoryFrom(m map[string]any) (int64, string) {
+	if v, ok := mapInt(m, "category_id"); ok && v > 0 {
+		var mod string
+		if err := s.db.QueryRow(`SELECT module FROM categories WHERE id=?`, v).Scan(&mod); err != nil || mod != "scene_job" {
+			return 0, "小类目不存在或不属于求职面试"
 		}
-		if len(out) >= max {
-			break
-		}
+		return int64(v), ""
 	}
-	return strings.Join(out, ",")
+	name, _ := mapString(m, "category")
+	if strings.TrimSpace(name) == "" {
+		name, _ = mapString(m, "category_name")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return 0, ""
+	}
+	var id int64
+	if err := s.db.QueryRow(`SELECT id FROM categories WHERE module='scene_job' AND name=? ORDER BY enabled DESC LIMIT 1`, name).Scan(&id); err != nil {
+		return 0, "小类目「" + name + "」不存在"
+	}
+	return id, ""
 }
 
-// handleAdminImportXlsx：POST /admin/api/import/parse-xlsx（multipart file + table）
-// Excel 第一页按列头名宽松映射成 rows（不入库），前端预览后再调 /admin/api/import/{table} 提交。
-func (s *Server) handleAdminImportXlsx(w http.ResponseWriter, r *http.Request) {
-	table := r.FormValue("table")
-	if _, ok := importInsertCols[table]; !ok {
-		httpx.Error(w, http.StatusBadRequest, "bad_table", "不支持的题库：只支持 topics/stories/scenes")
+// batchSceneJobCategory 批量上架用：名称未收录时自动建类目（scene_job 库上限 10 个启用）。
+func (s *Server) batchSceneJobCategory(tx *sql.Tx, item map[string]any) (int64, string) {
+	if v, ok := mapInt(item, "category_id"); ok && v > 0 {
+		var mod string
+		if err := tx.QueryRow(`SELECT module FROM categories WHERE id=?`, v).Scan(&mod); err != nil || mod != "scene_job" {
+			return 0, "小类目不存在"
+		}
+		return int64(v), ""
+	}
+	name, _ := asString(item["category"])
+	if strings.TrimSpace(name) == "" {
+		name, _ = asString(item["category_name"])
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return 0, "未选择小类目"
+	}
+	var id int64
+	if err := tx.QueryRow(`SELECT id FROM categories WHERE module='scene_job' AND name=? ORDER BY enabled DESC LIMIT 1`, name).Scan(&id); err == nil {
+		return id, ""
+	}
+	var n int
+	_ = tx.QueryRow(`SELECT COUNT(1) FROM categories WHERE module='scene_job' AND COALESCE(enabled,1)=1`).Scan(&n)
+	if n >= 10 {
+		return 0, "小类目已达上限 10 个"
+	}
+	res, ierr := tx.Exec(`INSERT INTO categories (module, name, emoji, description, sort, enabled, created_at)
+		VALUES ('scene_job', ?, '', '', ?, 1, ?)`, name, n+1, store.NowUTC())
+	if ierr != nil {
+		return 0, "小类目创建失败"
+	}
+	id, _ = res.LastInsertId()
+	return id, ""
+}
+
+// handleSceneQuickPublish POST 新建求职面试题；PUT 编辑（按 id）。
+func (s *Server) handleSceneQuickPublish(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPut {
+		s.updateSceneQuick(w, r)
 		return
 	}
-	file, _, err := r.FormFile("file")
+	if r.Method != http.MethodPost {
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
+		return
+	}
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	title, _ := mapString(m, "title")
+	title = strings.TrimSpace(title)
+	if title == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_title", "题目标题不能为空")
+		return
+	}
+	body, _ := mapString(m, "description")
+	if strings.TrimSpace(body) == "" {
+		body, _ = mapString(m, "body")
+	}
+	body = strings.TrimSpace(body)
+	if body == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_body", "正文不能为空")
+		return
+	}
+	catID, catErr := s.sceneJobCategoryFrom(m)
+	if catErr != "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_category", catErr)
+		return
+	}
+	if catID <= 0 {
+		httpx.Error(w, http.StatusBadRequest, "uncategorized", "请先选择小类目再上架（未归类不能上架）")
+		return
+	}
+	tips := storyStringArray(m["tips"], 3)
+	if tips == "[]" {
+		tips = storyStringArray(m["questions"], 3)
+	}
+	// 求职面试（2026-12-11）：正文=场景描述，新增「面试官问」(opener) 与「参考回应」(ref_answer)
+	opener, _ := mapString(m, "opener")
+	if strings.TrimSpace(opener) == "" {
+		opener, _ = mapString(m, "question")
+	}
+	opener = strings.TrimSpace(opener)
+	refAnswer, _ := mapString(m, "ref_answer")
+	refAnswer = strings.TrimSpace(refAnswer)
+	board := sceneBoardOf(m)
+	res, err := s.db.Exec(`INSERT INTO scenes
+		(title, description, opener, tips, ref_answer, enabled, sort, category, category_id, created_at)
+		VALUES (?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`,
+		title, body, opener, tips, refAnswer, board, catID, store.NowUTC())
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "no_file", "请选择 Excel 文件")
+		s.writeErr(w, err)
 		return
 	}
-	defer file.Close()
-	f, err := excelize.OpenReader(file)
+	id, _ := res.LastInsertId()
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "category_id": catID})
+}
+
+func (s *Server) updateSceneQuick(w http.ResponseWriter, r *http.Request) {
+	m, ok := decodeMap(w, r)
+	if !ok {
+		return
+	}
+	id, okID := mapInt(m, "id")
+	if !okID || id <= 0 {
+		id, okID = mapInt(m, "scene_id")
+	}
+	if !okID || id <= 0 {
+		httpx.Error(w, http.StatusBadRequest, "bad_id", "题目 id 无效")
+		return
+	}
+	title, _ := mapString(m, "title")
+	title = strings.TrimSpace(title)
+	if title == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_title", "题目标题不能为空")
+		return
+	}
+	body, _ := mapString(m, "description")
+	if strings.TrimSpace(body) == "" {
+		body, _ = mapString(m, "body")
+	}
+	body = strings.TrimSpace(body)
+	if body == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_body", "正文不能为空")
+		return
+	}
+	var curCat int64
+	_ = s.db.QueryRow(`SELECT COALESCE(category_id,0) FROM scenes WHERE id=?`, id).Scan(&curCat)
+	catID, catErr := s.sceneJobCategoryFrom(m)
+	if catErr != "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_category", catErr)
+		return
+	}
+	if catID <= 0 {
+		catID = curCat
+	}
+	if catID <= 0 {
+		httpx.Error(w, http.StatusBadRequest, "uncategorized", "请先选择小类目再上架（未归类不能上架）")
+		return
+	}
+	tips := storyStringArray(m["tips"], 3)
+	if tips == "[]" {
+		tips = storyStringArray(m["questions"], 3)
+	}
+	var curOpener, curRef string
+	_ = s.db.QueryRow(`SELECT COALESCE(opener,''), COALESCE(ref_answer,'') FROM scenes WHERE id=?`, id).Scan(&curOpener, &curRef)
+	opener, hasOpener := mapString(m, "opener")
+	if !hasOpener {
+		opener = curOpener
+	} else {
+		opener = strings.TrimSpace(opener)
+	}
+	refAnswer, hasRef := mapString(m, "ref_answer")
+	if !hasRef {
+		refAnswer = curRef
+	} else {
+		refAnswer = strings.TrimSpace(refAnswer)
+	}
+	res, err := s.db.Exec(`UPDATE scenes SET title=?, description=?, opener=?, tips=?, category_id=?, category=?, ref_answer=? WHERE id=?`,
+		title, body, opener, tips, catID, sceneBoardOf(m), refAnswer, id)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "bad_file", "Excel 解析失败："+err.Error())
+		s.writeErr(w, err)
 		return
 	}
-	defer f.Close()
-	sheets := f.GetSheetList()
-	if len(sheets) == 0 {
-		httpx.Error(w, http.StatusBadRequest, "bad_file", "Excel 没有工作表")
+	if n, _ := res.RowsAffected(); n == 0 {
+		httpx.Error(w, http.StatusNotFound, "not_found", "题目不存在")
 		return
 	}
-	raw, err := f.GetRows(sheets[0])
-	if err != nil || len(raw) < 2 {
-		httpx.Error(w, http.StatusBadRequest, "bad_file", "Excel 第一页没有数据行（首行为列头）")
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+}
+
+// handleSceneBatchPublish 批量上架求职面试题：items:[{title,description/body,questions/tips,category,category_id}]。
+// 单条失败不阻断其它，返回成功数与失败明细（行号从 1 开始）。
+func (s *Server) handleSceneBatchPublish(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		httpx.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "不支持的方法")
 		return
 	}
-	headers := raw[0]
-	// 列头宽松映射（→ 统一字段名）
-	alias := map[string]string{
-		"标题": "title", "题目": "title", "问题": "title",
-		"正文": "body", "内容": "body", "描述": "description", "场景描述": "description", "内容描述": "body",
-		"标签": "tags",
-		"提示": "hint", "方向提示": "hint",
-		"开场白": "opener",
-		"要点":  "tips", "提示要点": "tips",
-		"参考答案": "ref_answer", "示范稿": "ref_answer",
-		"级别": "level", "难度": "level",
-		"朗读秒数": "read_seconds", "时长": "read_seconds", "秒数": "read_seconds",
-		"追问": "questions", "问题列表": "questions",
-		"小类目": "category_text", "板块": "category_text", "分类": "category_text",
-	}
-	fieldIdx := map[string]int{}
-	for i, h := range headers {
-		h = strings.TrimSpace(h)
-		if name, ok := alias[h]; ok && fieldIdx[name] == 0 {
-			fieldIdx[name] = i + 1
-		}
-	}
-	if fieldIdx["title"] == 0 {
-		httpx.Error(w, http.StatusBadRequest, "bad_header", "第一行列头缺少「标题」列（模板列头：标题/正文/标签/提示…）")
+	m, ok := decodeMap(w, r)
+	if !ok {
 		return
 	}
-	rows := make([]map[string]any, 0, len(raw)-1)
-	for _, line := range raw[1:] {
-		get := func(field string) string {
-			idx := fieldIdx[field]
-			if idx == 0 || idx > len(line) {
-				return ""
-			}
-			return strings.TrimSpace(line[idx-1])
-		}
-		title := get("title")
-		if title == "" {
+	raw, exists := m["items"]
+	if !exists {
+		httpx.Error(w, http.StatusBadRequest, "bad_items", "缺少 items")
+		return
+	}
+	arr, ok := raw.([]any)
+	if !ok || len(arr) == 0 {
+		httpx.Error(w, http.StatusBadRequest, "bad_items", "items 必须是非空数组")
+		return
+	}
+	if len(arr) > 500 {
+		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 500 条")
+		return
+	}
+	board := sceneBoardOf(m)
+	created := 0
+	failed := []map[string]any{}
+	tx, err := s.db.Begin()
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	for idx, v := range arr {
+		item, ok := v.(map[string]any)
+		if !ok {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "格式错误"})
 			continue
 		}
-		m := map[string]any{"title": title}
-		if v := get("body"); v != "" {
-			if table == "stories" {
-				m["content"] = linesToJSON(v) // 故事表列名是 content（JSON 数组），每行一段
-			} else {
-				m["body"] = v
-			}
+		title, _ := asString(item["title"])
+		title = strings.TrimSpace(title)
+		if title == "" {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "标题为空"})
+			continue
 		}
-		if v := get("description"); v != "" {
-			m["description"] = v
+		body, _ := asString(item["description"])
+		if strings.TrimSpace(body) == "" {
+			body, _ = asString(item["body"])
 		}
-		if v := get("tags"); v != "" {
-			m["tags"] = v
+		body = strings.TrimSpace(body)
+		if body == "" {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "正文为空"})
+			continue
 		}
-		if v := get("hint"); v != "" {
-			m["hint"] = v
+		catID, catReason := s.batchSceneJobCategory(tx, item)
+		if catReason != "" {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": catReason})
+			continue
 		}
-		if v := get("opener"); v != "" {
-			m["opener"] = v
+		tips := storyStringArray(item["tips"], 3)
+		if tips == "[]" {
+			tips = storyStringArray(item["questions"], 3)
 		}
-		if v := get("tips"); v != "" {
-			m["tips"] = linesToJSON(v) // 每行一条 → JSON 数组
+		opener, _ := asString(item["opener"])
+		if strings.TrimSpace(opener) == "" {
+			opener, _ = asString(item["question"])
 		}
-		if v := get("ref_answer"); v != "" {
-			m["ref_answer"] = v
+		opener = strings.TrimSpace(opener)
+		refAnswer, _ := asString(item["ref_answer"])
+		refAnswer = strings.TrimSpace(refAnswer)
+		if _, err := tx.Exec(`INSERT INTO scenes
+			(title, description, opener, tips, ref_answer, enabled, sort, category, category_id, created_at)
+			VALUES (?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`,
+			title, body, opener, tips, refAnswer, board, catID, store.NowUTC()); err != nil {
+			failed = append(failed, map[string]any{"row": idx + 1, "reason": "写入失败"})
+			continue
 		}
-		if v := get("level"); v != "" {
-			m["level"] = v
-		}
-		if v := get("read_seconds"); v != "" {
-			if n, err := strconv.Atoi(v); err == nil {
-				m["read_seconds"] = n
-			}
-		}
-		if v := get("questions"); v != "" {
-			m["questions"] = linesToJSON(v)
-		}
-		if v := get("category_text"); v != "" {
-			m["category_text"] = v
-		}
-		rows = append(rows, m)
+		created++
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "headers": headers, "count": len(rows), "rows": rows})
+	if err := tx.Commit(); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "created": created, "total": len(arr), "failed": failed,
+	})
 }
 
-// resolveCategoryText：把行内「小类目/板块」文本反查为 categories.id（module 匹配），找不到回 0
-func (s *Server) resolveCategoryText(table, text string) int {
-	if strings.TrimSpace(text) == "" {
-		return 0
-	}
-	module := categoryModuleOf(table)
-	var id int
-	if err := s.db.QueryRow(`SELECT id FROM categories WHERE module=? AND name=? LIMIT 1`, module, strings.TrimSpace(text)).Scan(&id); err != nil {
-		return 0
-	}
-	return id
-}
-
+// handleSceneReorder 题库顺序（方案 A）：接收 {category, ids:[...]}，按传入顺序把该板块题目 sort 写为 0,1,2...
 // 与小程序 /v1/scenes 的 ORDER BY sort,id 对齐。ids 必须全部属于同一 category，防止跨板块串数据。
 func (s *Server) handleSceneReorder(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -1992,6 +2620,7 @@ func (s *Server) handleSceneReorder(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "updated": len(ids), "category": category})
 }
 
+// handleStoryReorder 复述总结题库顺序：接收 {ids:[...]}，按传入顺序把 stories 表 sort 写为 0,1,2...
 // 与小程序 /v1/stories 的 ORDER BY sort,id 对齐。stories 为独立表，与场景六板块互不影响。
 func (s *Server) handleStoryReorder(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
