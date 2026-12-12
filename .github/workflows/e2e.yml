@@ -67,7 +67,7 @@ jobs:
             --pkp /tmp/private.key \
             --appid ${{ secrets.MINI_APPID }} \
             --uv "${GITHUB_REF_NAME#v}" \
-            --ud "actions ${{ github.sha }}" \
+            --ud "小风 · ${GITHUB_REF_NAME} · actions ${GITHUB_SHA::7}" \
             --robot 1
       - name: 清理密钥
         if: always()

@@ -1,7 +1,9 @@
 # 版本记录（CHANGELOG）
 
 > 小程序版本号唯一来源：`miniprogram/utils/config.js` 的 `APP_VERSION`（上传前 bump）。
-> 体验版自 2026-12-12 起走 GitHub Actions 方案三（tag `v*` → smoke → miniprogram-ci robot-1 上传，先 smoke 后 upload 防坏版本）；Win DevTools 降级为真机验收兜底。
+> 体验版自 2026-12-12 走 GitHub Actions 方案三（tag `v*` → smoke → miniprogram-ci robot-1 上传，先 smoke 后 upload 防坏版本）；Win DevTools 降级为真机验收兜底。
+> 机器人分工：robot 1 = Actions 发版位（tag 触发），robot 2 = dell 本地实测位（不顶体验版）；DevTools（feng-1）= 真机验收兜底。
+> 体验版自动接班（官方社区 2021-09-24 答复）：同一 robot 上传且其上一次上传包已是体验版时，新包自动接替为体验版、二维码不变。首次在后台把某个 robot 1 包「选为体验版本」后，后续 tag 上传全自动接班，无需再动后台。
 > 惯例：**每次上传体验版后在本表追加一行**；`-d` 描述一并记录（MP 后台按描述区分版本）。
 > 墨菲（automator，依赖 DevTools GUI）已随 Win 工作流停用；回归 = wxa-runner smoke（夹具模式，dell/Actions 双执行位）+ 三主题截图审查（docs/ui-shots/）。
 
@@ -27,4 +29,4 @@
 ## 待办口径
 
 - 龙哥侧：MP 后台勾选最新体验版（当前应勾 **v0.2.12**；注意 0.2.4～0.2.11 均上传过但从未勾选，体验版曾长期停在 0.2.1）；正式发布前关闭生产 `ALLOW_DEV_LOGIN`（挂账）。
-- 开发侧：上传体验版前 bump `APP_VERSION` → push → fengwin `git checkout -B master origin/master` → 墨菲全绿 → `cli.bat upload` → 本表追加一行。
+- 开发侧：上传体验版前 bump `APP_VERSION` → push → 打 tag `v*`（Actions 自动 smoke→upload robot-1，备注带「小风」）→ 本表追加一行。
