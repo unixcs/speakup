@@ -84,7 +84,8 @@ const SCENE_COPY = {
     heroTitle: '自然接话，聊得更顺畅',
     heroSub: '从日常场景开始，练习清楚回应',
     guidance: '自然地回一句就可以继续，录音最长 3 分钟。',
-    speaker: '对方说'
+    // 龙哥 PR#2 对齐说话人标签：日常聊天也走「对方问」（v0.2.18 重接；冲突处理保持「对方说」）
+    speaker: '对方问'
   },
   商务对接: {
     key: 'business',

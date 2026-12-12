@@ -27,6 +27,7 @@
 | v0.2.15 | 2026-12-12 | `14d7ac1` | 245.9KB | 版本字符串对齐重传（config.js bump，代码与 v0.2.14 相同仅版本号）；三主题 11 页截图已入库 docs/ui-shots/2026-12-12/ | Actions smoke+upload 双绿（run 48972021434）；**已设为体验版（robot 1 接班链激活）** |
 | v0.2.16 | 2026-12-12 | `c40caf3` | 245.9KB | 龙哥 PR 合批：#1 题库缓存10min→1min + #3–#6 链（后台查重/跨板块严格校验/reorder接口/↑↓排序按钮）+ #2 后台题库管理整体改造（九板块统一管理/拖拽排序/Excel批量上传+预览上架/严格格式识别/查重带编辑删除/batch-publish等新接口）；前端：新版今日推荐卡（准备30秒meta+双按钮）等45文件迭代；e2e 断言对齐新首页 | tx: go test 全绿 + dev_smoke 131/131 + 本地 smoke PASS；Actions: run 48983388841 smoke+upload 双绿；后端已同步部署 yun 20261212a |
 | v0.2.17 | 2026-12-12 | `584a04b` | — | 止损回滚：miniprogram 整体回到 v0.2.15 精修 UI（PR#2 视觉层覆盖事故）；server/后台保持 #2 新版 | 本地 smoke PASS（牌堆断言对齐回滚后 UI）；Actions run 48986854609 smoke+upload 双绿 |
+| v0.2.18 | 2026-12-12 | （tag 后回填） | — | 手术式重接龙哥 PR#2 功能层（UI 保持 v0.2.15 精修）：scenes 小类目对接 scene_job（rootName 过滤+列表行小类目名）、story-detail 回归「练习目标+复述骨架」卡（自选材料换 RETELL_HINT）、ref.js 映射 sub_category、copy 日常聊天说话人「对方问」；其余 45 文件中龙哥旧线漂移（录音桩/筛选字符串化/M30/主题接入等回退）一律保 v0.2.15 | 本地 smoke PASS + scenes/story-detail 页 console 零报错；Actions run（tag 后回填）|
 
 ## 待办口径
 
