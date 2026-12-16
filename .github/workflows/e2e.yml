@@ -40,6 +40,10 @@ jobs:
       - name: 首页正常态冒烟（夹具数据七项断言 + console 零报错）
         run: node smoke.js pages/home/home
 
+      # 探针分支专用：页脚 button vs view 对齐取证（读完数据即删分支）
+      - name: 页脚对齐探针（计算样式 + UA 规则原文）
+        run: node probe-footer.js
+
       - name: 归档截图产物
         if: always()
         uses: actions/upload-artifact@v4
