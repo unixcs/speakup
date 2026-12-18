@@ -21,6 +21,12 @@ import (
 	"github.com/speakup/server/internal/store"
 )
 
+// maxReorderIDs 题库/类目拖拽排序单次可提交的条目上限。
+// 后台置顶会把当前板块全部题目的 id 一次性提交给 reorder 接口；
+// 求职面试板块已超 600 题，旧的 500 上限会导致置顶失败。统一放宽到 5000，
+// 覆盖所有带排序按钮的板块（六场景 + 复述总结 + 各板块小类目）。
+const maxReorderIDs = 5000
+
 func queryInt(r *http.Request, name string, def, max int) int {
 	raw := r.URL.Query().Get(name)
 	if raw == "" {
@@ -2893,8 +2899,8 @@ func (s *Server) handleSceneReorder(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_ids", "ids 必须是非空数组")
 		return
 	}
-	if len(arr) > 500 {
-		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 500 条")
+	if len(arr) > maxReorderIDs {
+		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 5000 条")
 		return
 	}
 	ids := make([]int64, 0, len(arr))
@@ -2971,8 +2977,8 @@ func (s *Server) handleStoryReorder(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_ids", "ids 必须是非空数组")
 		return
 	}
-	if len(arr) > 500 {
-		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 500 条")
+	if len(arr) > maxReorderIDs {
+		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 5000 条")
 		return
 	}
 	ids := make([]int64, 0, len(arr))
@@ -3061,8 +3067,8 @@ func (s *Server) handleCategoryReorder(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_ids", "ids 必须是非空数组")
 		return
 	}
-	if len(arr) > 100 {
-		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 100 条")
+	if len(arr) > maxReorderIDs {
+		httpx.Error(w, http.StatusBadRequest, "too_many", "单次最多 5000 条")
 		return
 	}
 	ids := make([]int64, 0, len(arr))
