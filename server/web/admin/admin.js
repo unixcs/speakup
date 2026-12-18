@@ -3785,6 +3785,7 @@
         '</div>';
       html += '<div class="table-wrap"><table class="data"><thead><tr>' + head + '</tr></thead>' +
         '<tbody id="resourceBody">' + resourceRows(key, items) + '</tbody></table></div>' +
+        '<div class="filter-empty" id="capTip" hidden>「全部题目」仅显示前 <b>' + ALL_VIEW_LIMIT + '</b> 道，共 <b>' + esc(items.length) + '</b> 道；点上方具体小类目可查看该类目全部题目，或用搜索框查找。</div>' +
         '<div class="filter-empty" id="filterEmpty" hidden>当前筛选下没有题目，点「<b>全部题目</b>」看全部。</div>';
     }
     html += '</div>';
@@ -5412,6 +5413,7 @@
   }
 
   // 按「状态（全部/已上架/草稿）× 小类目 × 搜索词」过滤列表行，并同步按钮激活态与数量
+  var ALL_VIEW_LIMIT = 100; // 「全部」视图最多显示条数；具体小类目/搜索不受限
   function applyListFilter(container) {
     if (!container) return;
     var f = listFilterState();
@@ -5420,6 +5422,11 @@
     var rows = container.querySelectorAll('tr[data-row]');
     var shown = 0;
     var catCount = {};
+    // 只在「全部」视图（未选小类目、未搜索、状态=all）启用 100 条上限；
+    // 点具体小类目 / 已上架 / 草稿 / 搜索时 isAllView=false，显示全部匹配题目。
+    var isAllView = f.status === 'all' && !f.cat && !q;
+    var allShown = 0;
+    var allTotal = 0;
     Array.prototype.forEach.call(rows, function (row) {
       var st = row.getAttribute('data-status') || 'pub';
       var cat = row.getAttribute('data-cat') || '';
@@ -5427,8 +5434,10 @@
       var statusOK = f.status === 'all' || st === f.status;
       if (statusOK && cat) catCount[cat] = (catCount[cat] || 0) + 1;
       var ok = statusOK && (!f.cat || cat === f.cat) && (!q || hay.indexOf(q) !== -1);
-      row.style.display = ok ? '' : 'none';
-      if (ok) shown++;
+      if (isAllView && ok) allTotal++;
+      var display = ok && (!isAllView || allShown++ < ALL_VIEW_LIMIT);
+      row.style.display = display ? '' : 'none';
+      if (display) shown++;
     });
     Array.prototype.forEach.call(container.querySelectorAll('[data-action="list-filter"]'), function (b) {
       var kind = b.getAttribute('data-kind');
@@ -5443,8 +5452,10 @@
     });
     var tableWrap = container.querySelector('.table-wrap');
     var empty = container.querySelector('#filterEmpty');
+    var capTip = container.querySelector('#capTip');
     var filtered = f.status !== 'all' || !!f.cat || !!q;
     if (empty) empty.hidden = !(filtered && shown === 0);
+    if (capTip) capTip.hidden = !(isAllView && allTotal > ALL_VIEW_LIMIT);
     if (tableWrap) tableWrap.style.display = (filtered && shown === 0) ? 'none' : '';
   }
 
