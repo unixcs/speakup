@@ -132,8 +132,14 @@ func Open(dataDir string) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: backfill story emoji: %w", err)
 	}
+	// 2026-12-19 需求一口径变更（主人拍板）：存量用户 ID 也全量迁五位数（35→10035），
+	// 幂等；必须在 BackfillNicknames/BumpUserSeqFloor 之前跑（后续钩子按新 ID 口径工作）
+	if err := ShiftUserIDsToFiveDigits(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: shift user ids: %w", err)
+	}
 	// 2026-12-18 需求一：存量空昵称用户一次性随机补齐（幂等）+
-	// users 自增起点抬到 10001（新用户 5 位 ID，存量保留原 ID，幂等）
+	// users 自增起点抬到 10001（新用户 5 位 ID，与迁移后的存量 ID 同口径）
 	if err := BackfillNicknames(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: backfill nicknames: %w", err)

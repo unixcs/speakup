@@ -153,6 +153,12 @@ Page({
         const files = (res.tempFiles || []).filter(function (f) { return f && f.tempFilePath })
         if (!files.length) return
         that.uploadImages(files)
+      },
+      fail: function (res) {
+        // 用户取消选图是正常操作，静默；其它失败（隐私未授权/权限拦截等）给可行动的提示
+        const msg = String((res && res.errMsg) || '')
+        if (msg.indexOf('cancel') >= 0) return
+        wx.showToast({ title: '无法打开相册或相机，请检查权限后重试', icon: 'none' })
       }
     })
   },
@@ -183,7 +189,13 @@ Page({
           next()
         })
         .catch(function (err) {
-          wx.showToast({ title: (err && err.message) || '截图上传失败，请重试', icon: 'none' })
+          // 服务端未部署/版本未就绪时 404 会被全局映射成「内容不存在或已下线」，
+          // 对截图场景误导（主人 2026-12-19 真机反馈）；换成明确文案
+          const code = err && err.code
+          const msg = (code === 'not_found' || code === 'bad_id' || code === 'content_not_found')
+            ? '截图服务暂不可用，请稍后重试'
+            : (err && err.message) || '截图上传失败，请重试'
+          wx.showToast({ title: msg, icon: 'none' })
           next()
         })
     }
@@ -232,7 +244,11 @@ Page({
       })
       .catch(function (err) {
         that.setData({ submitting: false })
-        wx.showToast({ title: (err && err.message) || '提交失败，请稍后再试', icon: 'none' })
+        const code = err && err.code
+        const msg = (code === 'not_found' || code === 'bad_id' || code === 'content_not_found')
+          ? '反馈服务暂不可用，请稍后重试'
+          : (err && err.message) || '提交失败，请稍后再试'
+        wx.showToast({ title: msg, icon: 'none' })
       })
   },
 
