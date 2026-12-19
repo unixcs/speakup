@@ -72,6 +72,7 @@ type Limiter struct {
 	mu      sync.Mutex
 	rate    float64 // tokens per second
 	burst   float64
+	window  time.Duration // 配置窗口（GC 阈值取 max(10min, window)，防 24h 窗口被 10min GC 架空——对抗审查 P1-3，2026-12-19）
 	buckets map[string]*bucket
 	lastGC  time.Time
 }
@@ -87,6 +88,7 @@ func NewLimiter(count int, per time.Duration) *Limiter {
 	return &Limiter{
 		rate:    float64(count) / per.Seconds(),
 		burst:   float64(count),
+		window:  per,
 		buckets: make(map[string]*bucket),
 		lastGC:  time.Now(),
 	}
@@ -114,9 +116,16 @@ func (l *Limiter) Allow(key string) bool {
 		return false
 	}
 	b.tokens--
-	if now.Sub(l.lastGC) > 10*time.Minute {
+	// GC 阈值 = max(10分钟, 配置窗口)：空闲超过阈值才整桶回收。
+	// 窗口 < 10min（如 1min 接口）保持原 10min 回收节奏；长窗口（如 24h 意见反馈）
+	// 不再被 10min GC 重置成「歇 10 分钟就满血」，保证 count/per 语义真实生效。
+	gcAfter := 10 * time.Minute
+	if l.window > gcAfter {
+		gcAfter = l.window
+	}
+	if now.Sub(l.lastGC) > gcAfter {
 		for k, v := range l.buckets {
-			if now.Sub(v.last) > 10*time.Minute {
+			if now.Sub(v.last) > gcAfter {
 				delete(l.buckets, k)
 			}
 		}

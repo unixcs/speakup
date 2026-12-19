@@ -1,0 +1,135 @@
+<!-- 意见反馈（需求三，2026-12-18）：1:1 复刻微信官方反馈页动线。
+     单页四状态：type 选择 → sub 子类（bug/report）→ form 表单 → done 成功。
+     全 token 渲染（竹青/墨夜自动换肤）；截图/联系方式选填；提交落商家后台。 -->
+<view class="fb {{themeCls}}">
+
+  <!-- 屏1：反馈类型选择（官方三选项） -->
+  <block wx:if="{{step === 'type'}}">
+    <view class="fb-lead">请选择反馈类型</view>
+    <view class="fb-type-list">
+      <view
+        class="fb-type-card"
+        wx:for="{{['bug', 'suggestion', 'report']}}"
+        wx:key="*this"
+        data-key="{{item}}"
+        bindtap="pickType"
+        hover-class="fb-type-hover"
+      >
+        <view class="fb-type-icon">{{item === 'bug' ? '⚠️' : item === 'suggestion' ? '💡' : '🛡️'}}</view>
+        <view class="fb-type-main">
+          <view class="fb-type-label">{{item === 'bug' ? '功能异常' : item === 'suggestion' ? '产品建议' : '违规举报'}}</view>
+          <view class="fb-type-desc">{{item === 'bug' ? '小程序无法正常使用、闪退、卡顿等' : item === 'suggestion' ? '功能改进、体验优化等建议' : '举报违法违规内容或行为'}}</view>
+        </view>
+        <view class="fb-arrow">›</view>
+      </view>
+    </view>
+    <view class="fb-note">提交后可在 48 小时内收到客服回复（如你勾选允许联系）</view>
+  </block>
+
+  <!-- 屏2：子类选择（功能异常 8 项 / 违规举报 11 项，官方口径） -->
+  <block wx:if="{{step === 'sub'}}">
+    <view class="fb-nav" bindtap="backToType" hover-class="fb-nav-hover">
+      <text class="fb-back">‹</text>
+      <text>重新选择类型</text>
+    </view>
+    <view class="fb-lead">{{typeKey === 'bug' ? '选择遇到的问题' : '选择举报原因'}}</view>
+    <view class="fb-sub-list">
+      <view
+        class="fb-sub-item"
+        wx:for="{{typeKey === 'bug' ? bugItems : reportItems}}"
+        wx:key="*this"
+        data-cat="{{item}}"
+        bindtap="pickSub"
+        hover-class="fb-sub-hover"
+      >
+        <text>{{item}}</text>
+        <text class="fb-arrow">›</text>
+      </view>
+    </view>
+  </block>
+
+  <!-- 屏3：表单（官方 0/200 + 截图 0/4 + 联系方式 + 48h 勾选） -->
+  <block wx:if="{{step === 'form'}}">
+    <!-- 当前类型/子类，点击可返回重选 -->
+    <view
+      class="fb-crumb"
+      bindtap="{{typeKey === 'bug' || typeKey === 'report' ? 'backToSub' : 'backToType'}}"
+      hover-class="fb-nav-hover"
+    >
+      <text class="fb-crumb-tag">{{typeLabel}}</text>
+      <text class="fb-crumb-cat" wx:if="{{category}}">{{category}}</text>
+      <text class="fb-crumb-edit">修改</text>
+    </view>
+
+    <view class="fb-card">
+      <view class="fb-field-label">请描述你的问题或建议</view>
+      <view class="fb-textarea-wrap">
+        <textarea
+          class="fb-textarea"
+          value="{{content}}"
+          maxlength="{{200}}"
+          placeholder="{{typeKey === 'bug' ? '请详细描述你遇到的问题，例如操作步骤、出现频率、影响范围等' : typeKey === 'suggestion' ? '请详细描述你的建议或期望的功能效果' : '请详细描述举报内容，如涉及的具体页面、内容或行为'}}"
+          placeholder-class="fb-ph"
+          bindinput="onContentInput"
+          disabled="{{submitting}}"
+        ></textarea>
+        <view class="fb-count {{contentLen >= 10 ? 'fb-count-ok' : ''}}">{{contentLen}}/200</view>
+      </view>
+      <view class="fb-min-tip" wx:if="{{contentLen > 0 && contentLen < 10}}">至少填写 10 个字</view>
+
+      <!-- 截图（0/4）：宫格上传，预览 + 删除 -->
+      <view class="fb-field-label fb-label-gap">添加截图（选填，最多 4 张）</view>
+      <view class="fb-img-grid">
+        <view class="fb-img-cell" wx:for="{{images}}" wx:key="key">
+          <image class="fb-img" src="{{item.path}}" mode="aspectFill" data-idx="{{index}}" bindtap="previewImage" />
+          <view class="fb-img-x" data-idx="{{index}}" catchtap="removeImage">×</view>
+        </view>
+        <view class="fb-img-add" wx:if="{{images.length < 4}}" bindtap="addImage" hover-class="fb-sub-hover">
+          <text class="fb-add-plus">＋</text>
+          <text class="fb-add-text" wx:if="{{uploading}}">上传中…</text>
+        </view>
+      </view>
+
+      <!-- 联系方式（选填）：邮箱或手机号 -->
+      <view class="fb-field-label fb-label-gap">联系方式（选填）</view>
+      <input
+        class="fb-contact"
+        value="{{contact}}"
+        maxlength="{{100}}"
+        placeholder="邮箱或手机号，方便我们联系你"
+        placeholder-class="fb-ph"
+        bindinput="onContactInput"
+        disabled="{{submitting}}"
+      />
+
+      <!-- 48h 客服联系勾选（官方默认勾选） -->
+      <view class="fb-agree">
+        <checkbox-group bindchange="toggleContact">
+          <label class="fb-agree-label">
+            <checkbox value="on" checked="{{allowContact}}" color="#1D5C46" class="fb-check" />
+            <text class="fb-agree-text">允许开发者通过微信客服在 48 小时内联系我</text>
+          </label>
+        </checkbox-group>
+      </view>
+    </view>
+
+    <button
+      class="fb-submit {{canSubmit && !submitting ? 'fb-submit-on' : ''}}"
+      bindtap="submit"
+      disabled="{{submitting}}"
+      hover-class="none"
+    >{{submitting ? '提交中…' : '提交'}}</button>
+    <view class="fb-note">提交即表示同意《用户协议与隐私政策》；反馈内容仅管理员可见</view>
+  </block>
+
+  <!-- 屏4：成功态（官方口径「已收到你的反馈」） -->
+  <block wx:if="{{step === 'done'}}">
+    <view class="fb-done">
+      <view class="fb-done-circle">✓</view>
+      <view class="fb-done-title">已收到你的反馈</view>
+      <view class="fb-done-desc">感谢你的反馈！我们会认真查看每一条内容，如你勾选了允许联系，48 小时内会有客服与你联系。</view>
+      <button class="fb-back-btn" bindtap="backHome" hover-class="none">返回</button>
+    </view>
+  </block>
+
+</view>

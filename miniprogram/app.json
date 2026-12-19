@@ -11,7 +11,8 @@
     "pages/stories/stories",
     "pages/story-detail/story-detail",
     "pages/scenes/scenes",
-    "pages/agreement/agreement"
+    "pages/agreement/agreement",
+    "pages/feedback/feedback"
   ],
   "window": {
     "navigationBarBackgroundColor": "#EAF7EE",

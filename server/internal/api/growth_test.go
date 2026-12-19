@@ -48,7 +48,7 @@ func TestPracticedEndpoint(t *testing.T) {
 		return id
 	}
 	roundA := insertRound(1, env.topicID, "reviewed") // 练完且打卡
-	insertRound(2, topicB, "reviewed") // 练完没打卡：T3.3 起也算「已练」
+	insertRound(2, topicB, "reviewed")                // 练完没打卡：T3.3 起也算「已练」
 	insertRound(3, 0, "reviewed")                     // 自选材料：不算
 	insertRound(4, env.topicID, "recorded")           // 还没点评完：不算
 

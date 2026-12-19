@@ -22,6 +22,12 @@
         <view class="user-sub member-badge" wx:elif="{{isMember && !(gate && gate.memberUiHidden)}}">会员有效期至 {{memberUntil}}</view>
         <view class="user-sub" wx:elif="{{quotaPill}}" bindtap="onTapQuota">{{quotaPill}}</view>
         <view class="user-sub" wx:elif="{{loading}}">正在加载…</view>
+        <!-- 需求1（2026-12-18）：第三行「已登录 用户ID：{id}」——报修/反馈单精准定位到人。
+             验收：已登录与用户ID间一个半角空格+全角冒号；切号不残留（wx:if 绑定 user）；
+             长按可复制（user-select，不调剪贴板接口，隐私指引无剪贴板声明）。 -->
+        <view class="user-sub user-id-line" wx:if="{{user && accountId}}">
+          <text user-select="{{true}}">已登录 用户ID：{{accountId}}</text>
+        </view>
       </view>
     </view>
   </view>
@@ -127,13 +133,11 @@
        2026-12-16 龙哥拍板：两行分组——行1 协议两链接（对标竞品一行式），
        行2 意见反馈 · 关于九言·版本号（合并落款，点弹主题化弹窗；
        弹窗文案后台「界面文案·关于九言」可编辑）。目的：版本更新后页脚
-       一眼可见是否生效。【v0.2.55】行2 对齐改 overlay 方案：文字由 view.foot-link
-       渲染（与行1/关于九言同机制必然对齐），button 退化为透明绝对定位覆盖层只接
-       open-type=feedback；UA button 内在度量（幽灵宽度 184px/行高 2.55）在 button
-       无文字后彻底失活——两轮 CSS（v0.2.53 inline-flex / v0.2.54 cf7d454
-       block+line-height）均被 UA 压制，不再正面博弈。
-       F-01 曾把「关于九言」提为常驻卡，现按拍板退役收进页脚——「入口常驻可达」
-       的合规意图由页脚小字承接（不归 audit_ui 管，审核态同样可点）。 -->
+       一眼可见是否生效。
+       【v0.2.59 需求三】「意见反馈」改跳自建反馈页（1:1 复刻官方 UI，提交落
+       商家后台）。官方 open-type=feedback 透明覆盖层按钮整体退役——该按钮正是
+       「关于九言点不动」的根因：UA button:not([size=mini]) 内在宽度 184px 压过
+       单 class，隐形按钮盖住右侧「关于九言」四字。 -->
   <view class="foot">
     <view class="foot-links">
       <view class="foot-link" bindtap="goAgreement" data-tab="privacy">用户协议与隐私政策</view>
@@ -141,10 +145,7 @@
       <view class="foot-link" bindtap="goAgreement" data-tab="voice">声纹授权协议</view>
     </view>
     <view class="foot-links">
-      <view class="foot-cell">
-        <view class="foot-link">意见反馈</view>
-        <button class="foot-feedback-btn" open-type="feedback" hover-class="none"></button>
-      </view>
+      <view class="foot-link" bindtap="goFeedback">意见反馈</view>
       <text class="foot-sep">·</text>
       <!-- 【v0.2.53 需求三】只读组变浅色；点击保留（2026-12-17 拍板：弹窗入口不撤） -->
       <view class="foot-link foot-mute" bindtap="showAbout">关于九言 · {{version}}</view>
@@ -189,6 +190,34 @@
       <view class="about-extra" wx:if="{{aboutExtra}}"><text>{{aboutExtra}}</text></view>
       <view class="about-version">版本 {{version}}</view>
       <button class="btn btn-primary about-cta" bindtap="closeAbout">知道了</button>
+    </view>
+  </view>
+
+  <!-- 改名底部弹层（需求1 01，2026-12-18）：对标竞品随机名（踏实的羚羊/聪明的白鹭），
+       输入手动改 + 随机重摇；重名允许（微信同款，认人靠唯一用户ID，主人拍板）。
+       键盘弹起不遮输入（adjust-position 默认 true）；点遮罩不关防误触丢输入 -->
+  <view class="rename-mask" wx:if="{{renameOpen}}">
+    <view class="rename-pop" catchtap="noop">
+      <view class="rename-bar"></view>
+      <view class="rename-title">修改昵称</view>
+      <view class="rename-row">
+        <input
+          class="rename-input"
+          value="{{renameValue}}"
+          maxlength="{{12}}"
+          placeholder="输入昵称（最多 12 个字）"
+          placeholder-class="rename-ph"
+          bindinput="onRenameInput"
+          confirm-type="done"
+          bindconfirm="renameSave"
+        />
+        <view class="rename-shuffle" bindtap="renameShuffle" hover-class="rename-shuffle-hover">
+          <text class="shuffle-ico">🔄</text>
+          <text>换一个</text>
+        </view>
+      </view>
+      <view class="rename-count" wx:if="{{renameValue.length}}">{{renameValue.length}}/12</view>
+      <button class="btn btn-primary rename-save" bindtap="renameSave" loading="{{renameBusy}}" disabled="{{!renameValue.length || renameBusy}}">保存</button>
     </view>
   </view>
 </view>

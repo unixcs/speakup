@@ -3125,3 +3125,95 @@ func (s *Server) handleCategoryReorder(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "updated": len(ids), "module": module, "parent": parent})
 }
+
+// handleAdminFeedbackList GET /admin/api/feedback?status=&type=&q=&limit=&offset=
+// 意见反馈后台列表（2026-12-18 需求三）：未处理优先，再按时间倒序；q 搜内容/昵称/用户ID/联系方式。
+func (s *Server) handleAdminFeedbackList(w http.ResponseWriter, r *http.Request) {
+	limit := queryInt(r, "limit", 50, 200)
+	offset := queryInt(r, "offset", 0, 0)
+	status := strings.TrimSpace(r.URL.Query().Get("status"))
+	typ := strings.TrimSpace(r.URL.Query().Get("type"))
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if status != "" && !store.FeedbackStatuses[status] {
+		httpx.Error(w, http.StatusBadRequest, "bad_status", "无效的状态过滤值")
+		return
+	}
+	if typ != "" && !store.FeedbackTypes[typ] {
+		httpx.Error(w, http.StatusBadRequest, "bad_type", "无效的类型过滤值")
+		return
+	}
+	rows, err := store.ListFeedbacks(s.db, status, typ, q, limit, offset)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	open, processing, resolved, err := store.CountFeedbacksByStatus(s.db)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(rows))
+	for _, f := range rows {
+		items = append(items, feedbackView(f))
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"feedbacks": items,
+		"counts":    map[string]int{"open": open, "processing": processing, "resolved": resolved},
+	})
+}
+
+// handleAdminFeedbackPatch PATCH /admin/api/feedback/{id}：状态流转。
+func (s *Server) handleAdminFeedbackPatch(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		httpx.Error(w, http.StatusBadRequest, "bad_id", "无效的反馈 id")
+		return
+	}
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_json", "请求数据格式错误")
+		return
+	}
+	status := strings.TrimSpace(req.Status)
+	if !store.FeedbackStatuses[status] {
+		httpx.Error(w, http.StatusBadRequest, "bad_status", "状态只能是 open/processing/resolved")
+		return
+	}
+	if err := store.UpdateFeedbackStatus(s.db, id, status); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			httpx.Error(w, http.StatusNotFound, "feedback_not_found", "反馈不存在")
+			return
+		}
+		s.writeErr(w, err)
+		return
+	}
+	f, err := store.GetFeedbackByID(s.db, id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "feedback": feedbackView(f)})
+}
+
+// feedbackView 后台响应形状（images JSON 字符串就地解析成数组）。
+func feedbackView(f *store.Feedback) map[string]any {
+	images := []string{}
+	if f.Images != "" {
+		_ = json.Unmarshal([]byte(f.Images), &images)
+	}
+	return map[string]any{
+		"id":            f.ID,
+		"user_id":       f.UserID,
+		"nickname":      f.Nickname,
+		"type":          f.Type,
+		"category":      f.Category,
+		"content":       f.Content,
+		"contact":       f.Contact,
+		"allow_contact": f.AllowContact,
+		"images":        images,
+		"status":        f.Status,
+		"created_at":    f.CreatedAt,
+	}
+}

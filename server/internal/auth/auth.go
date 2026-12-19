@@ -225,6 +225,15 @@ func (m *Manager) DevLogin(deviceID, ip string) (string, *store.User, error) {
 	if err != nil {
 		return "", nil, err
 	}
+	// 同 wx-login：空昵称演示用户补随机名（后台列表口径一致，不覆盖已设置昵称）
+	if user.Nickname == "" {
+		if err := store.UpdateNickname(m.db, user.ID, store.RandomNickname()); err != nil {
+			return "", nil, err
+		}
+		if u2, err := store.GetUserByID(m.db, user.ID); err == nil {
+			user = u2
+		}
+	}
 	token, err := m.CreateSession(user.ID)
 	if err != nil {
 		return "", nil, err
@@ -288,6 +297,16 @@ func (m *Manager) WxLogin(ctx context.Context, code string) (string, *store.User
 	user, err := store.GetUserByOpenID(m.db, ws.OpenID)
 	if err != nil {
 		return "", nil, err
+	}
+	// 需求一（2026-12-18）：新注册/存量空昵称用户注册即分配随机名（踏实的羚羊口径），
+	// 不等下次重启 backfill；幂等（只填空，永不覆盖已设置昵称）。
+	if user.Nickname == "" {
+		if err := store.UpdateNickname(m.db, user.ID, store.RandomNickname()); err != nil {
+			return "", nil, err
+		}
+		if u2, err := store.GetUserByID(m.db, user.ID); err == nil {
+			user = u2
+		}
 	}
 	token, err := m.CreateSession(user.ID)
 	if err != nil {

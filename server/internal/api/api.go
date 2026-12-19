@@ -55,6 +55,10 @@ type Server struct {
 	meLimiter      *httpx.Limiter // PUT /v1/me（F-20）
 	pwLimiter      *httpx.Limiter // 后台改密旧密码校验（F-23）
 
+	// 意见反馈（2026-12-18 需求三）：提交 5 条/天/人、传图 20 张/天/人（防灌水/刷盘）
+	feedbackLimiter      *httpx.Limiter
+	feedbackImageLimiter *httpx.Limiter
+
 	encMu   sync.Mutex
 	encSeen map[int64]int
 }
@@ -87,7 +91,11 @@ func New(db *sql.DB, cfg config.Config, authMgr *auth.Manager, llm *review.Clien
 		subLimiter:     httpx.NewLimiter(3, time.Minute),
 		meLimiter:      httpx.NewLimiter(10, time.Minute),
 		pwLimiter:      httpx.NewLimiter(5, 15*time.Minute),
-		encSeen:        make(map[int64]int),
+
+		feedbackLimiter:      httpx.NewLimiter(5, 24*time.Hour),
+		feedbackImageLimiter: httpx.NewLimiter(20, 24*time.Hour),
+
+		encSeen: make(map[int64]int),
 	}
 }
 
@@ -155,6 +163,11 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 	mux.HandleFunc("POST /v1/materials/check", s.withUser(s.handleMaterialCheck))
 	mux.HandleFunc("GET /v1/scene-categories", s.withUser(s.withGate(s.handleSceneCategories)))
 	mux.HandleFunc("GET /v1/categories", s.withUser(s.withGate(s.handleCategories)))
+
+	// 意见反馈（2026-12-18 需求三）：自建反馈页 1:1 复刻微信官方，提交落商家后台
+	mux.HandleFunc("POST /v1/feedback", s.withUser(s.handleFeedbackSubmit))
+	mux.HandleFunc("POST /v1/feedback/image", s.withUser(s.handleFeedbackImageUpload))
+	mux.HandleFunc("GET /v1/nickname/random", s.withUser(s.handleNicknameRandom))
 
 	// Admin：独立 adminMux + 前缀变量（主人需求 3，隐藏路径）。生产部署 ADMIN_PATH=/admin-<随机串>，
 	// 未配置前缀一律 404 落 demo SPA（不暴露后台存在）。内部相对路径 /api/...，逐条对照旧表迁移。
@@ -244,6 +257,10 @@ func (s *Server) Router(demoFS, adminFS fs.FS) http.Handler {
 	adminMux.HandleFunc("PATCH /api/users/{id}", s.withAdmin(s.handleAdminUserUpdate))
 	// 删除用户（2026-12-16）：物理删除用户及全部关联数据，需二次确认
 	adminMux.HandleFunc("DELETE /api/users/{id}", s.withAdmin(s.handleAdminUserDelete))
+	// 意见反馈后台（2026-12-18 需求三）：列表/详情/状态流转/图片查看（withAdmin）
+	adminMux.HandleFunc("GET /api/feedback", s.withAdmin(s.handleAdminFeedbackList))
+	adminMux.HandleFunc("PATCH /api/feedback/{id}", s.withAdmin(s.handleAdminFeedbackPatch))
+	adminMux.HandleFunc("GET /api/feedback-image/{key}", s.withAdmin(s.handleFeedbackImageServe))
 	adminMux.HandleFunc("GET /api/audit/rounds", s.withAdmin(s.handleAdminAuditRounds))
 	adminMux.HandleFunc("PUT /api/rounds/{id}/flag", s.withAdmin(s.handleAdminRoundFlag))
 	adminMux.HandleFunc("GET /api/quota-stats", s.withAdmin(s.handleAdminQuotaStats))

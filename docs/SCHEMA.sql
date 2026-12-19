@@ -212,3 +212,32 @@ CREATE TABLE daily_picks (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- v18（2026-12-18 需求一/三，migrate.go）：自建意见反馈 + 用户身份体系。
+-- 反馈单自动快照提交者（user_id + nickname 快照，用户后改昵不追溯）；三类 type：
+--   bug=功能异常（8 子类）/ suggestion=产品建议（无子类）/ report=违规举报（11 子类）
+-- 图片只存 key（32hex+扩展名），文件落 dataDir/feedback/，仅 /admin/api/feedback-image/{key}
+-- （withAdmin）可读，不公开 URL；上传先登记 feedback_images（提交时校验 key 存在防捏造）。
+-- 状态流转 open → processing → resolved（后台任意互转）。
+-- 需求一配套（Go 侧幂等，非迁移）：users 自增起点抬到 10000（新用户 10001 起 5 位 ID，
+-- 存量保留原 ID）；存量空昵称一次性随机补齐（形容词+的+动物，store/nickname.go）。
+CREATE TABLE feedbacks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER REFERENCES users(id),
+  nickname TEXT DEFAULT '',        -- 提交时昵称快照
+  type TEXT NOT NULL,              -- bug | suggestion | report
+  category TEXT DEFAULT '',        -- 子类（服务端白名单）
+  content TEXT NOT NULL,           -- 描述 10-200 字
+  contact TEXT DEFAULT '',         -- 邮箱/手机号（选填，≤100）
+  allow_contact INTEGER DEFAULT 1, -- 允许 48h 内客服联系
+  images TEXT NOT NULL DEFAULT '[]', -- JSON 数组：图片 key（≤4）
+  status TEXT NOT NULL DEFAULT 'open', -- open | processing | resolved
+  created_at TEXT NOT NULL
+);
+CREATE INDEX ix_feedbacks_user ON feedbacks(user_id);
+CREATE INDEX ix_feedbacks_status ON feedbacks(status);
+CREATE TABLE feedback_images (
+  key TEXT PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);

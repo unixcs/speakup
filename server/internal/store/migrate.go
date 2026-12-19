@@ -418,6 +418,35 @@ var migrations = [][]string{
    WHERE enabled=1 AND category<>''
      AND category_id IN (SELECT id FROM categories WHERE module='scene_job')`,
 	},
+	// v18 (2026-12-18)：自建意见反馈系统（需求三，1:1 复刻微信官方反馈页）+
+	// 用户身份体系（需求一：随机昵称补齐走 Go 侧 BackfillNicknames，users 自增
+	// 起点抬到 10001 走 Go 侧 BumpUserSeqFloor —— 本迁移只建表）。
+	// 反馈单自动快照提交者昵称（用户后改昵不追溯）；图片只存 key，
+	// 文件落 dataDir/feedback/，仅 admin 鉴权路由可读（不公开 URL）。
+	{
+		`CREATE TABLE feedbacks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER REFERENCES users(id),
+  nickname TEXT DEFAULT '',        -- 提交时昵称快照
+  type TEXT NOT NULL,              -- bug | suggestion | report（功能异常/产品建议/违规举报）
+  category TEXT DEFAULT '',        -- 子类（无法打开小程序/欺诈/…），type 对应子页选中项
+  content TEXT NOT NULL,           -- 描述 10-200 字
+  contact TEXT DEFAULT '',         -- 邮箱/手机号（选填，≤100）
+  allow_contact INTEGER DEFAULT 1, -- 允许开发者 48h 内通过客服消息联系我
+  images TEXT NOT NULL DEFAULT '[]', -- JSON 数组：图片 key（≤4）
+  status TEXT NOT NULL DEFAULT 'open', -- open | processing | resolved
+  created_at TEXT NOT NULL
+)`,
+		`CREATE INDEX ix_feedbacks_user ON feedbacks(user_id)`,
+		`CREATE INDEX ix_feedbacks_status ON feedbacks(status)`,
+		// 图片上传登记表：先传图后交单两步式，提交时校验 key 存在（防捏造引用）；
+		// 文件本体落 dataDir/feedback/，仅 admin 鉴权路由可读
+		`CREATE TABLE feedback_images (
+  key TEXT PRIMARY KEY,           -- 32位 hex + 扩展名（上传时生成，不可猜测）
+  user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+)`,
+	},
 }
 
 // Migrate applies pending migrations transactionally, driven by PRAGMA user_version.

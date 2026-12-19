@@ -515,6 +515,32 @@ func (s *Server) handleAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 收集该用户反馈截图的文件 key（快照后随行一并从磁盘清理；v18 意见反馈，2026-12-19）。
+	fbImgRows, err := tx.Query(`SELECT key FROM feedback_images WHERE user_id=?`, id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		s.writeErr(w, err)
+		return
+	}
+	fbImgKeys := make([]string, 0)
+	if fbImgRows != nil {
+		for fbImgRows.Next() {
+			var k string
+			if err := fbImgRows.Scan(&k); err != nil {
+				fbImgRows.Close()
+				s.writeErr(w, err)
+				return
+			}
+			if k != "" {
+				fbImgKeys = append(fbImgKeys, k)
+			}
+		}
+		fbImgRows.Close()
+		if err := fbImgRows.Err(); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+	}
+
 	// 加固（2026-12-16 复核）：物理删除前把用户全部关联行快照落盘到
 	// <dataDir>/deleted-users/<id>-<UTC时间戳>.json；快照写失败即中止删除，
 	// 保证误删可追溯、可人工恢复。
@@ -549,6 +575,10 @@ func (s *Server) handleAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 		{`DELETE FROM rounds WHERE user_id=?`, []any{id}},
 		// codes.used_by 无外键，但语义上清空，避免指向已删用户；兑换码本身保留其核销状态。
 		{`UPDATE codes SET used_by=NULL WHERE used_by=?`, []any{id}},
+		// v18 意见反馈（2026-12-19）：feedbacks/feedback_images 均指 users(id) 无 CASCADE，
+		// 不清则删除用户撞外键 500；截图 key 行随删，磁盘文件提交后另行清理。
+		{`DELETE FROM feedbacks WHERE user_id=?`, []any{id}},
+		{`DELETE FROM feedback_images WHERE user_id=?`, []any{id}},
 		{`DELETE FROM users WHERE id=?`, []any{id}},
 	}
 	for _, st := range stmts {
@@ -564,9 +594,14 @@ func (s *Server) handleAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 提交成功后再删磁盘音频，避免事务失败误删。
+	// 提交成功后再删磁盘音频与反馈截图，避免事务失败误删。
 	for _, raw := range audioFiles {
 		s.removeAudio(raw)
+	}
+	for _, k := range fbImgKeys {
+		if shapeOK := feedbackKeyShape(k); shapeOK {
+			os.Remove(filepath.Join(filepath.Dir(s.audioDir), "feedback", k))
+		}
 	}
 
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
@@ -578,16 +613,18 @@ func (s *Server) handleAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 // 数据同视角，含 codes 核销引用）。reports 无 user_id 列，经 rounds 关联导出。
 func snapshotUserTx(tx *sql.Tx, id int64) ([]byte, error) {
 	queries := map[string]string{
-		"users":         `SELECT * FROM users WHERE id=?`,
-		"rounds":        `SELECT * FROM rounds WHERE user_id=?`,
-		"reports":       `SELECT * FROM reports WHERE round_id IN (SELECT id FROM rounds WHERE user_id=?)`,
-		"quota_ledger":  `SELECT * FROM quota_ledger WHERE user_id=?`,
-		"checkins":      `SELECT * FROM checkins WHERE user_id=?`,
-		"module_visits": `SELECT * FROM module_visits WHERE user_id=?`,
-		"user_daily":    `SELECT * FROM user_daily WHERE user_id=?`,
-		"subscriptions": `SELECT * FROM subscriptions WHERE user_id=?`,
-		"sessions":      `SELECT * FROM sessions WHERE user_id=?`,
-		"codes_used_by": `SELECT * FROM codes WHERE used_by=?`,
+		"users":           `SELECT * FROM users WHERE id=?`,
+		"rounds":          `SELECT * FROM rounds WHERE user_id=?`,
+		"reports":         `SELECT * FROM reports WHERE round_id IN (SELECT id FROM rounds WHERE user_id=?)`,
+		"quota_ledger":    `SELECT * FROM quota_ledger WHERE user_id=?`,
+		"checkins":        `SELECT * FROM checkins WHERE user_id=?`,
+		"module_visits":   `SELECT * FROM module_visits WHERE user_id=?`,
+		"user_daily":      `SELECT * FROM user_daily WHERE user_id=?`,
+		"subscriptions":   `SELECT * FROM subscriptions WHERE user_id=?`,
+		"sessions":        `SELECT * FROM sessions WHERE user_id=?`,
+		"codes_used_by":   `SELECT * FROM codes WHERE used_by=?`,
+		"feedbacks":       `SELECT * FROM feedbacks WHERE user_id=?`,
+		"feedback_images": `SELECT * FROM feedback_images WHERE user_id=?`,
 	}
 	snap := make(map[string]any, len(queries))
 	for name, query := range queries {

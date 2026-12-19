@@ -55,6 +55,12 @@ module.exports = defineSetup({
       'GET **/v1/gate': { body: { gate_enabled: false, activated: false, free_trial_total: 1, free_trial_left: 1 } },
       'GET **/v1/home': { body: HOME },
 
+      // ---- 我的页（需求1 三行身份卡，2026-12-18）：userView 形状（id 数字，五位数口径）----
+      'GET **/v1/me': { body: { id: 10086, nickname: '踏实的羚羊', created_at: '2026-12-18T00:00:00Z' } },
+      'GET **/v1/quota': { body: { is_member: false, member_until: '', free_remaining: 1, member_today_left: 1, bonus_remaining: 0 } },
+      'GET **/v1/growth/summary': { body: { total_rounds: 12, checkin_days: 3, streak: 3, avg_score: 82 } },
+      'GET **/v1/nickname/random': { body: { nickname: '聪明的白鹭' } },
+
       // ---- 今日推荐预取队列（2026-12-13 沉浸式滑动）：对齐 handleDailyQueue 的真实形状 ----
       'GET **/v1/content/daily/queue': {
         body: {

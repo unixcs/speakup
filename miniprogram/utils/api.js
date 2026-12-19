@@ -43,6 +43,15 @@ const ERROR_TEXT = {
   not_finishable: '这次练习已失效，请重录一次',
   rate_limited: '操作太频繁了，请稍后再试',
   too_short: '录音不足 10 秒，请重新录制',
+  // 意见反馈（需求三，2026-12-18）
+  bad_type: '请选择反馈类型',
+  bad_category: '请选择反馈内容',
+  bad_content: '请填写 10 个字以上的问题描述（最多 200 字）',
+  bad_contact: '联系方式过长',
+  too_many_images: '截图最多 4 张',
+  image_too_large: '单张截图不能超过 5MB',
+  bad_image_type: '截图仅支持 jpg/png/webp',
+  image_not_found: '部分截图已失效，请重新上传',
   empty_transcript: '没有识别到有效内容，请重新录制',
   duration_mismatch: '这段录音无法确认时长，请重新录制',
   audio_required: '没有读到录音文件，请重新录制',
@@ -537,6 +546,55 @@ const api = {
     return put('/v1/me', { nickname: nickname })
       .then(after('/v1/me'))
       .then((res) => unwrap(res, 'user') || res)
+  },
+
+  // 随机昵称（需求1 01，2026-12-18）：改名弹层「换一个」，服务端词池与注册分配同源
+  randomNickname(opt) {
+    return get('/v1/nickname/random', null, opt || SILENT).then((res) => unwrap(res, 'nickname') && res)
+  },
+
+  // 意见反馈（需求三，2026-12-18）：单图上传 → {key}；提交单体引 key。
+  // 传图沿用 finish 的手工 multipart（wx.request + ArrayBuffer）：uploadFile 域名分类
+  // 未配置也能跑（request 域名早已配置），与现有产线同构。
+  uploadFeedbackImage(filePath) {
+    return new Promise((resolve, reject) => {
+      const fsm = wx.getFileSystemManager()
+      fsm.readFile({
+        filePath: filePath,
+        success: (readRes) => {
+          const extMatch = String(filePath).toLowerCase().match(/\.(jpe?g|png|webp)$/)
+          const ext = extMatch ? '.' + extMatch[1] : '.jpg'
+          const boundary = '----speakup' + Date.now().toString(16)
+          const body = buildMultipart(boundary, [], [
+            {
+              name: 'image',
+              filename: 'feedback' + ext,
+              type: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg',
+              data: new Uint8Array(readRes.data)
+            }
+          ])
+          request({
+            path: '/v1/feedback/image',
+            method: 'POST',
+            data: body,
+            header: { 'content-type': 'multipart/form-data; boundary=' + boundary },
+            timeout: 30000,
+            silent: true
+          })
+            .then((res) => resolve(unwrap(res, 'key') && res))
+            .catch(reject)
+        },
+        fail: () => {
+          const err = { code: 'bad_image', message: '截图读取失败，请重试', status: 0 }
+          toastError(err)
+          reject(err)
+        }
+      })
+    })
+  },
+
+  submitFeedback(payload) {
+    return post('/v1/feedback', payload, { silent: true })
   },
   logout() {
     return post('/v1/auth/logout', {}, { silent: true }).then(() => {

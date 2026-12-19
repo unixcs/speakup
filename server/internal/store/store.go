@@ -132,6 +132,16 @@ func Open(dataDir string) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: backfill story emoji: %w", err)
 	}
+	// 2026-12-18 需求一：存量空昵称用户一次性随机补齐（幂等）+
+	// users 自增起点抬到 10001（新用户 5 位 ID，存量保留原 ID，幂等）
+	if err := BackfillNicknames(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: backfill nicknames: %w", err)
+	}
+	if err := BumpUserSeqFloor(db, 10000); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: bump user seq: %w", err)
+	}
 	return db, nil
 }
 

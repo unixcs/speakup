@@ -71,6 +71,10 @@ Page({
     aboutTitle: '',
     aboutBody: '',
     aboutExtra: '',
+    // 改名底部弹层（需求1 01，2026-12-18）：输入 + 随机重摇；重名允许（主人拍板）
+    renameOpen: false,
+    renameValue: '',
+    renameBusy: false,
     totalRounds: 0,
     totalDays: 0,
     avgScore: '—',
@@ -213,38 +217,79 @@ Page({
     this.load(false, true)
   },
 
-  /* ---------- 昵称 ---------- */
+  /* ---------- 昵称（需求1 01，2026-12-18） ---------- */
 
+  // 打开改名底部弹层：种子值 = 当前昵称；空昵称（极端情况）先摇一个
   editNickname() {
     if (!this.data.user) {
       this.onRetry()
       return
     }
+    const seed = this.data.nickname
+    if (seed) {
+      this.setData({ renameOpen: true, renameValue: seed })
+    } else {
+      this.setData({ renameOpen: true, renameValue: '' })
+      this.renameShuffle()
+    }
+  },
+
+  onRenameInput(e) {
+    this.setData({ renameValue: String(e.detail.value || '').slice(0, 12) })
+  },
+
+  // 随机重摇：服务端词池（积极形容词+动物，如「聪明的白鹭」），与注册分配同源
+  renameShuffle() {
     const that = this
-    wx.showModal({
-      title: '修改昵称',
-      editable: true,
-      placeholderText: '输入昵称（最多 12 个字）',
-      content: this.data.nickname,
-      success: (res) => {
-        if (!res.confirm) return
-        const name = String(res.content || '').trim().slice(0, 12)
-        if (!name) {
-          wx.showToast({ title: '昵称不能为空', icon: 'none' })
-          return
-        }
-        api
-          .updateMe(name)
-          .then(() => {
-            that.setData({
-              nickname: name,
-              avatarText: name.slice(0, 1)
-            })
-            wx.showToast({ title: '已保存', icon: 'success' })
-          })
-          .catch(() => {})
-      }
-    })
+    api
+      .randomNickname()
+      .then((res) => {
+        if (res && res.nickname) that.setData({ renameValue: res.nickname })
+      })
+      .catch(() => {
+        wx.showToast({ title: '网络开小差了，再试一次', icon: 'none' })
+      })
+  },
+
+  // 保存改名：允许与在用用户名重复（微信同款，主人拍板）；本地即时回显
+  renameSave() {
+    const name = String(this.data.renameValue || '').trim()
+    if (!name) {
+      wx.showToast({ title: '昵称不能为空', icon: 'none' })
+      return
+    }
+    if (this.data.renameBusy) return
+    const that = this
+    this.setData({ renameBusy: true })
+    api
+      .updateMe(name)
+      .then(() => {
+        that.setData({
+          renameOpen: false,
+          renameBusy: false,
+          nickname: name,
+          avatarText: name.slice(0, 1)
+        })
+        wx.showToast({ title: '已保存', icon: 'success' })
+      })
+      .catch((err) => {
+        that.setData({ renameBusy: false })
+        wx.showToast({ title: (err && err.message) || '保存失败，请稍后再试', icon: 'none' })
+      })
+  },
+
+  closeRename() {
+    if (this.data.renameBusy) return
+    this.setData({ renameOpen: false })
+  },
+
+  /* ---------- 意见反馈（需求三，2026-12-18） ---------- */
+
+  // 页脚「意见反馈」→ 自建反馈页（1:1 复刻官方 UI，提交落商家后台）。
+  // v0.2.55 起「关于九言点不动」的根因就是官方 feedback 透明按钮盖住右侧四字，
+  // 本入口切换后该按钮整体退役。
+  goFeedback() {
+    wx.navigateTo({ url: '/pages/feedback/feedback' })
   },
 
   /* ---------- 外观（主题切换，2026-12-11 v4 · P3） ---------- */

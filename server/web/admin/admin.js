@@ -36,7 +36,9 @@
     codes: [],
     generated: null,
     users: { limit: 50, offset: 0, q: '' },
-      audit: { flag: 'none' },
+    // 意见反馈（2026-12-18 需求三）：列表过滤态
+    feedback: { limit: 50, offset: 0, q: '', status: '', type: '' },
+    audit: { flag: 'none' },
     rounds: { limit: 50, userId: '' },
     // 批量勾选（2026-12-16）：按板块存选中 id 集合，草稿 id 带 draft_ 前缀天然区分
     selected: {}
@@ -454,6 +456,7 @@
     { key: 'report_settings', label: '练习报告设置', ico: '报', title: '练习报告设置', crumb: '九大板块 / 练习报告设置' },
     { key: 'audit', label: '抽检台', ico: '检', title: 'AI 点评抽检台', crumb: '质量 / AI 点评巡检' },
     { key: 'codes', label: '兑换码', ico: '码', title: '兑换码', crumb: '运营 / 会员兑换码' },
+    { key: 'feedback', label: '反馈', ico: '馈', title: '意见反馈', crumb: '运营 / 用户反馈' },
     { key: 'app_content', label: '小程序内容', ico: '容', title: '小程序内容', crumb: '运营 / 界面文案·协议·公告' },
     { key: 'users', label: '用户', ico: '用', title: '用户', crumb: '数据 / 用户列表' },
     { key: 'rounds', label: '练习记录', ico: '记', title: '练习记录', crumb: '数据 / 轮次与转写' }
@@ -4952,6 +4955,169 @@
     return { html: html };
   }
 
+  // 意见反馈（2026-12-18 需求三）：用户提交的三类反馈（功能异常/产品建议/违规举报）
+  // 全部落这里。单据自动携带提交者（用户ID+昵称快照），接单 30 秒定位到人；
+  // 截图走 /admin/api/feedback-image/{key}（withAdmin，不公开 URL）。未处理优先。
+  var FEEDBACK_TYPE_LABELS = { bug: '功能异常', suggestion: '产品建议', report: '违规举报' };
+  var FEEDBACK_STATUS_LABELS = { open: '未处理', processing: '处理中', resolved: '已解决' };
+  function fbPill(status) {
+    if (status === 'open') return '<span class="pill orange">未处理</span>';
+    if (status === 'processing') return '<span class="pill gray">处理中</span>';
+    return '<span class="pill green">已解决</span>';
+  }
+  async function viewFeedback() {
+    var fb = state.feedback;
+    var qs = '?limit=' + fb.limit + '&offset=' + fb.offset +
+      (fb.status ? '&status=' + encodeURIComponent(fb.status) : '') +
+      (fb.type ? '&type=' + encodeURIComponent(fb.type) : '') +
+      (fb.q ? '&q=' + encodeURIComponent(fb.q) : '');
+    var data = await api('/admin/api/feedback' + qs);
+    var items = data && Array.isArray(data.feedbacks) ? data.feedbacks : [];
+    var counts = (data && data.counts) || {};
+    state.feedback._last = items; // 详情展开直接读本地缓存，省一次单条接口
+
+    var html = '<div class="fade-in">' +
+      '<div class="page-head"><div><h1>意见反馈</h1>' +
+      '<p>小程序「意见反馈」页提交的单据全在这里；单据自带用户ID与昵称快照，点详情可看用户身份与截图。</p></div>' +
+      '<span class="spacer"></span><button class="btn" data-action="reload-view">刷新</button></div>';
+
+    html += '<div class="card"><div class="stat-grid" style="margin-bottom:12px">' +
+      '<div class="stat"><div class="s-label">未处理</div><div class="s-value">' + esc(counts.open || 0) + '</div></div>' +
+      '<div class="stat"><div class="s-label">处理中</div><div class="s-value">' + esc(counts.processing || 0) + '</div></div>' +
+      '<div class="stat"><div class="s-label">已解决</div><div class="s-value">' + esc(counts.resolved || 0) + '</div></div>' +
+      '</div>';
+
+    // 状态/类型过滤胶囊 + 搜索
+    var statusOpts = [['', '全部状态'], ['open', '未处理'], ['processing', '处理中'], ['resolved', '已解决']];
+    var typeOpts = [['', '全部类型'], ['bug', '功能异常'], ['suggestion', '产品建议'], ['report', '违规举报']];
+    html += '<div class="card-head" style="flex-wrap:wrap">' +
+      '<select class="select" id="fbStatus" style="width:130px">' + statusOpts.map(function (o) {
+        return '<option value="' + o[0] + '"' + (fb.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select>' +
+      '<select class="select" id="fbType" style="width:130px">' + typeOpts.map(function (o) {
+        return '<option value="' + o[0] + '"' + (fb.type === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select>' +
+      '<input class="input" id="fbQ" type="text" placeholder="内容 / 昵称 / 用户ID / 联系方式" value="' + esc(fb.q) + '" style="width:220px">' +
+      '<button class="btn sm" data-action="fb-search">搜索</button>' +
+      '</div>';
+
+    if (!items.length) {
+      html += '<div class="empty"><b>暂无反馈</b>用户在小程序「意见反馈」页提交后会出现在这里。</div>';
+    } else {
+      html += '<div class="table-wrap"><table class="data"><thead><tr>' +
+        '<th>时间</th><th>类型</th><th>内容</th><th>用户</th><th>截图</th><th>状态</th><th style="width:70px">操作</th>' +
+        '</tr></thead><tbody>' +
+        items.map(function (f) {
+          var typeLabel = FEEDBACK_TYPE_LABELS[f.type] || f.type;
+          // 先截原文再 esc：避免把 &amp; 这类实体从中间截断成 &am…（对抗审查 P2）
+          var summary = (f.category ? '[' + f.category + '] ' : '') + (f.content || '');
+          if (summary.length > 40) summary = summary.slice(0, 40) + '…';
+          summary = esc(summary);
+          var imgs = Array.isArray(f.images) ? f.images : [];
+          return '<tr data-row data-filter="' + esc((f.content + ' ' + f.nickname + ' ' + f.user_id + ' ' + f.contact).toLowerCase()) + '">' +
+            '<td class="nowrap muted">' + esc(fmtTime(f.created_at)) + '</td>' +
+            '<td class="nowrap">' + esc(typeLabel) + '</td>' +
+            '<td>' + summary + '</td>' +
+            '<td class="nowrap"><span class="mono">#' + esc(f.user_id) + '</span><div class="cell-sub">' + esc(f.nickname || '—') + '</div></td>' +
+            '<td class="mono">' + imgs.length + '</td>' +
+            '<td class="nowrap">' + fbPill(f.status) + '</td>' +
+            '<td class="actions"><button class="btn sm" data-action="toggle-feedback-detail" data-id="' + esc(f.id) + '">详情</button></td>' +
+            '</tr>' +
+            '<tr class="round-detail-row" id="fb-detail-' + esc(f.id) + '" style="display:none"><td colspan="7">' +
+            '<div class="round-detail" data-fb-detail="' + esc(f.id) + '"><b class="muted" style="font-size:12px">正在加载反馈 ' + esc(f.id) + ' …</b></div></td></tr>';
+        }).join('') +
+        '</tbody></table></div>';
+    }
+
+    html += '<div class="card-body" style="display:flex;align-items:center;gap:10px;border-top:1px solid var(--line-soft)">' +
+      '<button class="btn sm" data-action="fb-prev"' + (fb.offset <= 0 ? ' disabled' : '') + '>← 上一页</button>' +
+      '<button class="btn sm" data-action="fb-next"' + (items.length < fb.limit ? ' disabled' : '') + '>下一页 →</button>' +
+      '<span class="muted" style="font-size:11.5px">offset ' + esc(fb.offset) + ' · limit ' + esc(fb.limit) + '</span>' +
+      '</div>';
+    html += '</div></div>';
+    return { html: html };
+  }
+
+  // 反馈截图必须走 fetch（自动带 X-Admin-Token）拿 blob 再转 objectURL ——
+  // 裸 <img src> 带不了自定义 header，直接 401（对抗审查 P0-1，2026-12-19）。
+  // URL 缓存在闭包 map：重复展开详情不重拉；会话结束随页面释放。
+  var fbImgURLs = {};
+  async function fetchFeedbackImageURL(key) {
+    if (fbImgURLs[key]) return fbImgURLs[key];
+    var headers = {};
+    if (state.token) headers['X-Admin-Token'] = state.token;
+    var res = await fetch(ADMIN_BASE + '/api/feedback-image/' + encodeURIComponent(key), {
+      headers: headers,
+      credentials: 'same-origin'
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    var url = URL.createObjectURL(await res.blob());
+    fbImgURLs[key] = url;
+    return url;
+  }
+
+  // 反馈详情展开：拉单据全量（含截图画廊与状态操作）。
+  async function loadFeedbackDetail(id) {
+    var box = document.querySelector('[data-fb-detail="' + id + '"]');
+    if (!box) return;
+    var list = (state.feedback._last || []);
+    var f = list.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!f) { box.innerHTML = '<b class="muted">单据不存在或已被清理。</b>'; return; }
+    var typeLabel = FEEDBACK_TYPE_LABELS[f.type] || f.type;
+    var imgs = Array.isArray(f.images) ? f.images : [];
+    // 截图转 objectURL（逐张拉，单张失败不影响其它）
+    var imgUrls = {};
+    await Promise.all(imgs.map(function (k) {
+      return fetchFeedbackImageURL(k).then(function (u) { imgUrls[k] = u; }).catch(function () {});
+    }));
+    var html = '<div style="display:flex;flex-direction:column;gap:10px">' +
+      '<div><span class="pill gray">' + esc(typeLabel) + '</span>' +
+      (f.category ? ' <span class="pill gray">' + esc(f.category) + '</span>' : '') +
+      ' ' + fbPill(f.status) +
+      '<div class="cell-sub" style="margin-top:6px">提交时间 ' + esc(fmtTime(f.created_at)) + ' · 单号 #' + esc(f.id) + '</div></div>' +
+      '<div style="white-space:pre-wrap">' + esc(f.content) + '</div>' +
+      '<div><b class="muted" style="font-size:12px">用户</b><div>用户ID <b class="mono">#' + esc(f.user_id) + '</b> · 昵称（提交时快照）' + esc(f.nickname || '—') + '</div>' +
+      '<div class="cell-sub">联系方式：' + esc(f.contact || '未填') + ' · ' +
+      (f.allow_contact ? '✓ 允许 48h 内客服联系' : '✗ 未允许联系') + '</div>' +
+      '<div class="cell-sub">后台定位：左侧「用户」页搜索 <span class="mono">' + esc(f.user_id) + '</span> 直达该用户。</div></div>' +
+      (imgs.length
+        ? '<div><b class="muted" style="font-size:12px">截图（' + imgs.length + ' 张）</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">' +
+          imgs.map(function (k) {
+            var u = imgUrls[k];
+            if (!u) return '<span class="muted" style="font-size:11.5px">截图加载失败</span>';
+            return '<a href="' + u + '" target="_blank">' +
+              '<img src="' + u + '" alt="截图" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--line-soft)"></a>';
+          }).join('') + '</div></div>'
+        : '') +
+      '<div style="display:flex;gap:8px">' +
+      (f.status !== 'open' ? '<button class="btn sm" data-action="fb-status-set" data-id="' + esc(f.id) + '" data-status="open">标为未处理</button>' : '') +
+      (f.status !== 'processing' ? '<button class="btn sm" data-action="fb-status-set" data-id="' + esc(f.id) + '" data-status="processing">标为处理中</button>' : '') +
+      (f.status !== 'resolved' ? '<button class="btn sm primary" data-action="fb-status-set" data-id="' + esc(f.id) + '" data-status="resolved">标为已解决</button>' : '') +
+      '</div>' +
+      '</div>';
+    box.innerHTML = html;
+  }
+
+  // 反馈状态流转（后台详情卡按钮）。
+  async function setFeedbackStatus(id, status) {
+    try {
+      await api('/admin/api/feedback/' + id, 'PATCH', { status: status });
+      showToast('已标为「' + (FEEDBACK_STATUS_LABELS[status] || status) + '」');
+      // 就地更新缓存与详情卡，不重拉整页
+      var cached = (state.feedback._last || []).filter(function (x) { return String(x.id) === String(id); })[0];
+      if (cached) cached.status = status;
+      loadFeedbackDetail(id);
+      // 行内状态胶囊同步（详情行在展开行的前一个 tr）
+      var detailRow = document.getElementById('fb-detail-' + id);
+      if (detailRow) {
+        var pill = detailRow.previousElementSibling && detailRow.previousElementSibling.querySelector('.pill');
+        if (pill) pill.outerHTML = fbPill(status);
+      }
+    } catch (e) {
+      showToast(e.message || '操作失败', true);
+    }
+  }
+
   // 删除用户（2026-12-16）：无论是否会员，一律二次确认；提醒删除全部注册信息、不可恢复、再次打开需重新注册。
   var _deletingUser = false;
   async function deleteUser(id) {
@@ -5398,6 +5564,7 @@
     report_settings: viewReportSettings,
     app_content: viewAppContent,
     codes: viewCodes,
+    feedback: viewFeedback,
     users: viewUsers,
     rounds: viewRounds,
     audit: viewAudit,
@@ -6360,6 +6527,41 @@
     }
     if (action === 'delete-user') {
       deleteUser(el.getAttribute('data-id'));
+      return;
+    }
+    // 意见反馈（2026-12-18 需求三）：过滤/翻页/详情展开/状态流转
+    if (action === 'fb-search') {
+      var fbStatus = document.getElementById('fbStatus');
+      var fbType = document.getElementById('fbType');
+      var fbQ = document.getElementById('fbQ');
+      state.feedback.status = fbStatus ? fbStatus.value : '';
+      state.feedback.type = fbType ? fbType.value : '';
+      state.feedback.q = fbQ ? fbQ.value.trim() : '';
+      state.feedback.offset = 0;
+      reloadView();
+      return;
+    }
+    if (action === 'fb-prev') {
+      state.feedback.offset = Math.max(0, state.feedback.offset - state.feedback.limit);
+      reloadView();
+      return;
+    }
+    if (action === 'fb-next') {
+      state.feedback.offset += state.feedback.limit;
+      reloadView();
+      return;
+    }
+    if (action === 'toggle-feedback-detail') {
+      var fbRow = document.getElementById('fb-detail-' + el.getAttribute('data-id'));
+      if (!fbRow) return;
+      var fbOpen = fbRow.style.display !== 'none';
+      fbRow.style.display = fbOpen ? 'none' : '';
+      el.textContent = fbOpen ? '详情' : '收起';
+      if (!fbOpen) loadFeedbackDetail(el.getAttribute('data-id'));
+      return;
+    }
+    if (action === 'fb-status-set') {
+      setFeedbackStatus(el.getAttribute('data-id'), el.getAttribute('data-status'));
       return;
     }
     // 订阅与次数管理：追加会员天数 / 撤销会员（赠送次数功能已取消，#23）

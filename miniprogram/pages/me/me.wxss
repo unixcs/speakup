@@ -42,6 +42,21 @@
   color: var(--text-secondary);
 }
 
+/* 需求1（2026-12-18）：会员卡第三行「已登录 用户ID：{id}」——
+ * 报修/反馈单精准定位到人；字号再降半档不抢第二行；
+ * 禁止两端分散对齐（text-align 默认继承 start，验收要求整行靠左） */
+.user-id-line {
+  margin-top: 6rpx;
+  font-size: calc(var(--fs-caption) - 2rpx);
+  color: var(--text-tertiary);
+  letter-spacing: 0;
+  text-align: left;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 额度卡 */
 .quota-row {
   display: flex;
@@ -247,41 +262,17 @@ button.set-btn {
   line-height: 1;
 }
 
-/* 【v0.2.55 修复·龙哥截图 2026-12-17 19:40】行2「意见反馈」与「关于九言」文字不同行：
- * 两轮 CSS（v0.2.53 inline-flex / v0.2.54 cf7d454 block+line-height:88rpx）均被 UA
- * button 内在度量（自带字体族/行高 2.55/盒模型）压制。改 overlay：文字由 view.foot-link
- * 渲染（与行1/关于九言同机制必然对齐），button 退化为透明绝对定位覆盖层只接
- * open-type=feedback 原生反馈面板；button 内无文字，幽灵宽度/行高彻底失活。
- * 显式四边定位不用 inset（微信内核兼容，同字号 calc(var()) 禁用先例） */
-.foot-cell {
-  position: relative;
-}
-
-.foot-feedback-btn {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  margin: 0;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  font-size: 0;
-}
-
-.foot-feedback-btn::after {
-  border: none;
-}
-
 /* 【v0.2.53 需求三】「关于九言·版本号」只读组颜色比可点文字略浅
  *（点击保留——2026-12-17 拍板：弹窗入口不撤） */
 .foot-mute {
   color: var(--text-tertiary);
 }
+
+/* 【v0.2.59 需求三】官方 open-type=feedback 透明覆盖层按钮整体退役：
+ * 意见反馈改跳自建反馈页（1:1 复刻官方 UI，提交落商家后台）。
+ * 该按钮正是「关于九言点不动」的根因——UA button:not([size=mini])
+ * 内在宽度 184px 压过单 class（权重 0,1,1 > 0,1,0），隐形 184px 按钮
+ * 盖住右侧「关于九言」四字。.foot-cell 包裹层一并退役。 */
 
 /* 分隔点与链接同一盒模型（inline-flex + 88rpx 触控高 + line-height 1），
    否则裸 text 的行盒比链接矮，真机上点会浮高（2026-12-16 龙哥截图问题根因） */
@@ -304,7 +295,10 @@ button.set-btn {
    两主题各有定义，弹窗零硬编码色值，切主题自动换肤。 */
 .about-mask {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0; /* 房规：显式四边定位不用 inset（微信内核兼容，同字号 calc(var()) 禁用先例） */
   z-index: 90;
   background: var(--scrim);
   display: flex;
@@ -386,13 +380,113 @@ button.set-btn {
 /* ---------- 激活与兑换弹窗（需求 2：居中精简弹窗） ---------- */
 .redeem-mask {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0; /* 房规：显式四边定位不用 inset（加固，2026-12-18） */
   z-index: 90;
   background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 0 48rpx; /* 需求 2：弹窗左右留白，宽度适配手机屏 */
+}
+
+/* ---------- 改名底部弹层（需求1 01，2026-12-18） ----------
+ * 底部上滑面板：对标竞品随机名（踏实的羚羊/聪明的白鹭）；输入手动改 + 🔄换一个；
+ * 保存置灰逻辑：空昵称或提交中禁点。全 token 渲染，双主题自动换肤。 */
+.rename-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 90;
+  background: var(--scrim);
+  display: flex;
+  align-items: flex-end;
+}
+
+.rename-pop {
+  width: 100%;
+  background: var(--surface);
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 28rpx 36rpx calc(28rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.rename-bar {
+  width: 72rpx;
+  height: 8rpx;
+  margin: 0 auto 24rpx;
+  border-radius: 4rpx;
+  background: var(--line);
+}
+
+.rename-title {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: center;
+  margin-bottom: 28rpx;
+}
+
+.rename-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 92rpx;
+  padding: 0 28rpx;
+  box-sizing: border-box;
+  border: 2rpx solid var(--line);
+  border-radius: var(--radius-ctl);
+  background: var(--surface);
+  font-size: var(--fs-body);
+  color: var(--text-primary);
+}
+
+.rename-ph {
+  color: var(--text-tertiary);
+}
+
+.rename-shuffle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 128rpx;
+  height: 92rpx;
+  border: 2rpx solid var(--brand);
+  border-radius: var(--radius-ctl);
+  color: var(--brand);
+  font-size: var(--fs-caption);
+  box-sizing: border-box;
+}
+
+.rename-shuffle-hover {
+  opacity: 0.7;
+}
+
+.shuffle-ico {
+  font-size: 34rpx;
+  line-height: 1.2;
+}
+
+.rename-count {
+  margin-top: 12rpx;
+  text-align: right;
+  font-size: var(--fs-caption);
+  color: var(--text-tertiary);
+}
+
+.rename-save {
+  margin-top: 24rpx;
+  width: 100%;
 }
 
 .redeem-pop {

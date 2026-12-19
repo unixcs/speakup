@@ -680,5 +680,19 @@ ck agr-too-long-400 400 "$C"
 C=$(curl -s -o /dev/null -w '%{http_code}' -X PUT $BASE${ADMIN_BASE:-/admin}/api/agreements -H 'Content-Type: application/json' -d '{"voice":"x"}')
 ck agreements-auth-401 401 "$C"
 
+# ---- 意见反馈（2026-12-18 需求三）+ 用户身份（需求一）----
+# 1) 提交校验：短内容 400
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST $BASE/v1/feedback -H "$A" -H 'Content-Type: application/json' -d '{"type":"bug","category":"卡顿","content":"太短了"}')
+ck fb-short-400 400 "$C"
+# 2) 合法提交（三类之一 bug/功能异常子类）
+C=$(curl -s -X POST $BASE/v1/feedback -H "$A" -H 'Content-Type: application/json' -d '{"type":"bug","category":"无法打开小程序","content":"点开就白屏，重启两次都没好","contact":"","allow_contact":true,"images":[]}')
+ck fb-submit-ok 200 "$([ -n "$(echo "$C" | jget "['id']")" ] && echo 200 || echo 500)"
+# 3) 后台列表可见（含提交者昵称快照）
+C=$(curl -s "$BASE${ADMIN_BASE:-/admin}/api/feedback?limit=10" -H "X-Admin-Token: $ATB")
+ck fb-admin-list true "$(echo "$C" | python3 -c "import sys,json;d=json.load(sys.stdin);print('true' if len(d.get('feedbacks',[]))>0 else 'false')" 2>/dev/null || echo false)"
+# 4) 随机昵称接口（改名弹层「换一个」）
+C=$(curl -s $BASE/v1/nickname/random -H "$A")
+ck fb-nickname-random true "$([ -n "$(echo "$C" | jget "['nickname']")" ] && echo true || echo false)"
+
 echo; echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" = "0" ]
