@@ -226,6 +226,42 @@ func TestFeedbackRateLimited(t *testing.T) {
 	}
 }
 
+// v0.2.62 bug2 回归：GET /v1/nickname/random 独立限流桶（30/min），
+// 与 PUT /v1/me（meLimiter 10/min）分桶——旧实现共用一桶，改名弹层连点「换一个」
+// 烧完 10 令牌后 429，且令牌按 10/min 缓慢回补，用户看起来像「点了没反应」假死。
+func TestNicknameRandomSeparateBucket(t *testing.T) {
+	env := newTestEnv(t)
+
+	// ① 独立桶：连发 25 次全部 200（> 旧共桶 burst=10，若回退共桶必然中途 429）
+	for i := 0; i < 25; i++ {
+		st, body := doJSON(t, http.MethodGet, env.srv.URL+"/v1/nickname/random", env.token, nil)
+		if st != http.StatusOK {
+			t.Fatalf("random #%d: status=%d body=%v", i+1, st, body)
+		}
+		if n, _ := body["nickname"].(string); n == "" {
+			t.Fatalf("random #%d: empty nickname", i+1)
+		}
+	}
+
+	// ② 分桶证明：烧了 25 次重摇后，改名保存（PUT /v1/me）仍可用（旧实现同烧一桶会 429）
+	st, body := doJSON(t, http.MethodPut, env.srv.URL+"/v1/me", env.token, map[string]any{"nickname": "分桶验证"})
+	if st != http.StatusOK {
+		t.Fatalf("PUT /v1/me after random burst: status=%d body=%v", st, body)
+	}
+
+	// ③ 独立桶上限本身仍生效：补到 30 次，第 31 次 429
+	for i := 0; i < 5; i++ {
+		st2, _ := doJSON(t, http.MethodGet, env.srv.URL+"/v1/nickname/random", env.token, nil)
+		if st2 != http.StatusOK {
+			t.Fatalf("random burst #%d: status=%d", 25+i+1, st2)
+		}
+	}
+	st, body = doJSON(t, http.MethodGet, env.srv.URL+"/v1/nickname/random", env.token, nil)
+	if st != http.StatusTooManyRequests || errorCode(body) != "rate_limited" {
+		t.Fatalf("31st random should be 429, got status=%d body=%v", st, body)
+	}
+}
+
 func TestRandomNicknamePoolAndBackfill(t *testing.T) {
 	env := newTestEnv(t)
 

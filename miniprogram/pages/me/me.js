@@ -75,6 +75,8 @@ Page({
     renameOpen: false,
     renameValue: '',
     renameBusy: false,
+    renameShuffling: false, // v0.2.62：重摇在飞标志，防连点刷请求（bug2）
+    renameErr: '',
     totalRounds: 0,
     totalDays: 0,
     avgScore: '—',
@@ -226,28 +228,46 @@ Page({
       return
     }
     const seed = this.data.nickname
-    if (seed) {
-      this.setData({ renameOpen: true, renameValue: seed })
-    } else {
-      this.setData({ renameOpen: true, renameValue: '' })
+    // v0.2.62 bug2：打开先复位上一轮的错误提示，避免旧文案残留误导
+    this.setData({ renameOpen: true, renameValue: seed || '', renameErr: '' })
+    this.setTabBarHidden(true) // 底部弹层期间隐藏自定义 tabBar（框架层 tabBar 渲染在页面之上，会截断保存按钮）
+    if (!seed) {
       this.renameShuffle()
     }
+  },
+
+  // v0.2.62：底部弹层期间隐藏/恢复自定义 tabBar。getTabBar 仅 tabBar 页可用，非 tab 页静默跳过
+  setTabBarHidden(hidden) {
+    const tb = typeof this.getTabBar === 'function' ? this.getTabBar() : null
+    if (tb && tb.setData) tb.setData({ hidden: !!hidden })
   },
 
   onRenameInput(e) {
     this.setData({ renameValue: String(e.detail.value || '').slice(0, 12) })
   },
 
-  // 随机重摇：服务端词池（积极形容词+动物，如「聪明的白鹭」），与注册分配同源
+  // 随机重摇：服务端词池（积极形容词+动物，如「聪明的白鹭」），与注册分配同源。
+  // v0.2.62 bug2 三重修复：①重摇中禁重入，防连点刷请求；②429 限流给诚实文案（旧「网络开小差了」
+  // 把限流伪装成网络故障，用户以为点坏了）；③错误提示改卡片内行内条，3s 自动消失
   renameShuffle() {
-    const that = this
+    if (this.data.renameShuffling) return
+    this.setData({ renameShuffling: true, renameErr: '' })
     api
       .randomNickname()
       .then((res) => {
-        if (res && res.nickname) that.setData({ renameValue: res.nickname })
+        if (res && res.nickname) this.setData({ renameValue: res.nickname })
       })
-      .catch(() => {
-        wx.showToast({ title: '网络开小差了，再试一次', icon: 'none' })
+      .catch((err) => {
+        // 429=限流（令牌桶 30/min，补 1 枚约 2s），其余按网络故障；文案必须与原因一致
+        this.setData({ renameErr: err && err.status === 429 ? '换得太快啦，歇几秒再点' : '网络开小差了，请稍后再试' })
+        clearTimeout(this._renameErrTimer)
+        this._renameErrTimer = setTimeout(() => {
+          this.setData({ renameErr: '' })
+          this._renameErrTimer = null
+        }, 3000)
+      })
+      .then(() => {
+        this.setData({ renameShuffling: false })
       })
   },
 
@@ -259,28 +279,31 @@ Page({
       return
     }
     if (this.data.renameBusy) return
-    const that = this
     this.setData({ renameBusy: true })
     api
       .updateMe(name)
       .then(() => {
-        that.setData({
+        this.setData({
           renameOpen: false,
-          renameBusy: false,
           nickname: name,
           avatarText: name.slice(0, 1)
         })
+        this.setTabBarHidden(false) // 与 closeRename 对齐：所有关闭路径都要恢复 tabBar
         wx.showToast({ title: '已保存', icon: 'success' })
       })
       .catch((err) => {
-        that.setData({ renameBusy: false })
         wx.showToast({ title: (err && err.message) || '保存失败，请稍后再试', icon: 'none' })
+      })
+      .then(() => {
+        // 兑底：无论成败都解锁（旧实现在 then/catch 各设一次，漏一条路径就永久卡死）
+        if (this.data.renameBusy) this.setData({ renameBusy: false })
       })
   },
 
   closeRename() {
-    if (this.data.renameBusy) return
+    if (this.data.renameBusy || this.data.renameShuffling) return
     this.setData({ renameOpen: false })
+    this.setTabBarHidden(false)
   },
 
   /* ---------- 意见反馈（需求三，2026-12-18） ---------- */

@@ -59,3 +59,8 @@
 .bar-ink .item.on .txt {
   color: #8CC5A5;
 }
+
+/* v0.2.62：底部弹层期间隐藏（页面经 getTabBar().setData({hidden:true}) 控制） */
+.bar-hide {
+  display: none;
+}

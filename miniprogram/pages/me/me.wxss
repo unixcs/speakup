@@ -405,14 +405,57 @@ button.set-btn {
   background: var(--scrim);
   display: flex;
   align-items: flex-end;
+  animation: rename-fade 0.2s ease-out;
+}
+
+@keyframes rename-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .rename-pop {
+  position: relative;
   width: 100%;
   background: var(--surface);
-  border-radius: 32rpx 32rpx 0 0;
-  padding: 28rpx 36rpx calc(28rpx + env(safe-area-inset-bottom));
+  border-radius: 36rpx 36rpx 0 0;
+  padding: 24rpx 36rpx calc(28rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
+  border-top: 1rpx solid var(--line); /* 墨夜主题靠 hairline 分层（阴影 token 透明） */
+  box-shadow: 0 -12rpx 48rpx var(--shadow);
+  animation: rename-up 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes rename-up {
+  from {
+    transform: translateY(30%);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* v0.2.62：显式取消按钮（与 redeem-x/about-x 同规格），56rpx 热区 */
+.rename-x {
+  position: absolute;
+  top: 18rpx;
+  right: 24rpx;
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 52rpx;
+  text-align: center;
+  font-size: var(--fs-title);
+  color: var(--text-secondary);
+  transition: opacity var(--dur-fast, 0.15s) ease-out;
+}
+
+.rename-x-hover {
+  opacity: 0.5;
 }
 
 .rename-bar {
@@ -459,6 +502,7 @@ button.set-btn {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2rpx;
   min-width: 128rpx;
   height: 92rpx;
   border: 2rpx solid var(--brand);
@@ -466,6 +510,28 @@ button.set-btn {
   color: var(--brand);
   font-size: var(--fs-caption);
   box-sizing: border-box;
+  background: var(--brand-soft);
+  flex-shrink: 0;
+  transition: opacity var(--dur-fast, 0.15s) ease-out;
+}
+
+/* v0.2.62：重摇在飞态——图标旋转 + 按钮置灰禁点（JS 层同步防重入） */
+.rename-shuffling {
+  pointer-events: none;
+  opacity: 0.65;
+}
+
+.rename-shuffling .shuffle-ico {
+  animation: rename-spin 0.9s linear infinite;
+}
+
+@keyframes rename-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .rename-shuffle-hover {
@@ -484,9 +550,18 @@ button.set-btn {
   color: var(--text-tertiary);
 }
 
+/* v0.2.62：行内错误条（限流/网络故障分开文案），替代全局 toast，3s 自动消失 */
+.rename-err {
+  margin-top: 14rpx;
+  font-size: var(--fs-caption);
+  color: var(--danger);
+  text-align: center;
+}
+
 .rename-save {
   margin-top: 24rpx;
   width: 100%;
+  flex-shrink: 0;
 }
 
 .redeem-pop {

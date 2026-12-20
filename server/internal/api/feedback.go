@@ -241,8 +241,10 @@ func (s *Server) handleFeedbackImageUpload(w http.ResponseWriter, r *http.Reques
 }
 
 // handleNicknameRandom GET /v1/nickname/random（改名弹层「换一个」）
+// v0.2.62 bug2：改用独立桶（30/min）——原共用 meLimiter(10/min)，与 PUT /v1/me 同烧，
+// 连点重摇几下就 429，之后令牌按 10/min 回补，用户看起来像「点了没反应」。
 func (s *Server) handleNicknameRandom(w http.ResponseWriter, r *http.Request, u *store.User) {
-	if !s.meLimiter.Allow(strconv.FormatInt(u.ID, 10)) {
+	if !s.nicknameLimiter.Allow(strconv.FormatInt(u.ID, 10)) {
 		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "操作过于频繁，请稍后再试")
 		return
 	}

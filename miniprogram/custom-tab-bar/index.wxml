@@ -1,5 +1,6 @@
-<!-- 需求 03：三入口横向等分，上图下文，水平居中；按压 92% 只缩图标文字不动 -->
-<view class="bar {{themeKey === 'ink' ? 'bar-ink' : ''}}">
+<!-- 需求 03：三入口横向等分，上图下文，水平居中；按压 92% 只缩图标文字不动。
+     v0.2.62：hidden 态由页面底部弹层控制（display:none 收起，框架容器随内容塔为 0 高） -->
+<view class="bar {{themeKey === 'ink' ? 'bar-ink' : ''}} {{hidden ? 'bar-hide' : ''}}">
   <view
     wx:for="{{tabs}}"
     wx:key="pagePath"

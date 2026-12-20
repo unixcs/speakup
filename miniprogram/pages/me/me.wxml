@@ -196,10 +196,13 @@
 
   <!-- 改名底部弹层（需求1 01，2026-12-18）：对标竞品随机名（踏实的羚羊/聪明的白鹭），
        输入手动改 + 随机重摇；重名允许（微信同款，认人靠唯一用户ID，主人拍板）。
-       键盘弹起不遮输入（adjust-position 默认 true）；点遮罩不关防误触丢输入 -->
+       键盘弹起不遮输入（adjust-position 默认 true）；点遮罩不关防误触丢输入。
+       v0.2.62：弹层期间隐藏 tabBar（修复保存按钮被自定义 tabBar 截断）；新增 × 显式取消
+       （遮罩仍不点关，但必须有退出路径）；重摇加在飞防连点 + 行内错误条替代全局 toast -->
   <view class="rename-mask" wx:if="{{renameOpen}}">
     <view class="rename-pop" catchtap="noop">
       <view class="rename-bar"></view>
+      <view class="rename-x" bindtap="closeRename" hover-class="rename-x-hover">×</view>
       <view class="rename-title">修改昵称</view>
       <view class="rename-row">
         <input
@@ -212,12 +215,13 @@
           confirm-type="done"
           bindconfirm="renameSave"
         />
-        <view class="rename-shuffle" bindtap="renameShuffle" hover-class="rename-shuffle-hover">
+        <view class="rename-shuffle {{renameShuffling ? 'rename-shuffling' : ''}}" bindtap="renameShuffle" hover-class="rename-shuffle-hover">
           <text class="shuffle-ico">🔄</text>
-          <text>换一个</text>
+          <text>{{renameShuffling ? '摇中…' : '换一个'}}</text>
         </view>
       </view>
       <view class="rename-count" wx:if="{{renameValue.length}}">{{renameValue.length}}/12</view>
+      <view class="rename-err" wx:if="{{renameErr}}">{{renameErr}}</view>
       <button class="btn btn-primary rename-save" bindtap="renameSave" loading="{{renameBusy}}" disabled="{{!renameValue.length || renameBusy}}">保存</button>
     </view>
   </view>

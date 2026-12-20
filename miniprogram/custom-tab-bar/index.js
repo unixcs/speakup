@@ -29,6 +29,7 @@ Component({
     selected: 0,
     themeKey: 'bamboo',
     press: undefined, // 正在按压的入口下标（undefined=无按压）
+    hidden: false, // v0.2.62：页面底部弹层期间隐藏底栏（getTabBar().setData({hidden:true})）
     tabs: []
   },
 

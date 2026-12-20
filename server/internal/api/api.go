@@ -49,11 +49,12 @@ type Server struct {
 	commitLimiter *httpx.Limiter
 
 	// 审查 F-20/F-19/F-21/F-26：写入口限流补全
-	wxLoginLimiter *httpx.Limiter // wx-login 按 IP（F-21）
-	redeemLimiter  *httpx.Limiter // 兑换码防枚举（F-26）
-	subLimiter     *httpx.Limiter // 订阅上报防刷表（F-19）
-	meLimiter      *httpx.Limiter // PUT /v1/me（F-20）
-	pwLimiter      *httpx.Limiter // 后台改密旧密码校验（F-23）
+	wxLoginLimiter  *httpx.Limiter // wx-login 按 IP（F-21）
+	redeemLimiter   *httpx.Limiter // 兑换码防枚举（F-26）
+	subLimiter      *httpx.Limiter // 订阅上报防刷表（F-19）
+	meLimiter       *httpx.Limiter // PUT /v1/me（F-20）
+	nicknameLimiter *httpx.Limiter // GET /v1/nickname/random（v0.2.62 与 PUT /v1/me 分桶：连点「换一个」曾共烧 10/min 桶致 429 假死）
+	pwLimiter       *httpx.Limiter // 后台改密旧密码校验（F-23）
 
 	// 意见反馈（2026-12-18 需求三）：提交 5 条/天/人、传图 20 张/天/人（防灌水/刷盘）
 	feedbackLimiter      *httpx.Limiter
@@ -81,16 +82,17 @@ func New(db *sql.DB, cfg config.Config, authMgr *auth.Manager, llm *review.Clien
 		finishLimiter: httpx.NewLimiter(12, time.Minute),
 		// 审查 A1/A2/B2：三个新接口原本只挂 withUser 无限速——visit 可刷表膨胀、
 		// materials/check 纯 CPU 可被打满、swap 全池 RANDOM 扫描独占写槽
-		visitLimiter:   httpx.NewLimiter(10, time.Minute),
-		checkLimiter:   httpx.NewLimiter(10, time.Minute),
-		swapLimiter:    httpx.NewLimiter(10, time.Minute),
-		queueLimiter:   httpx.NewLimiter(20, time.Minute),
-		commitLimiter:  httpx.NewLimiter(20, time.Minute),
-		wxLoginLimiter: httpx.NewLimiter(10, time.Minute),
-		redeemLimiter:  httpx.NewLimiter(5, time.Minute),
-		subLimiter:     httpx.NewLimiter(3, time.Minute),
-		meLimiter:      httpx.NewLimiter(10, time.Minute),
-		pwLimiter:      httpx.NewLimiter(5, 15*time.Minute),
+		visitLimiter:    httpx.NewLimiter(10, time.Minute),
+		checkLimiter:    httpx.NewLimiter(10, time.Minute),
+		swapLimiter:     httpx.NewLimiter(10, time.Minute),
+		queueLimiter:    httpx.NewLimiter(20, time.Minute),
+		commitLimiter:   httpx.NewLimiter(20, time.Minute),
+		wxLoginLimiter:  httpx.NewLimiter(10, time.Minute),
+		redeemLimiter:   httpx.NewLimiter(5, time.Minute),
+		subLimiter:      httpx.NewLimiter(3, time.Minute),
+		meLimiter:       httpx.NewLimiter(10, time.Minute),
+		nicknameLimiter: httpx.NewLimiter(30, time.Minute),
+		pwLimiter:       httpx.NewLimiter(5, 15*time.Minute),
 
 		feedbackLimiter:      httpx.NewLimiter(5, 24*time.Hour),
 		feedbackImageLimiter: httpx.NewLimiter(20, 24*time.Hour),
