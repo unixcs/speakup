@@ -686,9 +686,6 @@ button.set-btn {
 .jy-theme-bamboo .user-hero {
   background: #1E5C47;
 }
-.jy-theme-bamboo .user-hero .hero-overline {
-  color: rgba(255, 255, 255, 0.72);
-}
 .jy-theme-bamboo .user-hero .user-name {
   color: #FFFFFF;
 }

@@ -8,7 +8,8 @@
     <view class="astro">
       <view class="ar ar1"></view><view class="ar ar2"></view><view class="ar ar3"></view><view class="ar ar4"></view>
     </view>
-    <view class="hero-overline">{{failed ? '连接失败' : (user ? '已登录' : (loading ? '正在登录…' : '未登录'))}}</view>
+    <!-- 龙哥需求（2026-12-19）：删左上角「已登录」状态行——登录态已由头像+昵称+用户ID 行表达，
+         异常态提示由下方 user-sub 行兜底（加载失败/正在加载）；hero-overline 此处整体退役 -->
     <view class="user-row">
       <view class="avatar">{{avatarText}}</view>
       <view class="user-main">
