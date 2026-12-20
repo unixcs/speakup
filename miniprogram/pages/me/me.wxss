@@ -550,12 +550,21 @@ button.set-btn {
   color: var(--text-tertiary);
 }
 
-/* v0.2.62：行内错误条（限流/网络故障分开文案），替代全局 toast，3s 自动消失 */
-.rename-err {
-  margin-top: 14rpx;
+/* v0.2.62：行内错误条（限流/网络故障分开文案），替代全局 toast，3s 自动消失。
+   v0.2.63 攒批：改常驻槽位+高度过渡，出现/收起时保存按钮不跳位 */
+.rename-err-slot {
+  height: 0;
+  margin-top: 0;
+  overflow: hidden;
   font-size: var(--fs-caption);
   color: var(--danger);
   text-align: center;
+  transition: height 0.2s ease-out, margin-top 0.2s ease-out;
+}
+
+.rename-err-on {
+  height: 40rpx;
+  margin-top: 14rpx;
 }
 
 .rename-save {

@@ -221,7 +221,8 @@
         </view>
       </view>
       <view class="rename-count" wx:if="{{renameValue.length}}">{{renameValue.length}}/12</view>
-      <view class="rename-err" wx:if="{{renameErr}}">{{renameErr}}</view>
+      <!-- 错误条常驻槽位：平滑展开/收起，保存按钮不再跳动（v0.2.63 攒批打磨） -->
+      <view class="rename-err-slot {{renameErr ? 'rename-err-on' : ''}}">{{renameErr || ''}}</view>
       <button class="btn btn-primary rename-save" bindtap="renameSave" loading="{{renameBusy}}" disabled="{{!renameValue.length || renameBusy}}">保存</button>
     </view>
   </view>
