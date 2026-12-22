@@ -197,12 +197,31 @@ Page({
 
   /* 需求 01/02（2026-12-14 · 龙哥9项批B）：首页量屏 —— 见 measureLayout 注释 */
   onReady() {
+    // 抖动根修（2026-12-19）：tileH 从「路径依赖」改「纯函数」——每个布局纪元
+    // （冷启动/换题重建/真实 resize）重置修正量从纯公式收敛，热返程不再测量。
+    // epochId 用于中途废弃旧的修正链。
+    this._epochId = (this._epochId || 0) + 1
+    this._epochMeasured = false
+    this._deckEpoch = true
     this.measureLayout()
   },
 
-  /** 尺寸变化（旋转/分屏）重算（需求 02.2「屏幕尺寸或可用区域变化时重新计算」） */
+  /** 尺寸变化（旋转/分屏）重算（需求 02.2「屏幕尺寸或可用区域变化时重新计算」）。
+   * 抖动根修⑥：resize 开新纪元重收敛；防转场/键盘瞬态——防抖 500ms 后再测。
+   * 纪元重开后纯公式收敛 + ≤3 轮渲染反馈修正，同参结果恒定，误触发不再改高度。 */
   onResize() {
-    this.measureLayout(true)
+    clearTimeout(this._resizeT)
+    this._resizeT = setTimeout(() => {
+      if (this._unloaded) return
+      clearTimeout(this._measureRetry)
+      clearTimeout(this._measureT2)
+      this._epochId = (this._epochId || 0) + 1
+      this._epochMeasured = false
+      this._deckEpoch = true
+      this._layoutLocked = false
+      this._measureTries = 0
+      this.measureLayout(true)
+    }, 500)
   },
 
   /**
@@ -271,33 +290,35 @@ Page({
       q.exec((rects) => {
         if (seq !== this._measureSeq) return // 过期代：丢弃
         if (rects && rects[0] && rects[0].height) {
-          this._deckOcc = rects[0].height + px(26)
+          const h = rects[0].height
+          const base = this._deckOcc || 203
+          // 抖动根修⑦：deckOcc 采信护栏——纪元首测/无缓存无条件采信；
+          // 其余只在缓存 ±40% 带内采信（骨架态/转场瞬态矩形不进缓存）
+          if (this._deckEpoch || !this._deckOcc || (h > base * 0.6 && h < base * 1.4)) {
+            this._deckOcc = h + px(26)
+            this._deckEpoch = false
+          }
           deckOcc = this._deckOcc
         }
-        // 抖动修复③（根修）：闭环校准改「累积 + 死区」，废除每测清零。
-        // 旧逻辑每次清零重算 tileH=rowH——只要布局公式与真实 CSS 有 ε≥2px 误差，
-        // 就在 rowH（拉长）↔ rowH−修正（正常）两态永久横跳，返回首页必翻一次。
-        // 累积制：over>1 才下压一步；过压回收只在 over<−6（死区）时走；
-        // 下压后 over ∈ (−4,0] 落进死区，从此 adj=0 定点稳定，不再横跳。
-        // （批1 v2：trial-tip 已删，hintH 恒 0，rects[1] 即宫格；需求 01 验收
-        // 末排完整可见的意图不变——目标线仍是 tab 上沿−末排下间距 20px；
-        // ÷4 按四排设计，行数随 modules/sceneCats 配置浮动时残差偏安全侧）
-        // 审查 P1-1：锁只在真量到宫格后才上——骨架期（deck/grid 未渲染）
-        // exec 回调 rects[1] 缺失时不上锁，让 apply 的 400ms 实测放行，
-        // 防止预算 deckOcc=203 被锁死、实测值永远拿不到
         const gridOk = rects && rects[1] && rects[1].bottom && rects[1].height > 0
         if (gridOk) {
-          const over = rects[1].bottom - (wh - tabTotal - px(40))
-          const prev = this._gridOver || 0
-          let adj = 0
-          if (over > 1) adj = Math.ceil(over / 4)
-          else if (over < -6 && prev > 0) adj = Math.floor(over / 4) // 负值：回收过压
-          this._gridOver = Math.max(0, Math.min(40, prev + adj))
           this._lastLayoutWH = wh
           this._lastLayoutNav = navBottom
           this._layoutLocked = true
           this._measureTries = 0
           clearTimeout(this._measureRetry)
+          if (!this._epochMeasured) {
+            // 纪元首测：修正量归零，纯公式起步，渲染完成后进修正链
+            this._epochMeasured = true
+            this._gridOver = 0
+            const ep0 = this._epochId || 0
+            this.applyLayout(wh, navBottom, deckOcc, hintH, tabTotal, () => {
+              // 审查 P2：入口纪元守卫——回调前若已换纪元，旧参数链不认领新纪元
+              if ((this._epochId || 0) === ep0) this.correctTileH(wh, navBottom, tabTotal, 0)
+            })
+          } else {
+            this.applyLayout(wh, navBottom, deckOcc, hintH, tabTotal)
+          }
         } else {
           // 抖动修复④（2026-12-17）：骨架期/数据渲染未完成时宫格量不到（含 height=0
           // 空宫格），校准静默失败且之后再无触发点（onReady 一次性、锁没上、apply
@@ -306,7 +327,6 @@ Page({
           // 渲染完成那一刻收敛上锁，之后热返程短路①生效，不再重测。
           this.scheduleMeasureRetry()
         }
-        this.applyLayout(wh, navBottom, deckOcc, hintH, tabTotal)
       })
     } catch (e3) {
       this.applyLayout(wh, navBottom, deckOcc, hintH, tabTotal)
@@ -325,11 +345,50 @@ Page({
     }, 300)
   },
 
+  /** 抖动根修⑧：渲染反馈修正链——setData 回调（渲染完成）后再量下一轮，
+   * 最多 3 轮；废掉「定时器代际撞旧布局重复补刀」（过矮根因）。
+   * 输入没变时每轮 adj 相同终点相同 → 同参恒定输出；epoch 过期/窗口高漂移即弃链。 */
+  correctTileH(wh0, navBottom, tabTotal, round) {
+    if (this._unloaded || round >= 3) return
+    const ep = this._epochId || 0
+    try {
+      const q = wx.createSelectorQuery().in(this)
+      q.select('.jy-grid-cat').boundingClientRect()
+      q.exec((rects) => {
+        if (this._unloaded || ep !== this._epochId) return
+        const r = rects && rects[0]
+        if (!r || !r.bottom || !(r.height > 0)) return
+        let win = null
+        try {
+          win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
+        } catch (e0) {}
+        if (!win || !win.windowHeight) return
+        // 窗口高漂移 >1px：本轮测量基准不可信，弃链（onResize 会开新纪元重收敛）
+        if (Math.abs(win.windowHeight - wh0) > 1) return
+        const sw = win.windowWidth || 375
+        const px = (v) => (v * sw) / 750
+        const over = r.bottom - (wh0 - tabTotal - px(40))
+        const prev = this._gridOver || 0
+        let adj = 0
+        if (over > 1) adj = Math.ceil(over / 4)
+        else if (over < -6 && prev > 0) adj = Math.floor(over / 4) // 负值：回收过压
+        if (!adj) return // 死区：已收敛
+        this._gridOver = Math.max(0, Math.min(40, prev + adj))
+        this.applyLayout(wh0, navBottom, this._deckOcc || 203, 0, tabTotal, () => {
+          if (this._epochId === ep) this.correctTileH(wh0, navBottom, tabTotal, round + 1)
+        })
+      })
+    } catch (e) {}
+  },
+
   /** 量屏结果 → 档位 + tile 等高（需求 02.4 公式；02.5 收紧顺序已固化在两档参数里） */
-  applyLayout(wh, navBottom, deckOcc, hintH, tabTotal) {
+  applyLayout(wh, navBottom, deckOcc, hintH, tabTotal, onDone) {
     // 内容底 = tab bar 上沿；页面 padding-bottom 已含末排下间距 20px + tab 占位
     const avail = wh - navBottom - (tabTotal || 50)
-    if (avail <= 0) return
+    if (avail <= 0) {
+      if (onDone) onDone() // 审查 P2：极小屏兑底，别让修正链静默断头
+      return
+    }
     // 常规档固定间距（px）：顶部 14 + 三处行距 36（deck→grid 12 / grid 行 gap 12 / mod→cat 12）+ 末排下 20
     let rowH = (avail - 14 - 36 - 20 - deckOcc - hintH) / 4
     let compactMode = rowH < 72 // 常规间距放不下 tile 内容自然高（~72px）→ 紧凑档
@@ -341,11 +400,51 @@ Page({
     const patch = {}
     if (compactMode !== this.data.compact) patch.compact = compactMode
     if (tileH > 0 && tileH !== this.data.tileH) patch.tileH = tileH
-    if (Object.keys(patch).length) this.setData(patch)
+    if (Object.keys(patch).length) {
+      if (onDone) {
+        // 审查 P1：setData 回调部分环境不触发（v0.2.33 踩坑实录，同 657 行）——
+        // 修正链推进不能单押回调，350ms 看门狗兑底，幂等 fire
+        let fired = false
+        const fire = () => {
+          if (fired) return
+          fired = true
+          clearTimeout(watchdog)
+          onDone()
+        }
+        const watchdog = setTimeout(fire, 350)
+        this.setData(patch, fire)
+      } else {
+        this.setData(patch)
+      }
+    } else if (onDone) onDone()
   },
 
   onShow() {
     theme.apply(this) // 主题同步：切换主题后回页即时生效
+    // 抖动根修⑩：窗口参数漂移检测——旋转/分屏发生在别的页面时 home 收不到
+    // onResize，热返程不测量的纪律会让旧 tileH 留在新窗口上；漂移 >1px 即开
+    // 新纪元重收敛（纯公式 + ≤3 轮修正，同参恒定，不引抽签）
+    try {
+      const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
+      let drifted = false
+      if (win && win.windowHeight && this._lastLayoutWH &&
+          Math.abs(win.windowHeight - this._lastLayoutWH) > 1) drifted = true
+      if (!drifted && this._lastLayoutNav) {
+        try {
+          const menu = wx.getMenuButtonBoundingClientRect()
+          // 胶囊沿变了也会让旧 tileH 失配；误判无害（同参重算结果相同不可见）
+          if (menu && menu.bottom > 40 && Math.abs(menu.bottom + 6 - this._lastLayoutNav) > 1) drifted = true
+        } catch (e2) {}
+      }
+      if (drifted) {
+        this._epochId = (this._epochId || 0) + 1
+        this._epochMeasured = false
+        this._deckEpoch = true
+        this._layoutLocked = false
+        this._measureTries = 0
+        this.measureLayout(true) // 审查 P2：load 失败也有兑底，不押注 load 成功
+      }
+    } catch (e) {}
     // 需求 03：custom tabBar 路由/主题同步（组件自渲染，原生 setTabBarItem 已停用）
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().sync(theme.current())
@@ -367,6 +466,7 @@ Page({
     this.clearSplashTimers()
     clearTimeout(this._measureT2)
     clearTimeout(this._measureRetry)
+    clearTimeout(this._resizeT)
     clearTimeout(this._deckFlyT)
     clearTimeout(this._deckWatchT)
     if (this._onCopyChange) copy.offChange(this._onCopyChange)
@@ -980,7 +1080,13 @@ Page({
       this._reviewFrom = null
       // 抖动修复①配套：牌堆重建（冷启动/跨天换题）后 deck 实高可能变化，
       // 解除热返程短路锁，让 400ms 重测放行；重试计数同帧重置（deck 重建后
-      // 渲染同样可能撞上骨架期，重试预算要给足）
+      // 渲染同样可能撞上骨架期，重试预算要给足）。抖动根修：重建=新纪元，
+      // 修正量归零重收敛，tileH 只由设备参数决定，不继承上一纪元的修正残留。
+      // 已知代价：新纪元纯公式起步，rebuild 回首页会有一跳 ~4px（旧收敛值含
+      // 修正残留）——这是换掉路径依赖的固有成本，只发生在内容真变时，勿当 bug 修回
+      this._epochId = (this._epochId || 0) + 1
+      this._epochMeasured = false
+      this._deckEpoch = true
       this._layoutLocked = false
       this._measureTries = 0
       patch.dailyTopic = incoming
@@ -996,10 +1102,14 @@ Page({
     // 需求02（2026-12-15）：双定时器收敛为单次校准——60ms 那拍常撞上 deck 首帧布局
     // 中间态，量出的 deckOcc 抖一下、tileH 跟着跳两拍；只留 400ms 一次，此时渲染已稳定，
     // applyLayout 的 patch diff 同值不重复 setData，无跳动感。
+    // 抖动根修⑨：热返程（锁有效且非重建）彻底不排测量——返回首页对布局零打扰，
+    // 「每返回一次抽一次签」的入口被拆除。只在换题重建/锁未上（骨架期首测未完成）时排。
     clearTimeout(this._measureT2)
-    this._measureT2 = setTimeout(() => {
-      if (!this._unloaded) this.measureLayout()
-    }, 400)
+    if (rebuildDeck || !this._layoutLocked) {
+      this._measureT2 = setTimeout(() => {
+        if (!this._unloaded) this.measureLayout()
+      }, 400)
+    }
 
     // 预取滑动队列（2026-12-13）：仅重建牌堆时拉；同题回页复用现有队列（不清回看进度）
     if (rebuildDeck) this.loadDeckQueue(incoming)
