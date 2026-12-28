@@ -8,7 +8,7 @@
   --card: #FFFFFF;            /* 卡片面 */
   --card-foreground: #1C231F;
   --muted: #EAF0EC;           /* 静默面（表头/行 hover） */
-  --muted-foreground: #6E7A72;
+  --muted-foreground: #5D6B64;      /* 辅助文字：加深至 WCAG AA（4.9:1 on 页面底，2026-12-28） */
   --border: #D7E0DB;          /* 发丝边框 */
   --input: #CBD5CF;           /* 输入描边 */
   --ring: rgba(31, 92, 69, .35);       /* 焦点环 */
@@ -30,19 +30,20 @@
   --paper: var(--background);
   --orange: #E8A33D;
   --orange-soft: #FBEBD3;
-  --orange-deep: #A9701F;
+  --orange-deep: #93611A;          /* 琥珀文字加深至 AA（2026-12-28） */
   --ink: var(--foreground);
   --ink-2: #3C4A43;
-  --muted-fg: #79857E;   /* muted 文本（兼容别名改名，防与静默面撞色） */
+  --muted-fg: var(--muted-foreground);   /* muted 文本（兼容别名，随主 token 走） */
   --line: #D7E0DB;
   --line-soft: #EAF0EC;
-  --danger: #C2543D;
-  --danger-soft: #F9E7E3;
+  --danger: #AE4B36;
+  --danger-soft: #FBEFEC;
 
   /* --- 兼容别名（批次D/F 引入，此处正式定义，修复悬空引用） --- */
   --text: var(--foreground);
   --text-sub: var(--muted-foreground);
   --surface-2: var(--muted);
+  --soft: #F4F7F5;   /* 预览/引导浅底（局部组件用） */
 
   --shadow: var(--shadow-sm);
   --radius-lg: var(--radius);
@@ -818,7 +819,76 @@ pre.json {
   .modal-foot { padding-bottom: calc(13px + env(safe-area-inset-bottom)); }
   /* 触控目标 */
   .btn { min-height: 36px; }
-  .table-wrap > table.data { min-width: 640px; }
+  /* 非 card-mode 表格（账本对账/兑换记录/批量预览弹窗）保持横滚，列不压窄 */
+  .table-wrap:not(.card-mode) > table.data { min-width: 640px; }
+
+  /* ── 手机端主列表卡片化（2026-12-28）：<620px 时 .card-mode 表格块化，
+     逐行成卡片，td 用 ::before 显示 data-label 列头；桌面端不受影响。 ── */
+  .table-wrap.card-mode { overflow-x: visible; }
+  .table-wrap.card-mode > table.data { min-width: 0; display: block; width: 100%; }
+  .table-wrap.card-mode table.data thead { display: none; }
+  .table-wrap.card-mode table.data tbody { display: block; }
+  .table-wrap.card-mode table.data tbody tr {
+    display: block;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 2px 12px 10px;
+    margin: 10px 0;
+    box-shadow: var(--shadow-xs);
+  }
+  .table-wrap.card-mode table.data tbody tr.group-row {
+    background: var(--surface-2);
+    padding: 9px 12px;
+    margin: 12px 0 4px;
+  }
+  .table-wrap.card-mode table.data tbody tr.group-row > td {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .table-wrap.card-mode table.data tbody td {
+    display: block;
+    position: relative;
+    padding: 7px 0 7px 7em;
+    border-bottom: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    word-break: break-word;
+  }
+  .table-wrap.card-mode table.data tbody td::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    top: 9px;
+    width: 6.2em;
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .table-wrap.card-mode table.data tbody td[data-nolabel] { padding-left: 0; }
+  .table-wrap.card-mode table.data tbody td[data-nolabel]::before { content: none; }
+  .table-wrap.card-mode table.data tbody td:empty { display: none; }
+  .table-wrap.card-mode table.data tbody td .cell-sub { margin: 2px 0 0; }
+  /* 状态/操作拉到卡片底部，与内容区分隔 */
+  .table-wrap.card-mode table.data tbody td[data-label="状态"],
+  .table-wrap.card-mode table.data tbody td[data-label="操作"] {
+    border-top: 1px dashed var(--line-soft);
+    margin-top: 4px;
+    padding-top: 11px;
+  }
+  .table-wrap.card-mode table.data tbody td .cell-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .table-wrap.card-mode table.data tbody td .switch { margin-top: 2px; }
+
+  /* 看板「额度与兑换看板」内联 4 列 → 手机 2 列（内联 style 需 !important 覆盖） */
+  .stat-grid[style*="repeat(4"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
+  .stat-grid[style*="repeat(4"] .stat { padding: 10px 12px; }
+  .stat-grid[style*="repeat(4"] .s-label { white-space: normal; font-size: 12px; }
+  .stat-grid[style*="repeat(4"] .s-foot { white-space: normal; line-height: 1.5; }
 }
 
 /* 表单里的开关：避免被 .field > span 的标题样式影响 */
@@ -946,7 +1016,8 @@ tr.group-row > td .muted { font-weight: 400; margin-left: 6px; }
 .qt-pv-tags { display: flex; gap: 7px; flex-wrap: wrap; min-height: 22px; }
 .tag-badge { display: inline-block; padding: 3px 11px; border-radius: 99px; font-size: 12px; font-weight: 600; color: var(--ink, #1C231F); }
 @media (max-width: 900px) {
-  .qt-dual { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  /* story-dual 特异性 (0,2,0) 高于单 .qt-dual，不加它 900 断点单列不生效（2026-12-28 手机端修复） */
+  .qt-dual, .qt-dual.story-dual { grid-template-columns: minmax(0,1fr); gap: 14px; }
   .qt-dual-tags .qt-tag-row { grid-template-columns: minmax(0,1fr) 104px 22px; gap: 8px; }
 }
 @media (max-width: 640px) {

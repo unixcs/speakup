@@ -259,7 +259,7 @@
             : '<span class="muted">未归类</span>';
         } },
         {
-          label: '引导讲述关键点数量',
+          label: '引导讲述关键点数量', shortLabel: '要点数',
           cls: 'nowrap',
           render: function (it) { return esc(asArray(it.questions).length); }
         },
@@ -3387,8 +3387,8 @@
   // 草稿行的「方向提示」单元格：首行 + 共 N 条
   function draftHintCell(hint) {
     var ls = String(hint || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
-    if (!ls.length) return '<td class="muted">—</td>';
-    return '<td class="nowrap muted">' + esc(truncate(ls[0], 26)) +
+    if (!ls.length) return '<td class="muted" data-label="方向提示">—</td>';
+    return '<td class="nowrap muted" data-label="方向提示">' + esc(truncate(ls[0], 26)) +
       (ls.length > 1 ? ' <em class="qt-hint">共 ' + ls.length + ' 条</em>' : '') + '</td>';
   }
 
@@ -3405,53 +3405,54 @@
           return '<span class="tag-badge" style="background:' + esc(t.color) + '">' + esc(t.name) + '</span>';
         }).join('');
         draftCells = [
-          '<td><b>' + esc(truncate(it.title || '', 40)) + '</b></td>',
-          '<td>' + (tBadges ? '<div class="qt-pv-tags">' + tBadges + '</div>' : '<span class="muted">—</span>') + '</td>',
+          '<td data-label="标题"><b>' + esc(truncate(it.title || '', 40)) + '</b></td>',
+          '<td data-label="标签">' + (tBadges ? '<div class="qt-pv-tags">' + tBadges + '</div>' : '<span class="muted">—</span>') + '</td>',
           draftHintCell(d.hint),
-          '<td class="nowrap muted">—</td>',
-          '<td class="nowrap muted">—</td>'
+          '<td class="nowrap muted" data-label="排序">—</td>',
+          '<td class="nowrap muted" data-label="创建时间">—</td>'
         ].join('');
       } else if (key === 'stories' || isSceneBoardKey(key)) {
         var qs = d.questions || [];
         var dCat = d.category || storyCategoryName(d.category_id);
         draftCells = [
-          '<td><b>' + esc(truncate(it.title || '', 40)) + '</b></td>',
-          '<td class="nowrap">' + (dCat
+          '<td data-label="标题"><b>' + esc(truncate(it.title || '', 40)) + '</b></td>',
+          '<td class="nowrap" data-label="小类目">' + (dCat
             ? '<span class="tag-badge" style="background:#C3DCF2">' + esc(dCat) + '</span>'
             : '<span class="muted">未归类</span>') + '</td>',
           // 六个场景板块草稿行同步补「场景描述」列（草稿的正文存 d.body），与正式行对齐；复述总结不加，避免列数错位
           (isSceneBoardKey(key)
-            ? '<td class="nowrap"><span class="muted">' + (d.body ? esc(truncate(d.body, 40)) : '—') + '</span></td>'
-            : ''),
-          '<td class="nowrap muted">' + esc(qs.filter(Boolean).length) + '</td>',
-          '<td class="nowrap muted">—</td>'
+            ? '<td class="nowrap" data-label="场景描述"><span class="muted">' + (d.body ? esc(truncate(d.body, 40)) : '—') + '</span></td>'
+            : '<td data-nolabel></td>'),
+          '<td class="nowrap muted" data-label="要点数">' + esc(qs.filter(Boolean).length) + '</td>',
+          '<td class="nowrap muted" data-label="创建时间">—</td>'
         ].join('');
       } else {
         var badges = (d.tags || []).map(function (t) {
           return '<span class="tag-badge" style="background:' + esc(t.color) + '">' + esc(t.name) + '</span>';
         }).join('');
         draftCells =
-          '<td><b>' + esc(truncate(it.title || '', 40)) + '</b>' +
+          '<td data-label="标题"><b>' + esc(truncate(it.title || '', 40)) + '</b>' +
           (badges ? '<div class="qt-pv-tags" style="margin-top:5px">' + badges + '</div>' : '') + '</td>' +
-          '<td class="nowrap"><span class="pill blue">草稿 · 未上架</span></td>' +
-          '<td class="nowrap muted">—</td>';
+          '<td class="nowrap" data-label="状态"><span class="pill blue">草稿 · 未上架</span></td>' +
+          '<td class="nowrap muted" data-label="排序">—</td>';
       }
       var rowAttrs = (key === 'stories' || isSceneBoardKey(key) || key === 'daily_pool' || key === 'topics')
         ? ' data-status="draft" data-cat="' + esc(isStoryLikeKey(key) ? storyCatLabelOf(it) : '') + '"'
         : '';
       return '<tr data-row data-filter="' + esc(filterText) + '"' + rowAttrs + '>' +
-        '<td><input type="checkbox" class="sel-row" data-action="sel-row" data-key="' + esc(key) + '" data-sid="' + esc(String(it.id)) + '"></td>' +
-        '<td class="mono nowrap muted">草稿</td>' + draftCells +
-        '<td class="nowrap"><span class="pill blue">草稿 · 未上架</span></td>' +
-        '<td class="actions"><div class="cell-actions">' +
+        '<td data-nolabel><input type="checkbox" class="sel-row" data-action="sel-row" data-key="' + esc(key) + '" data-sid="' + esc(String(it.id)) + '"></td>' +
+        '<td class="mono nowrap muted" data-label="ID">草稿</td>' + draftCells +
+        '<td class="nowrap" data-label="状态"><span class="pill blue">草稿 · 未上架</span></td>' +
+        '<td class="actions" data-label="操作"><div class="cell-actions">' +
         '<button class="btn sm primary" data-action="draft-pub" data-id="' + esc(it.id) + '">上架</button>' +
         '<button class="btn sm" data-action="draft-fill" data-id="' + esc(it.id) + '">编辑</button>' +
         '<button class="btn sm danger" data-action="draft-del" data-id="' + esc(it.id) + '">删除</button>' +
         '</div></td></tr>';
     }
     var enabled = enabledOf(it);
+    // 手机端卡片化（2026-12-28）：td 携带 data-label，<620px 时 CSS 以 ::before 显示列头
     var cells = cfg.columns.map(function (c) {
-      return '<td' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + c.render(it) + '</td>';
+      return '<td' + (c.cls ? ' class="' + c.cls + '"' : '') + (c.label ? ' data-label="' + esc(c.shortLabel || c.label) + '"' : '') + '>' + c.render(it) + '</td>';
     }).join('');
     var filter = [it.id, it.title, it.name, it.body, it.description, it.hint, it.opener, it.category].filter(Boolean).join(' ');
     var hasDraft = !!(it.draft_json && String(it.draft_json).trim());
@@ -3459,13 +3460,13 @@
       ? ' data-status="pub" data-cat="' + esc(isStoryLikeKey(key) ? storyCatLabelOf(it) : '') + '"'
       : '';
     return '<tr data-row data-filter="' + esc(filter.toLowerCase()) + '"' + stAttrs + '>' +
-      '<td><input type="checkbox" class="sel-row" data-action="sel-row" data-key="' + esc(key) + '" data-sid="' + esc(String(it.id)) + '"></td>' +
-      '<td class="mono nowrap">' + esc(it.id) + '</td>' + cells +
-      '<td class="nowrap"><label class="switch">' +
+      '<td data-nolabel><input type="checkbox" class="sel-row" data-action="sel-row" data-key="' + esc(key) + '" data-sid="' + esc(String(it.id)) + '"></td>' +
+      '<td class="mono nowrap" data-label="ID">' + esc(it.id) + '</td>' + cells +
+      '<td class="nowrap" data-label="状态"><label class="switch">' +
       '<input type="checkbox" data-action="toggle-enabled" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '"' + (enabled ? ' checked' : '') + '>' +
       '<span class="track"></span><span class="sw-label">' + (enabled ? '启用' : '已下架') + '</span></label>' +
       (hasDraft ? '<div class="pill blue" style="margin-top:4px">有草稿</div>' : '') + '</td>' +
-      '<td class="actions"><div class="cell-actions">' +
+      '<td class="actions" data-label="操作"><div class="cell-actions">' +
       (canReorder(key)
         ? '<button class="btn sm" data-action="scene-move" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '" data-dir="-1" title="置顶到第一道">↑</button>' +
           '<button class="btn sm" data-action="scene-move" data-key="' + esc(key) + '" data-id="' + esc(it.id) + '" data-dir="1" title="下移一位">↓</button>'
@@ -3621,7 +3622,7 @@
         }
       },
       {
-        label: isSceneJobView() ? '提示要点数量' : '引导讲述关键点数量', cls: 'nowrap',
+        label: isSceneJobView() ? '提示要点数量' : '引导讲述关键点数量', shortLabel: '要点数', cls: 'nowrap',
         render: function (it) { return esc(asArray(it.questions || it.tips).length); }
       },
       { label: '创建时间', cls: 'nowrap muted', render: function (it) { return esc(fmtTime(it.created_at)); } }
@@ -3806,7 +3807,7 @@
         (canColor ? '<button class="btn sm" type="button" data-action="bulk-color">🎨 修改标签颜色</button>' : '') +
         '<button class="btn sm ghost" type="button" data-action="bulk-clear">取消选择</button>' +
         '</div>';
-      html += '<div class="table-wrap"><table class="data"><thead><tr>' + head + '</tr></thead>' +
+      html += '<div class="table-wrap card-mode"><table class="data"><thead><tr>' + head + '</tr></thead>' +
         '<tbody id="resourceBody">' + resourceRows(key, items) + '</tbody></table></div>' +
         '<div class="filter-empty" id="capTip" hidden>「全部题目」仅显示前 <b>' + ALL_VIEW_LIMIT + '</b> 道，共 <b>' + esc(items.length) + '</b> 道；点上方具体小类目可查看该类目全部题目，或用搜索框查找。</div>' +
         '<div class="filter-empty" id="filterEmpty" hidden>当前筛选下没有题目，点「<b>全部题目</b>」看全部。</div>';
