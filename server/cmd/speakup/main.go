@@ -40,6 +40,12 @@ func main() {
 		log.Fatalf("speakup: open database: %v", err)
 	}
 	defer db.Close()
+	// 后台账号（migration v19 正本 admin_users）：表空且 env 有密码时 bcrypt 种入 admin 行
+	// （INSERT OR IGNORE 防并发冷启动）。同步执行，勿 goroutine——防「监听已开、表未种」窗口。
+	// 破窗：DELETE FROM admin_users 后重启，此处重新用 env 引导。
+	if err := store.SeedAdminUsers(db, cfg.AdminPassword); err != nil {
+		log.Fatalf("speakup: seed admin user: %v", err)
+	}
 	// 批次D：门禁三开关（settings 表）启动加载；后台改值经 Set 即时刷缓存。
 	if err := settings.Load(db); err != nil {
 		log.Fatalf("speakup: load settings: %v", err)
@@ -50,10 +56,10 @@ func main() {
 		log.Fatalf("speakup: init auth: %v", err)
 	}
 	authMgr.SetNoPassword(cfg.AdminNoPassword)
-	// 后台改密码功能：DB 哈希（settings.admin_password_hash）优先于 env 引导密码；
-	// 破窗手段：DELETE FROM settings WHERE key='admin_password_hash' 后重启即回 env。
-	if err := authMgr.LoadAdminDBHash(db); err != nil {
-		log.Fatalf("speakup: load admin password hash: %v", err)
+	// 后台改密码功能：admin_users 行凭证（v19 正本）优先于 env 引导密码；
+	// 破窗手段：DELETE FROM admin_users 后重启即回 env（SeedAdminUsers 重新引导）。
+	if err := authMgr.LoadAdminUser(db); err != nil {
+		log.Fatalf("speakup: load admin user: %v", err)
 	}
 	llm := review.NewClient(cfg.AIBaseURL, cfg.AIAPIKey, cfg.AIModel, cfg.MockAI)
 	var asrClient *asr.Client

@@ -34,6 +34,9 @@ A="Authorization: Bearer $TOKEN"
 # 2 需要一个 topic：admin 登录并造一条
 AT=$(curl -s $BASE${ADMIN_BASE:-/admin}/api/login -H 'Content-Type: application/json' -d '{"password":"'$PW'"}' | jget "['token']")
 ck admin-login ok $([ -n "$AT" ] && echo ok || echo fail)
+# 2a-1 账号+密码新路径（2026-12-28 admin_users 改造）：显式 username 也能登
+AT2=$(curl -s $BASE${ADMIN_BASE:-/admin}/api/login -H 'Content-Type: application/json' -d '{"username":"admin","password":"'$PW'"}' | jget "['token']")
+ck admin-login-username ok $([ -n "$AT2" ] && echo ok || echo fail)
 
 # 2b 重置门禁三键（脚本须对脏库可重跑：gate 用例会把 free_trial_total 留成 0 且 settings 落盘持久化，
 # 下一次运行的新 dev-login 用户免费额度为 0，review 链路会 402）

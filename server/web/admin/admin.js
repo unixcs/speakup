@@ -24,6 +24,7 @@
    * ============================================================ */
 
   var TOKEN_KEY = 'speakup_admin_token';
+  var USERNAME_KEY = 'speakup_admin_username'; // 记住上次登录成功的账号（进库改名后预填不误导）
 
   // 管理员批量上传：单次最多 500 道（与后端各 batch 接口 len(arr)>500 一致），预览同样放开到 500 道。
   var BATCH_PREVIEW_LIMIT = 500;
@@ -633,16 +634,18 @@
       '<li><b>3</b><span>看板展示今日指标，并比对缓存额度与账本求和</span></li>' +
       '</ul>' +
       '</div>' +
-      '<p class="side-foot">SpeakUp Admin · 单机单写 · 密码初始来自 env ADMIN_PASSWORD；改密后以 settings 哈希为准（破窗需保留 env）</p>' +
+      '<p class="side-foot">SpeakUp Admin · 单机单写 · 账号密码登录（账号固定 admin 不可改，密码正本存 admin_users 表；初始来自 env ADMIN_PASSWORD，破窗：DELETE FROM admin_users 后重启）</p>' +
       '</aside>' +
       '<main class="login-main">' +
       '<div class="login-card">' +
       '<h2>后台登录</h2>' +
-      '<p class="sub">请输入管理员密码。登录成功后 token 保存在本机 localStorage，请求携带 X-Admin-Token。</p>' +
+      '<p class="sub">请输入账号和密码。登录成功后 token 保存在本机 localStorage，请求携带 X-Admin-Token。</p>' +
       (message ? '<div class="error-box" style="margin-bottom:14px">' + esc(message) + '</div>' : '') +
       '<form id="loginForm" autocomplete="off">' +
+      '<label class="field"><span>账号</span>' +
+      '<input class="input" type="text" name="username" id="loginUsername" placeholder="admin" required></label>' +
       '<label class="field"><span>管理员密码</span>' +
-      '<input class="input" type="password" name="password" id="loginPassword" placeholder="ADMIN_PASSWORD" required autofocus></label>' +
+      '<input class="input" type="password" name="password" id="loginPassword" placeholder="请输入管理员密码" required autofocus></label>' +
       '<button class="btn primary" type="submit" style="width:100%;padding:11px" id="loginBtn">登录后台</button>' +
       '</form>' +
       '<p class="sub" style="margin-top:18px;font-size:11.5px">演示环境密码由后端 ADMIN_PASSWORD 配置；' +
@@ -651,12 +654,23 @@
       '</main>' +
       '</div>';
 
-    // 免密模式探测：后端开启 ADMIN_NO_PASSWORD 时隐藏密码框，点击即登录
+    // 预填上次登录成功的账号（localStorage 不可用时回 admin）
+    var userInput = $('#loginUsername');
+    if (userInput) {
+      var savedUser = 'admin';
+      try { savedUser = localStorage.getItem(USERNAME_KEY) || 'admin'; } catch (err) { /* 隐私模式回退 */ }
+      userInput.value = savedUser;
+    }
+
+    // 免密模式探测：后端开启 ADMIN_NO_PASSWORD 时隐藏账号+密码两框，点击即登录
     (async function detectLoginMode() {
       try {
         var res = await fetch(ADMIN_BASE + '/api/login-mode', { headers: { 'Accept': 'application/json' } });
         var mode = res.ok ? await res.json() : null;
         if (mode && mode.no_password) {
+          var userLabel2 = userInput ? userInput.closest('.field') : null;
+          if (userLabel2) userLabel2.style.display = 'none';
+          if (userInput) { userInput.required = false; }
           var pwdField = $('#loginPassword');
           var pwdLabel = pwdField ? pwdField.closest('.field') : null;
           if (pwdLabel) pwdLabel.style.display = 'none';
@@ -673,8 +687,11 @@
     form.addEventListener('submit', async function (ev) {
       ev.preventDefault();
       var input = $('#loginPassword');
+      var userInput2 = $('#loginUsername');
+      var username = userInput2 ? userInput2.value.trim() : '';
       var btn = $('#loginBtn');
       var password = input ? input.value : '';
+      if (!username) { showToast('请输入账号', true); return; }
       if (!password) { showToast('请输入密码', true); return; }
       btn.disabled = true;
       btn.textContent = '登录中…';
@@ -682,7 +699,7 @@
         var res = await fetch(ADMIN_BASE + '/api/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          body: JSON.stringify({ password: password })
+          body: JSON.stringify({ username: username, password: password })
         });
         var text = await res.text();
         var data = null;
@@ -692,6 +709,7 @@
           throw new Error(msg);
         }
         saveToken(data.token);
+        try { localStorage.setItem(USERNAME_KEY, username); } catch (err) { /* 隐私模式忽略 */ }
         showToast('登录成功');
         if (location.hash.indexOf('#/') !== 0) location.hash = '#/dashboard';
         else route();
@@ -1098,7 +1116,9 @@
       '<input class="input" type="password" id="pwNew" placeholder="新密码（10–64 位）" minlength="10" maxlength="64" required>' +
       '<input class="input" type="password" id="pwNew2" placeholder="确认新密码" minlength="10" maxlength="64" required>' +
       '<button class="btn primary" type="submit" id="pwBtn">修改密码</button>' +
-      '</form></div></div>';
+      '</form>' +
+      '<p class="muted" style="margin-top:10px;font-size:12px">登录账号固定为 admin（创建后锁定，不提供改名入口；如需更换需进库改 admin_users 表）。</p>' +
+      '</div></div>';
 
     html += '</div></div>';
     return {

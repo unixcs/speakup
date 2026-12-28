@@ -19,7 +19,6 @@ import (
 	"github.com/speakup/server/internal/config"
 	"github.com/speakup/server/internal/httpx"
 	"github.com/speakup/server/internal/review"
-	"github.com/speakup/server/internal/settings"
 	"github.com/speakup/server/internal/store"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -512,6 +511,7 @@ func (s *Server) handleMePut(w http.ResponseWriter, r *http.Request, u *store.Us
 // ---------------- admin auth ----------------
 
 type adminLoginReq struct {
+	Username string `json:"username"` // 可选：缺省 admin（老请求体 {password} 兼容）
 	Password string `json:"password"`
 }
 
@@ -525,7 +525,7 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	token, err := s.auth.AdminLogin(req.Password, httpx.ClientIP(r))
+	token, err := s.auth.AdminLogin(req.Username, req.Password, httpx.ClientIP(r))
 	if err != nil {
 		s.writeAuthError(w, err)
 		return
@@ -533,9 +533,12 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"token": token})
 }
 
-// handleAdminPassword 后台改密码（主人需求 3）：验旧密码 → bcrypt 新密码写 settings →
-// 热更新 auth 内哈希 → 吊销全部后台会话（含当前请求的，前端需立即跳登录页）。
-// 破窗：DELETE FROM settings WHERE key='admin_password_hash' 后重启回 env 引导密码。
+// handleAdminPassword 后台改密码（主人需求 3）：验旧密码 → bcrypt 新密码写 admin_users
+// （v19 起正本；无行则建 admin 行，如 env 破窗登录后首次改密）→ 热更新 auth 行凭证 →
+// 吊销全部后台会话（含当前请求的，前端需立即跳登录页）。
+// 破窗：DELETE FROM admin_users 后重启 → main.go SeedAdminUsers 用 env 重新引导。
+// 回滚警示：改密弃写 settings 后，回滚旧二进制会使改密前旧密码（settings 键值）重新生效，
+// 若改密系泄露处置，回滚后立即再次改密。
 func (s *Server) handleAdminPassword(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		OldPassword string `json:"old_password"`
@@ -575,12 +578,13 @@ func (s *Server) handleAdminPassword(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "服务暂时不可用")
 		return
 	}
-	if err := settings.Set(s.db, "admin_password_hash", string(hash)); err != nil {
-		log.Printf("api: save admin password hash: %v", err)
+	username, err := store.UpdateAdminPassword(s.db, hash)
+	if err != nil {
+		log.Printf("api: save admin password: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "服务暂时不可用")
 		return
 	}
-	s.auth.SetAdminDBHash(hash)
+	s.auth.SetAdminCred(username, hash)
 	s.auth.RevokeAdminTokens()
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "密码已修改，请重新登录"})
 }

@@ -241,3 +241,17 @@ CREATE TABLE feedback_images (
   user_id INTEGER REFERENCES users(id),
   created_at TEXT NOT NULL
 );
+
+-- v19（2026-12-28，migrate.go）：后台登录改造——admin_users 账号表（单行 admin），
+-- 密码正本从 settings.admin_password_hash 搬入表（同事务一次性 carry-over，带格式校验
+-- value LIKE '$2%' AND length=60，脏值不搬不锁死）。此后 settings 旧键不再读写（保留行，回滚安全）。
+-- 登录校验：行凭证优先（auth 启动装载 atomic，改密热更新）；无行回退 env ADMIN_PASSWORD（破窗）。
+-- 账号固定 admin 且锁定（换名进库 UPDATE）；限流保持 per-IP（5 次/15 分钟）禁 username 维度。
+-- 破窗：DELETE FROM admin_users 后重启 → main.go SeedAdminUsers 用 env 重新引导。
+CREATE TABLE admin_users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE,   -- 登录名，创建后锁定；单账号期固定 admin
+  password_hash TEXT NOT NULL,     -- bcrypt，60 字节 $2 开头
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

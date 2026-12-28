@@ -59,11 +59,17 @@ type Manager struct {
 	devLimiter *httpx.Limiter
 
 	adminHash    []byte // env 引导密码（ADMIN_PASSWORD）；DB 哈希存在时仅作破窗回退
-	adminDBHash  atomic.Pointer[[]byte]
+	adminCred    atomic.Pointer[adminCred] // admin_users 行凭证（v19 正本）；nil = 无行，登录走 env 破窗
 	adminLimiter *httpx.Limiter
 	adminMu      sync.Mutex
 	adminTokens  map[string]time.Time
 	noPassword   bool // 免密登录开关：开启后 AdminLogin 不校验密码直接发 token
+}
+
+// adminCred 装载自 admin_users 行（migration v19 正本），改密热更新，破窗 = DELETE 行 + 重启。
+type adminCred struct {
+	username string
+	hash     []byte
 }
 
 // SetNoPassword 设置免密登录开关（本地/演示环境用）。
@@ -100,23 +106,24 @@ func (m *Manager) WXConfigured() bool { return m.wxAppID != "" }
 // DevLoginEnabled reports whether the demo login endpoint is usable.
 func (m *Manager) DevLoginEnabled() bool { return m.allowDev && m.wxAppID == "" }
 
-// AdminEnabled reports whether an admin password was configured (env or DB).
+// AdminEnabled reports whether an admin password was configured (DB row or env).
 func (m *Manager) AdminEnabled() bool {
-	return len(m.adminHash) > 0 || m.adminDBHash.Load() != nil
+	return len(m.adminHash) > 0 || m.adminCred.Load() != nil
 }
 
-// CompareAdminPassword 导出的密码校验（改密码接口验旧密码用）。
+// CompareAdminPassword 导出的密码校验（改密码接口验旧密码用）。错误码保持 bad_password
+// （与 login 的 bad_credentials 口径分开：改密表单旧密码错的提示词更精准）。
 func (m *Manager) CompareAdminPassword(password string) error {
 	return m.compareAdminPassword(password)
 }
 
-// compareAdminPassword 校验管理员密码：DB 哈希优先，无则回退 env 引导哈希。
+// compareAdminPassword 校验管理员密码：admin_users 行哈希优先（正本），无行走 env 引导哈希（破窗回退）。
 func (m *Manager) compareAdminPassword(password string) error {
-	if h := m.adminDBHash.Load(); h != nil {
-		if bcrypt.CompareHashAndPassword(*h, []byte(password)) == nil {
+	if cred := m.adminCred.Load(); cred != nil {
+		if bcrypt.CompareHashAndPassword(cred.hash, []byte(password)) == nil {
 			return nil
 		}
-		// DB 哈希存在但没匹配上：不回退 env（避免旧引导密码在改密后继续可用）
+		// 行哈希存在但没匹配上：不回退 env（避免旧引导密码在改密后继续可用）
 		return newError(http.StatusUnauthorized, "bad_password", "密码错误")
 	}
 	if err := bcrypt.CompareHashAndPassword(m.adminHash, []byte(password)); err != nil {
@@ -132,18 +139,18 @@ func (m *Manager) RevokeAdminTokens() {
 	m.adminMu.Unlock()
 }
 
-// LoadAdminDBHash 启动时从 settings 表读回已保存的管理员哈希（无则不动）。
-func (m *Manager) LoadAdminDBHash(db *sql.DB) error {
-	var val string
-	err := db.QueryRow(`SELECT value FROM settings WHERE key='admin_password_hash'`).Scan(&val)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
+// LoadAdminUser 启动时从 admin_users 表读回唯一管理员行（无行不动，登录走 env 破窗）。
+// 哈希格式坏 fail-fast（store 层已校验，此处兜底）；DB 错误向上抛由 main 拒启，
+// 绝不静默降级（瞬时 DB 错误不得被当成「无行」滑进 env 破窗，审查 C2）。
+func (m *Manager) LoadAdminUser(db *sql.DB) error {
+	username, hash, err := store.LoadAdminUser(db)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(val) != "" {
-		m.SetAdminDBHash([]byte(val))
+	if username != "" {
+		m.SetAdminCred(username, []byte(hash))
+	} else {
+		m.SetAdminCred("", nil) // 无行：清除行凭证回 env 破窗（装载 = 对齐库态）
 	}
 	return nil
 }
@@ -315,21 +322,21 @@ func (m *Manager) WxLogin(ctx context.Context, code string) (string, *store.User
 	return token, user, nil
 }
 
-// SetAdminDBHash 安装 DB 存储的管理员哈希（settings 表 admin_password_hash），
-// 优先于 env 引导密码。nil 清除（回退 env）。
-func (m *Manager) SetAdminDBHash(hash []byte) {
+// SetAdminCred 安装 admin_users 行凭证（启动装载与改密热更新共用）。空 hash 清除（回退 env 破窗）。
+func (m *Manager) SetAdminCred(username string, hash []byte) {
 	if len(hash) == 0 {
-		m.adminDBHash.Store(nil)
+		m.adminCred.Store(nil)
 		return
 	}
 	h := make([]byte, len(hash))
 	copy(h, hash)
-	m.adminDBHash.Store(&h)
+	m.adminCred.Store(&adminCred{username: username, hash: h})
 }
 
-// AdminLogin verifies the admin password and returns a bearer token. Failed
-// attempts are rate limited per client IP (brute-force protection).
-func (m *Manager) AdminLogin(password, ip string) (string, error) {
+// AdminLogin verifies the admin username+password and returns a bearer token.
+// Failed attempts are rate limited per client IP (brute-force protection;
+// 禁 username 维度：单账号且用户名锁定，外部 IP 刷失败不应能锁死真管理员).
+func (m *Manager) AdminLogin(username, password, ip string) (string, error) {
 	// 免密模式：本地/演示环境点击即登录，不校验密码、不消耗限流额度。
 	if m.noPassword {
 		token, err := randomToken()
@@ -351,9 +358,27 @@ func (m *Manager) AdminLogin(password, ip string) (string, error) {
 	if !m.adminLimiter.AllowNow(ip) {
 		return "", newError(http.StatusTooManyRequests, "rate_limited", "密码错误次数过多，请 15 分钟后再试")
 	}
-	if err := m.compareAdminPassword(password); err != nil {
-		m.adminLimiter.Allow(ip) // count only the failure against the window
-		return "", err
+	// 登录失败统一 bad_credentials（防用户名枚举；改密码接口保持 bad_password 不变）。
+	// 失败分支各消耗一次限流预算（Allow）；成功路径不消耗预算（原口径：正常登录永不被堵）。
+	// env 破窗（表无行）：username 无意义，直接验 env 哈希。
+	if cred := m.adminCred.Load(); cred != nil {
+		u := strings.TrimSpace(username)
+		if u == "" {
+			u = "admin" // 老请求体 {password} 兼容
+		}
+		if u != cred.username {
+			// dummy-bcrypt 对齐耗时，防时序侧信道探有效用户名（多账号前哨）
+			_ = bcrypt.CompareHashAndPassword(cred.hash, []byte("\x00dummy-timing-alignment"))
+			m.adminLimiter.Allow(ip)
+			return "", newError(http.StatusUnauthorized, "bad_credentials", "账号或密码错误")
+		}
+		if bcrypt.CompareHashAndPassword(cred.hash, []byte(password)) != nil {
+			m.adminLimiter.Allow(ip)
+			return "", newError(http.StatusUnauthorized, "bad_credentials", "账号或密码错误")
+		}
+	} else if bcrypt.CompareHashAndPassword(m.adminHash, []byte(password)) != nil {
+		m.adminLimiter.Allow(ip)
+		return "", newError(http.StatusUnauthorized, "bad_credentials", "账号或密码错误")
 	}
 	token, err := randomToken()
 	if err != nil {

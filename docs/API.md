@@ -75,7 +75,9 @@
 
 ## 后台端
 
-- `POST /admin/api/login` `{password}` → `{token}`（bcrypt）
+- `POST /admin/api/login` `{username?, password}` → `{token}`（2026-12-28 起账号+密码：username 缺省 `admin`，老请求体 `{password}` 兼容；凭证正本 `admin_users` 表，无行回退 env 破窗）。失败统一 `401 bad_credentials "账号或密码错误"`（防用户名枚举）
+- 破窗/运维：密码忘了 `DELETE FROM admin_users;` 重启 → env 重新引导；行存在后改 env 密码不生效（env 只是破窗引导）；回滚旧二进制会使改密前旧密码（settings 键值）重新生效，泄露处置后回滚须立即再次改密
+- `PUT /admin/api/password` `{old_password, new_password}`（10–64 位）→ `{ok, message}`，改完全部后台会话吊销；旧密码错 `401 bad_password`（注意：与 login 的 bad_credentials 口径分开，改密表单提示词更精准）、限流 `429 rate_limited`（5 次/15 分钟/IP）
 - `GET /admin/api/stats` → `{today_new_users, today_rounds, review_ok_rate, active_users}`（排除 is_demo=1）
 - `GET /admin/api/reconcile` → 缓存 vs ledger 求和比对结果（自检）
 - `GET /admin/api/users?limit&offset` / `GET /admin/api/rounds?user_id&limit`

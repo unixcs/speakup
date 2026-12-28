@@ -447,6 +447,23 @@ var migrations = [][]string{
   created_at TEXT NOT NULL
 )`,
 	},
+	// v19 (2026-12-28)：后台登录改造——admin_users 账号表（单行 admin），密码正本从
+	// settings.admin_password_hash 搬入表（username 唯一键，将来多账号只加行+管理页）。
+	// 同事务一次性 carry-over（带格式校验：脏值不搬不锁死），此后 settings 旧键不再读写（保留行，回滚安全）。
+	// 破窗语义：DELETE FROM admin_users 后重启 → main.go 的 SeedAdminUsers 用 env ADMIN_PASSWORD 重新引导。
+	{
+		`CREATE TABLE admin_users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE,   -- 登录名，创建后锁定（换名进库 UPDATE）；单账号期固定 admin
+  password_hash TEXT NOT NULL,     -- bcrypt，60 字节 $2 开头
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)`,
+		`INSERT INTO admin_users (username, password_hash, created_at, updated_at)
+  SELECT 'admin', value, strftime('%Y-%m-%dT%H:%M:%SZ','now'), strftime('%Y-%m-%dT%H:%M:%SZ','now')
+  FROM settings
+  WHERE key='admin_password_hash' AND value LIKE '$2%' AND length(value)=60`,
+	},
 }
 
 // Migrate applies pending migrations transactionally, driven by PRAGMA user_version.
